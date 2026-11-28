@@ -88,6 +88,12 @@ def main():
     if "evp_mg" not in tab:
         raise SystemExit(f"{a.params} has no evp tables: it was written by a tuner for an older evaluation - re-extract the data and re-tune")
     assert tab["pst_mg"].size == 384 and tab["pst_eg"].size == 384 and tab["evp_mg"].size == model.EV_N and tab["evp_eg"].size == model.EV_N
+    # pawns never stand on ranks 1 and 8 (table rows 0 .. 7 and 56 .. 63): those entries are never read.  No position trains them, so
+    # they keep their start value and only --norm-scale moves them (the factor applied to pst + material); they are written as 0.
+    for k in ("pst_mg", "pst_eg"):
+        if tab[k][0:8].any() or tab[k][56:64].any():
+            print(f"apply_params: note: {k} pawn rows 1 and 8 set to 0 (never read)")
+        tab[k][0:8] = 0; tab[k][56:64] = 0
     why = gate(P, tab)
     if why:
         print("apply_params: SAFETY GATE refuses " + a.params + ":")

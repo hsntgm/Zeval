@@ -49,6 +49,11 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
   The mg part now gets the factor `sf + (64 − sf) · ph / 24`. +8.2 ± 9.3 Elo in 2 × 1000 games at 3+0.03; tactics: 11 more positions
   of the hard set. On the tuner's data the drawn rook and queen endings gain most (KR+B – KR, KR+N – KR, KQ – KQ about half of their
   loss); the two data sets from games at depth 12, where KR+B – KR scores 0.74 for the side with the bishop, do not gain.
+- **Retuned evaluation tables** (default): the piece-square tables and the evaluation terms were tuned on 4.8 million quiet positions
+  (the engine's own self-play games and the external sets, prior 500) and rescaled to the mean |eval| of the previous tables. The
+  pieces lose value against the pawns (piece-square averages: queen −14, rook −7, minors −4 cp), endgame mobility and king attack a
+  little, and the open lines against the king gain. +9.7 ± 9.6 Elo in 2 × 1000 games at 3+0.03 (LOS 97.7 %). The weights of the king
+  danger index (`KD_*`) were searched as integers with the danger table refitted: no better set, unchanged.
 - **Three speed-only switches** (`EV_SFAST`, `EV_KLBITS`, `EV_BRSIGN`, default 1): the scale factor 64 of most positions is taken
   without calling `ev_scale` (`EV_SFAST`; the pawn threshold follows the constants of rule 6), the king-line terms are counted with
   bitboard operations (`EV_KLBITS`), and two sign choices lose their branches (`EV_BRSIGN`). Every evaluation value and the search are
@@ -147,7 +152,8 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
 - **`tuner/extract.py`:** keeps the positions of one game in one validation group (the `game=` tag).
 - **`tuner/tune.py`:** `--norm-scale` rescales a tuned evaluation to the mean |eval| of the current tables, so that a retune is measured
   without a change of scale.
-- **`tuner/apply_params.py`:** warns when the mean |eval| moved by more than 2 %.
+- **`tuner/apply_params.py`:** warns when the mean |eval| moved by more than 2 %. The pawn rows 1 and 8 of the piece-square
+  tables, which are never read, are written as 0.
 - **New `tuner/fit_init.py`:** fits the initiative constants of `EV_INIT` to game results.
 - **New `tuner/micro_tests.py`:** tests of the tuning pipeline against independent references.
 - **`tools/spsa.py`:**
@@ -160,6 +166,7 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
 
 ### Defaults compared with 1.0
 
-The default engine differs from 1.0 by `CAPHIST` 2, `EV_KLINES`, `STAGED` and `EV_SCMG` (and by the speed-only `CAPIDX` / `QSSEE` and
-`EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN`, which search the same tree). The fixed-depth reference search (`tests/golden_depth8.json`,
-60 positions at depth 8) changed from 2,484,151 to 2,401,114 nodes.
+The default engine differs from 1.0 by `CAPHIST` 2, `EV_KLINES`, `STAGED`, `EV_SCMG` and the retuned evaluation tables (and by the
+speed-only `CAPIDX` / `QSSEE` and `EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN`, which search the same tree). The fixed-depth reference search
+(`tests/golden_depth8.json`, 60 positions at depth 8) changed from 2,484,151 to 2,364,472 nodes. Every reference file of
+`tests/t_golden.py` was recorded again with the new tables.

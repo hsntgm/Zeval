@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E24`. The next free number is `E25`.
+Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number is `E26`.
 
 ---
 
@@ -366,6 +366,9 @@ The other numbers are not evaluation switches:
 - **E23 and E24** were own scale rules for pawn endings and for pieces against pawns, alone and with E22: −8.1 ± 14.9 (690, 3+0.03)
   and +6.1 ± 9.1 (2000). Closed.
 - **E21** was a joint retune of all tables: −3.8 ± 14.4 (1000, 3+0.03), and +0.3 ± 14.4 when scaled back to the default eval scale. Closed.
+- **E25** is the retune of all tables on 4.8 million positions, the engine's own self-play games and the external sets (prior 500,
+  `--norm-scale asm`): +9.7 ± 9.6 (2000, 3+0.03). Default. A retune on the own games alone moved the tables the same way, about six
+  times as far: +5.0 ± 9.6 (2000).
 
 ### 2.3 Infrastructure switches
 
@@ -395,7 +398,7 @@ These are not tuned by `tuner/tune.py`:
 
 | Group | Constants | Fitted by | T |
 |---|---|---|---|
-| King danger weights (`EV_KDANGER`) | `KD_WEAK` 2, `KD_QCHK` 6, `KD_RCHK` 5, `KD_BCHK` 3, `KD_NCHK` 4, `KD_UNSAFE` 1, `KD_PIN` 2, `KD_KNDEF` 3 | hand-set; SPSA target | 20 .. 27 |
+| King danger weights (`EV_KDANGER`) | `KD_WEAK` 2, `KD_QCHK` 6, `KD_RCHK` 5, `KD_BCHK` 3, `KD_NCHK` 4, `KD_UNSAFE` 1, `KD_PIN` 2, `KD_KNDEF` 3; attacker weights N 2, B 2, R 3, Q 5 (fixed) | hand-set; an integer search over all of them, with the danger table refitted for every set, found no better set | 20 .. 27 |
 | Lazy thresholds (`EV_LAZY`) | `EV_LAZYT` 1000, `EV_LAZYT2` 700 | hand-set | 28, 29 |
 | Initiative (`EV_INIT`) | `IN_PASSED` .. `IN_MGADD` (9 constants) | `tuner/fit_init.py` | 31 .. 39 |
 | Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`; SPSA did not move them | 40 .. 57 |
@@ -573,7 +576,6 @@ All of these have only short time control or screening results.
 **Search constants for SPSA:**
 
 - `CH_PM`, `CH_PD` and `LMR_HT`: the history counters show that continuation history pruning drops only 1.7 % of the tested
-  moves;
-- the `KD_*` weights.
+  moves.
 
 Give SPSA few parameters with a clear effect, and verify every result with an SPRT.
