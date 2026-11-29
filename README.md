@@ -18,6 +18,7 @@
 
 [English](#english) · [Türkçe](#türkçe)
 
+<img src="docs/milstone_position.png">
 </div>
 
 ---
