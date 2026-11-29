@@ -96,7 +96,7 @@ find_tok:
 .no:xor eax, eax
     ret
 
-; parse_num(rsi) -> eax = unsigned number, rsi advanced (skips leading spaces)
+; parse_num(rsi) -> eax = unsigned number saturated at 2^31-1, rsi advanced (skips leading spaces)
 parse_num:
 .s: cmp byte [rsi], ' '
     jne .d
@@ -107,9 +107,12 @@ parse_num:
     sub ecx, '0'
     cmp ecx, 9
     ja .r
-    imul eax, 10
-    add eax, ecx
-    inc rsi
+    imul rax, rax, 10
+    add rax, rcx
+    cmp rax, 0x7fffffff
+    jbe .k
+    mov eax, 0x7fffffff         ; a larger value is read as 2^31-1, never wrapped
+.k: inc rsi
     jmp .l
 .r: ret
 %endif                          ; UNIT == 0 (readline, find_tok, parse_num)

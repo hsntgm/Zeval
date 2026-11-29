@@ -80,6 +80,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 |---|---|---|---|---|
 | `RAZOR` | 1 | Razoring at depth ≤ 3: eval + `RAZOR_B` + `RAZOR_M` · d² < alpha → qsearch result | Default | +23.2 ± 29.5 alone (300, 30 ms); pruning group +20.9 ± 36 (200, 30 ms) |
 | `RAZOR_SQ` | 1 | Razor margin grows with d² (0 = linear in d) | Default | quadratic +23.2 ± 29.5, linear +33.7 ± 27.1 (300 each, 30 ms), neither significant |
+| `RAZOR_MATE` | 0 | No razoring when alpha is a mate score (the mirror of the beta guard of reverse futility) | Off, under test | 120 positions with a brute-force mate distance (mate ≤ 4, depth 20): exact distance 90 → 104, 1.6 % fewer nodes; tactics suites: same solutions, a shorter mate in 12 of 94 mate scores, a longer one in 1; golden identical except the 2 positions that already score a mate |
 | `RFP_EXT` | 1 | Reverse futility only without a TT move or with a capture TT move; returns (661 · beta + 363 · eval) / 1024 | Default | same group |
 | `FUT_LMRD` | 1 | Futility pruning on the LMR-reduced depth | Default | same group |
 | `NMP_TTG` | 1 | No null move when the TT already proves score < beta | Default | same group |

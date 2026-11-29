@@ -77,6 +77,12 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
 - **50-move rule and checkmate** (`R50MATE`, default 1): a node at half-move clock 100 was a draw even when the side to move was
   checkmated, so a mate given on the 100th half-move was not seen (mate in 1 with the clock at 99, mate in 2 at 97). Such a node is now
   a draw only when the side to move is not checkmated. `R50MATE` 0 builds the old rule.
+- **Razoring below a mate score** (`RAZOR_MATE`, default 0 while it is measured): with alpha already a mate score, eval + margin is
+  always below alpha and the quiescence search cannot find a quiet mate, so razoring cut away a shorter mate than the one found. The
+  switch skips razoring there, as reverse futility already does for a mate beta. 120 positions with a brute-force mate distance
+  (mate ≤ 4, depth 20): the exact distance in 104 instead of 90, with 1.6 % fewer nodes.
+- **Numbers in UCI commands:** a value past 2^31 − 1 wrapped (`go movetime 4294967296` was read as 0 and gave an instant move, a depth
+  of 2^32 + 5 as 5). Such a value now saturates at 2^31 − 1. `tests/t_robust.py` checks it.
 - **Pre-make pruning test** (`PREPRUNE`): it used a fixed depth limit and late move count. With `PR_MAXD` below 6 it pruned moves that the
   pruning after the move no longer covers. Both tests now share one definition; the default search is unchanged.
 - **`tests/match.py`:**

@@ -2315,6 +2315,10 @@ search:
     mov ecx, [rbp+L_DEPTH]
     cmp ecx, RAZOR_MAXD
     jg .nrazor
+%if RAZOR_MATE
+    cmp dword [rbp+L_ALPHA], MATEB  ; alpha is a mate score: eval + margin is always below it and qsearch cannot reach it
+    jge .nrazor
+%endif
     LOADT edx, 9, RAZOR_M
     imul edx, ecx
 %if RAZOR_SQ
