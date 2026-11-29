@@ -207,10 +207,10 @@
 "d1 cp 1491 n111 d4d3 c2d1",
 "d2 cp 1803 n263 d4d3 c2d1 d3f1 d1c2",
 "d3 cp 1803 n431 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3",
-"d4 mate 4 n788 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
-"d5 mate 4 n1005 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
-"d6 mate 4 n1256 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
-"d7 mate 4 n1567 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
+"d4 mate 4 n1108 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
+"d5 mate 4 n1710 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
+"d6 mate 4 n2080 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
+"d7 mate 4 n2396 d4d3 c2d1 d3f1 d1c2 e6f5 d2d3 f1d3",
 "bestmove d4d3 ponder c2d1"
 ],
 [
@@ -370,9 +370,9 @@
 [
 "d1 cp 977 n103 e8h8",
 "d2 cp 977 n197 e8h8 f6g4",
-"d3 cp 1252 n852 e8h8 f6e8 h8e8",
-"d4 cp 1263 n1111 e8h8 f6g8 h8g8 b8h2",
-"d5 mate 3 n2101 e8h8 f6g8 h8g8 b8h2 g8g5",
+"d3 cp 1252 n484 e8h8 f6e8 h8e8",
+"d4 cp 1263 n743 e8h8 f6g8 h8g8 b8h2",
+"d5 mate 3 n1519 e8h8 f6g8 h8g8 b8h2 g8g5",
 "bestmove e8h8 ponder f6g8"
 ],
 [

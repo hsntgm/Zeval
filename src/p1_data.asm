@@ -249,7 +249,7 @@ section .bss  align=64
 ; ---- Static eval / pruning:  EVAL_TT 1  eval used by RFP / NMP / futility = TT score when its bound allows it ("improving" keeps the raw eval)
 ; ----   RAZOR 1  non-PV, depth <= RAZOR_MAXD (3): eval + margin < alpha -> qsearch, return it if it stays below alpha.  margin = RAZOR_B + RAZOR_M * depth * depth
 ; ----            (RAZOR_SQ 1, default: 383 / 1151 / 2431 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
-; ----   RAZOR_MATE 0  1 = no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
+; ----   RAZOR_MATE 1  no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
 ; ----            quiet mate, so a shorter mate below a found one was cut away (the mirror of the beta guard RFP already has)
 ; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture, and returns (661 * beta + 363 * eval) / 1024 instead of eval - margin
 ; ----   IIR_CUT 1  IIR only at PV / cut nodes and depth >= IIR_MIND (6)       TTCUT_COND 1  TT cutoff needs (cutNode == (ttScore >= beta)) or depth > 4
@@ -605,7 +605,7 @@ section .bss  align=64
 %define RAZOR_M 256
 %endif
 %ifndef RAZOR_MATE
-%define RAZOR_MATE 0
+%define RAZOR_MATE 1
 %endif
 ; ---- Reverse futility margin RFP_M * depth - RFP_IMP * improving (T0, T1); futility threshold FUT_B + FUT_M * depth (T4, T5);
 ; ---- LMR table 0.763 + log2(d) * log2(m) * 0.2149 (T71 = 1000 x base, T72 = 10000 x factor: LMR_TB, LMR_TF; c_lmr / c_lmrb in p2_core.asm)
