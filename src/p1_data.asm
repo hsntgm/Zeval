@@ -805,9 +805,9 @@ cmask:      db 13,15,15,15,12,15,15,14, 15,15,15,15,15,15,15,15
             db 7,15,15,15,3,15,15,11, 15,15,15,15,15,15,15,15
 
 startfen:   db "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",0
-s_banner:   db "Zeval 1.0 by Hasan CALISIR - x86-64 assembly chess engine. Type moves like e2e4 (promotion: e7e8q), 'go' = engine moves, 'new', 'time <ms>', 'quit'.",10
+s_banner:   db "Zeval 1.1 by Hasan CALISIR - x86-64 assembly chess engine. Type moves like e2e4 (promotion: e7e8q), 'go' = engine moves, 'new', 'time <ms>', 'quit'.",10
 s_banner_l  equ $-s_banner
-s_uciok:    db "id name Zeval 1.0",10,"id author Hasan CALISIR",10
+s_uciok:    db "id name Zeval 1.1",10,"id author Hasan CALISIR",10
             db "option name Hash type spin default ", "32" ," min 1 max ", HASHMAXS, 10
             db "option name Clear Hash type button",10
             db "option name Threads type spin default 1 min 1 max ", SMPMAX_S, 10

@@ -304,7 +304,26 @@ and 52 % with three parts together. A change of the history scoring needs a retu
 | Capture futility | For captures that are no recapture and no promotion, with base = static eval + 150: skip from the third such capture on, when base + victim ≤ alpha, or when SEE < alpha − base; a capture that gives check is searched | −3.6 % | +11.6 | −7.7 ± 15.1 (770) | Low priority |
 | Refuted-move malus + SEE threshold + TT stand pat | The three parts together | +6.5 % | – | +8.6 ± 12.0 (1300, LOS 92 %) | Retest: the strongest result of the quiescence batch |
 
-**What the three batches showed about measuring:**
+**Batch 6: ordering and pruning for tactics.** The aim was the hard tactics set (`arasan2026`, 200 positions), where most of
+the positions the engine misses are piece sacrifices that lose material by SEE. Screen here: positions solved at 1 s per move
+(`arasan2026` / `ecmgcp` / `classics`; the default solved 11 .. 12 / 129 .. 133 / 77 .. 80 in the same runs).
+
+| Part | What it did | Nodes | Screen | Long run | Status |
+|---|---|---|---|---|---|
+| Threat ordering (`QTHREAT` 1) | Quiet knight, bishop, rook and queen moves: −8000 onto a square attacked by an enemy pawn, +8000 when they leave such a square for a safe one | −1.7 % | 21 .. 23 / 126 .. 127 / 79 | +1.5 ± 13.5 (920) | Low priority |
+| Threat ordering by attacker (`QTHREAT` 2) | (attacked on the from square − attacked on the to square) × a weight by mover; attacks by pawns, minor pieces and rooks | +13 % | 12 / 125 / 70 | – | Low priority (screen only) |
+| Threat escape reduction (`QT_LMRE`) | A reduced quiet move that leaves a square attacked by a cheaper piece for a safe one: one ply less reduction | +3.3 % | 12 / 124 / 78 | – | Low priority (screen only) |
+| Continuous history reduction (`LMR_HCONT`) | Reduction minus ordering score / 16384 | – | 14 / 120 / 78 | – | Low priority (screen only) |
+| Linear SEE pruning (`SEE_LIN`) | Capture pruning threshold −120 · d or −160 · d instead of the quadratic one | +14 .. +20 % | 16 / 121 / 72, 11 / 124 / 76 | – | Low priority (screen only) |
+| Quiet checks in quiescence (`QSCHK`) | The first quiescence ply also searches the quiet checks with SEE ≥ 0 | +20 % (nps −11 %) | 15 / 127 / 78 | – | Low priority (screen only) |
+
+None of them reaches the sacrifices: after a sacrifice of about −2.4 pawns by SEE the engine's score is still negative at depth 8
+and turns positive only near depth 12, and with any one pruning or reduction rule switched off the engine finds fewer of the
+sacrifices in the same time, not more. The limit is the efficiency of the whole search (an effective branching factor of about 2.15), not
+one rule. Threat ordering and the search constants of section 1.3 solve mostly the same `arasan2026` positions and do not add up
+(19 alone, 20 for threat ordering, 12 together at 1 s).
+
+**What the batches showed about measuring:**
 
 - **Screens only find clear failures.** Over 25 screens the spread was 16.7 Elo, against 12.5 for noise alone.
 - **Expect a winner by selection.** The best of several screens lands near +20 .. +30 even without a real gain, and a
@@ -579,9 +598,13 @@ All of these have only short time control or screening results.
 - counting a repetition before the root as a draw only at the third occurrence;
 - a mate check at the 100th half-move.
 
-**Search constants for SPSA:**
+**Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.
+Not part of that run: the null-move base reduction, `CH_PD`, the singular margins, the pruning depth limits, the late move count
+and the time curve.
 
-- `CH_PM`, `CH_PD` and `LMR_HT`: the history counters show that continuation history pruning drops only 1.7 % of the tested
-  moves.
+**Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
+
+**King danger terms not in the index yet:** the pawn shelter inside the danger, flank defence, and unsafe checks as a count
+instead of one flag.
 
 Give SPSA few parameters with a clear effect, and verify every result with an SPRT.

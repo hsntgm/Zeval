@@ -2,9 +2,9 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
-## Unreleased (branch `dev/1.1`, since 1.0)
+## 1.1 (2026-11-30)
 
-The engine still identifies itself as Zeval 1.0. The version changes with the 1.1 release.
+Against 1.0: +35.6 Elo.
 
 ### Search
 
@@ -181,7 +181,7 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
 
 ### Defaults compared with 1.0
 
-The default engine differs from 1.0 by `CAPHIST` 2, `EV_KLINES`, `STAGED`, `EV_SCMG` and the retuned evaluation tables (and by the
-speed-only `CAPIDX` / `QSSEE` and `EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN`, which search the same tree). The fixed-depth reference search
-(`tests/golden_depth8.json`, 60 positions at depth 8) changed from 2,484,151 to 2,364,472 nodes. Every reference file of
-`tests/t_golden.py` was recorded again with the new tables.
+The default engine differs from 1.0 by `CAPHIST` 2, `EV_KLINES`, `STAGED`, `EV_SCMG`, `R50MATE`, `RAZOR_MATE`, the retuned evaluation
+tables and the search constants retuned by SPSA (and by the speed-only `CAPIDX` / `QSSEE` and `EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN`,
+which search the same tree). The fixed-depth reference search (`tests/golden_depth8.json`, 60 positions at depth 8) changed from
+2,484,151 to 2,217,779 nodes. Every reference file of `tests/t_golden.py` was recorded again. Against 1.0: +35.6 Elo.
