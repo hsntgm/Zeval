@@ -8,6 +8,14 @@ The engine still identifies itself as Zeval 1.0. The version changes with the 1.
 
 ### Search
 
+- **Search constants retuned by SPSA** (20 values, 23,000 games at 5+0.05): reverse futility 82 · d − 39 · improving (was 85 / 35),
+  futility 95 + 92 · d (110 / 90), `NMP_EDIV` 182 (200), `LMR_HT` 7490 (8000), razoring 127 + 256 · d² (130 / 250), `DELTA_M` 180
+  (200), `CH_PM` 2944 (3000), `SEE_CM` 21 (20), continuation bonus 145 / 1580 (150 / 1500), quiet history bonus 15 / 1668 (16 / 1600),
+  capture history bonus 122 / 1182 (120 / 1200), LMR table 0.763 + 0.2149 · log2 d · log2 m (0.75 / 0.2135), `ASP_W` 16 (20).
+  The literal constants of reverse futility, futility, the quiet history bonus and the LMR table are now defines (`RFP_M`, `RFP_IMP`,
+  `FUT_B`, `FUT_M`, `HIST_BA`, `LMR_TB`, `LMR_TF`). +6.3 ± 11.7 Elo at 5+0.05 (1000 games), +5.4 ± 12.1 Elo (840 games of a non-regression SPRT [−3, 1], stopped at LLR +0.66) at 10+0.1; six more
+  arasan2026 positions solved at 1 s and at 3 s, the other tactics suites unchanged. Every golden reference file is re-recorded
+  (`tests/golden_depth8.json`: 2,364,472 → 2,215,970 nodes).
 - **Staged move picking** (`STAGED`, default 1; implies `TTFIRST`): a node searches the TT move before any move is generated
   (`tt_pseudo` checks on the bitboards that the move is in the generator's list), then the good captures (generated alone), then the
   killers (checked with `tt_pseudo`), and generates the full list only for the quiet moves and the bad captures. The order of the score

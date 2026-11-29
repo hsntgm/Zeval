@@ -107,10 +107,10 @@ section .bss  align=64
 %define CAPHIST 2           ; capture history (see "Capture history" above); Zeval 1.0 = 0
 %endif
 %ifndef CAP_BA
-%define CAP_BA 120
+%define CAP_BA 122
 %endif
 %ifndef CAP_BMAX
-%define CAP_BMAX 1200
+%define CAP_BMAX 1182
 %endif
 %ifndef CAP_LIM
 %define CAP_LIM 8000
@@ -140,10 +140,10 @@ section .bss  align=64
 %define SEE_PC 1            ; main search: skip captures with SEE < -SEE_CM*depth^2 (non-PV, not in check, depth <= SEE_MAXD)
 %endif
 %ifndef DELTA_M
-%define DELTA_M 200         ; qsearch delta pruning: skip a capture when stand pat + captured value (+ 800 for a promotion) + DELTA_M <= alpha
+%define DELTA_M 180         ; qsearch delta pruning: skip a capture when stand pat + captured value (+ 800 for a promotion) + DELTA_M <= alpha
 %endif
 %ifndef SEE_CM
-%define SEE_CM 20
+%define SEE_CM 21
 %endif
 %ifndef SEE_PQ
 %define SEE_PQ 0            ; main search: drop quiet moves with SEE < -SEE_QM*depth (not when giving check)
@@ -220,7 +220,7 @@ section .bss  align=64
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
 ; ---- LMR modifiers (integer plies; each one only changes the reduction R of a late quiet move, R stays inside 0 .. newdepth-1):
 ; ----   LMR_CUT 1    cut node: R + LMR_CUTP (default 1)              LMR_IMPR 1  not improving: R + 1   (2: improving also R - 1)
-; ----   LMR_HIST 1   quiet non-killer move: history > +LMR_HT R - 1, history < -LMR_HT R + 1 (LMR_HT 8000, history range +-16000)
+; ----   LMR_HIST 1   quiet non-killer move: history > +LMR_HT R - 1, history < -LMR_HT R + 1 (LMR_HT 7490, history range +-16000)
 ; ----   LMR_TTC 1    the TT move is a capture: R + 1                 LMR_MINM n  first reduced move number (default 4; 3 = one move earlier)
 ; ----   LMR_BADCAP 1 captures that SEE sorted behind the quiet moves (bad captures) are reduced too (R from the same table, min 1)
 ; ----   LMR_RES 1    after a reduced search that beat alpha: score > best + LMR_DEEPM + 2 * newdepth -> re-search 1 ply deeper;
@@ -232,7 +232,7 @@ section .bss  align=64
 ; ----   chdummy is never updated).  LMR_HIST: CH_LMR 0 histtab against +-LMR_HT as before, CH_LMR 1 the ordering score against +-LMR_HTC.
 ; ----   ucinewgame clears the rows of the units that searched since the last clear.
 ; ----   CH_PRUNE 1: a late quiet non-killer move of a non-PV node at depth <= CH_PD (3) is dropped when row(ply - 1) + row(ply - 2) < -CH_PM (3000) * depth.
-; ----   CH_BL 1: the continuation bonus is min(CH_BA (150) * depth, CH_BMAX (1500)) instead of the history bonus min(16 * depth^2, 1600).
+; ----   CH_BL 1: the continuation bonus is min(CH_BA * depth, CH_BMAX) instead of the history bonus min(HIST_BA * depth^2, HIST_BMAX).
 ; ----   Defaults: CONTHIST 1, CH_PRUNE 1, CH_BL 1, CH_LMR 0.
 ; ---- Capture history (CAPHIST 1): every unit keeps captab[piece code][to][victim type] (16 x 128 x 8 int16, 0x88 squares, 32 KB).  A capture
 ; ----   cutoff gives the capture bonus min(CAP_BA * depth, CAP_BMAX) to the capture; the captures searched before the cutoff move get the malus
@@ -244,11 +244,11 @@ section .bss  align=64
 ; ----   quiet moves, bad history sends an even or slightly winning capture behind them.  A capture whose attacker is worth no more than the victim
 ; ----   skips SEE only when its history is not negative.  Default: CAPHIST 2 (Zeval 1.1; Zeval 1.0 = 0; -DDEV8SEARCH forces 0).
 ; ---- Null move:  NMP_CUT 1 only at cut nodes    NMP_TTG 1 skip when the TT proves score < beta (upper bound, depth >= depth - R)
-; ----             NMP_RB / NMP_EDIV  R = NMP_RB + depth / 4 + min(599, eval - beta) / NMP_EDIV (defaults 3 / 200)
+; ----             NMP_RB / NMP_EDIV  R = NMP_RB + depth / 4 + min(599, eval - beta) / NMP_EDIV (defaults 3 / 182)
 ; ----             NMP_VER 1  at depth >= NMP_VERD (14): verification search with the null move disabled for 3/4 of the null-search depth (zugzwang safety)
 ; ---- Static eval / pruning:  EVAL_TT 1  eval used by RFP / NMP / futility = TT score when its bound allows it ("improving" keeps the raw eval)
 ; ----   RAZOR 1  non-PV, depth <= RAZOR_MAXD (3): eval + margin < alpha -> qsearch, return it if it stays below alpha.  margin = RAZOR_B + RAZOR_M * depth * depth
-; ----            (RAZOR_SQ 1, default: 380 / 1130 / 2380 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
+; ----            (RAZOR_SQ 1, default: 383 / 1151 / 2431 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
 ; ----   RAZOR_MATE 0  1 = no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
 ; ----            quiet mate, so a shorter mate below a found one was cut away (the mirror of the beta guard RFP already has)
 ; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture, and returns (661 * beta + 363 * eval) / 1024 instead of eval - margin
@@ -354,7 +354,7 @@ section .bss  align=64
 %define LMR_HIST 1
 %endif
 %ifndef LMR_HT
-%define LMR_HT 8000
+%define LMR_HT 7490
 %endif
 %ifndef LMR_TTC
 %define LMR_TTC 1
@@ -372,16 +372,16 @@ section .bss  align=64
 %define CH_PD 3
 %endif
 %ifndef CH_PM
-%define CH_PM 3000
+%define CH_PM 2944
 %endif
 %ifndef CH_BL
-%define CH_BL 1             ; CONTHIST: 1 = the continuation bonus is min(CH_BA * depth, CH_BMAX) (0 = the history bonus min(16 * depth^2, 1600))
+%define CH_BL 1             ; CONTHIST: 1 = the continuation bonus is min(CH_BA * depth, CH_BMAX) (0 = the history bonus min(HIST_BA * depth^2, HIST_BMAX))
 %endif
 %ifndef CH_BA
-%define CH_BA 150
+%define CH_BA 145
 %endif
 %ifndef CH_BMAX
-%define CH_BMAX 1500
+%define CH_BMAX 1580
 %endif
 %ifndef CH_LMR
 %define CH_LMR 0            ; CONTHIST: 0 = LMR_HIST looks at histtab only (as without CONTHIST), 1 = at the whole ordering score
@@ -557,10 +557,13 @@ section .bss  align=64
 %define LMP_B 5             ; LMP_SF 0: the constant of the late move count (T76)
 %endif
 %ifndef HIST_BMAX
-%define HIST_BMAX 1600      ; quiet history bonus min(16 * depth^2, HIST_BMAX) (T68; the factor 16 is T67)
+%define HIST_BMAX 1668      ; quiet history bonus min(HIST_BA * depth^2, HIST_BMAX) (T67, T68)
+%endif
+%ifndef HIST_BA
+%define HIST_BA 15
 %endif
 %ifndef ASP_W
-%define ASP_W 20            ; first aspiration half-width (T73; helper units add (unit mod 8) * SMP_ASPSTEP)
+%define ASP_W 16            ; first aspiration half-width (T73; helper units add (unit mod 8) * SMP_ASPSTEP)
 %endif
 %ifndef IIR_D
 %define IIR_D 4             ; IIR_CUT 0: internal iterative reduction from this depth on (T77)
@@ -575,7 +578,7 @@ section .bss  align=64
 %define NMP_RB 3
 %endif
 %ifndef NMP_EDIV
-%define NMP_EDIV 200
+%define NMP_EDIV 182
 %endif
 %ifndef NMP_VER
 %define NMP_VER 0
@@ -596,14 +599,30 @@ section .bss  align=64
 %define RAZOR_MAXD 3
 %endif
 %ifndef RAZOR_B
-%define RAZOR_B 130
+%define RAZOR_B 127
 %endif
 %ifndef RAZOR_M
-%define RAZOR_M 250
+%define RAZOR_M 256
 %endif
 %ifndef RAZOR_MATE
 %define RAZOR_MATE 0
 %endif
+; ---- Reverse futility margin RFP_M * depth - RFP_IMP * improving (T0, T1); futility threshold FUT_B + FUT_M * depth (T4, T5);
+; ---- LMR table 0.763 + log2(d) * log2(m) * 0.2149 (T71 = 1000 x base, T72 = 10000 x factor: LMR_TB, LMR_TF; c_lmr / c_lmrb in p2_core.asm)
+%ifndef RFP_M
+%define RFP_M 82
+%endif
+%ifndef RFP_IMP
+%define RFP_IMP 39
+%endif
+%ifndef FUT_B
+%define FUT_B 95
+%endif
+%ifndef FUT_M
+%define FUT_M 92
+%endif
+%define LMR_TB 763
+%define LMR_TF 2149
 %ifndef RFP_EXT
 %define RFP_EXT 1
 %endif

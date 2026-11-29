@@ -54,7 +54,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 | Component | Implementation | Constants |
 |---|---|---|
 | Iterative deepening | Main thread drives iterations; Lazy SMP helpers search the same root | Threads 1 .. 32 |
-| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp | `ASP_W` 20 cp (T73) |
+| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp | `ASP_W` 16 cp (T73) |
 | Principal variation search | Null-window search of the later moves, re-search on fail-high | |
 | Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; also probed in quiescence | Hash 32 MB default |
 | Static eval in the TT | Stored with the entry and reused on a hit (`EVCACHE`) | |
@@ -62,14 +62,14 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 | Check extension | A node in check is searched one ply deeper | |
 | Internal iterative reduction | Without a TT move: depth − 1 from depth `IIR_D` | `IIR_D` 4 (T77) |
 | Quiescence search | Captures and promotions; all evasions when in check; stand pat | |
-| Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 200 (T58) |
+| Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
 | Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 5 (T76), up to depth `PR_MAXD` 6 (T74) |
-| Futility pruning | eval + 110 + 90 · d ≤ alpha, on the LMR-reduced depth | 110 (T4), 90 (T5) |
-| Reverse futility pruning | Non-PV, not in check: eval − (85 · d − 35 · improving) ≥ beta | 85 (T0), 35 (T1), up to depth `RFP_MAXD` 6 (T75) |
-| Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 200 (T3) |
-| Late move reductions | Table R = 0.75 + log2(d) · log2(m) · 0.2135, from move `LMR_MINM` 4; modified by the LMR switches below | 750 (T71), 2135 (T72) |
+| Futility pruning | eval + 95 + 92 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 95 (T4), `FUT_M` 92 (T5) |
+| Reverse futility pruning | Non-PV, not in check: eval − (82 · d − 39 · improving) ≥ beta | `RFP_M` 82 (T0), `RFP_IMP` 39 (T1), up to depth `RFP_MAXD` 6 (T75) |
+| Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 182 (T3) |
+| Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
 | Move ordering | TT move, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), bad captures; generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
-| Quiet history | Butterfly table [side][from][to]; bonus min(16 · d², 1600), gravity, ±16000 | 16 (T67), `HIST_BMAX` 1600 (T68) |
+| Quiet history | Butterfly table [side][from][to]; bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
 | Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw) |
 
 ### 1.2 Search switches
@@ -177,33 +177,38 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 
 | Constant | Default | T | Used by |
 |---|---|---|---|
-| RFP margin per ply / improving credit | 85 / 35 | 0 / 1 | reverse futility |
-| `NMP_RB` / `NMP_EDIV` | 3 / 200 | 2 / 3 | null move reduction |
-| Futility base / per ply | 110 / 90 | 4 / 5 | futility pruning |
+| `RFP_M` / `RFP_IMP` (RFP margin per ply / improving credit) | 82 / 39 | 0 / 1 | reverse futility |
+| `NMP_RB` / `NMP_EDIV` | 3 / 182 | 2 / 3 | null move reduction |
+| `FUT_B` / `FUT_M` (futility base / per ply) | 95 / 92 | 4 / 5 | futility pruning |
 | `LMR_CUTP` | 1 | 6 | `LMR_CUT` |
-| `LMR_HT` | 8000 | 7 | `LMR_HIST` threshold |
-| `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 130 / 250 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
+| `LMR_HT` | 7490 | 7 | `LMR_HIST` threshold |
+| `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 127 / 256 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
 | `LMR_DEEPM` / `LMR_SHALM` | 60 / 8 | 10 / 11 | `LMR_RES` margins |
 | TM fall per cp (search / iteration) | 24 / 12 | 12 / 13 | `TM_FALL` |
 | TM stable / effort factor (/1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
 | TM per best-move change (/1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
-| `DELTA_M` | 200 | 58 | delta pruning |
+| `DELTA_M` | 180 | 58 | delta pruning |
 | `LMR_HTC` | 16000 | 59 | `CH_LMR` |
-| `CH_PM` / `CH_PD` | 3000 / 3 | 60 / 61 | `CH_PRUNE` |
+| `CH_PM` / `CH_PD` | 2944 / 3 | 60 / 61 | `CH_PRUNE` |
 | `SE_M` / `SE_TTD` | 4 / 2 | 62 / 63 | singular margin per ply, TT depth slack |
 | `SE_MIND` | 6 | – | minimum depth of the singular test |
-| `SEE_CM` | 20 | 64 | `SEE_PC` |
-| `CH_BA` / `CH_BMAX` | 150 / 1500 | 65 / 66 | continuation history bonus |
-| Quiet history bonus / maximum | 16 / 1600 | 67 / 68 | history update |
-| `CAP_BA` / `CAP_BMAX` | 120 / 1200 | 69 / 70 | capture history bonus |
-| LMR table base / factor | 750 / 2135 | 71 / 72 | LMR table (× 1/1000, × 1/10000) |
-| `ASP_W` | 20 | 73 | aspiration half-width |
+| `SEE_CM` | 21 | 64 | `SEE_PC` |
+| `CH_BA` / `CH_BMAX` | 145 / 1580 | 65 / 66 | continuation history bonus |
+| `HIST_BA` / `HIST_BMAX` (quiet history bonus / maximum) | 15 / 1668 | 67 / 68 | history update |
+| `CAP_BA` / `CAP_BMAX` | 122 / 1182 | 69 / 70 | capture history bonus |
+| `LMR_TB` / `LMR_TF` (LMR table base / factor) | 763 / 2149 | 71 / 72 | LMR table (× 1/1000, × 1/10000) |
+| `ASP_W` | 16 | 73 | aspiration half-width |
 | `PR_MAXD` / `RFP_MAXD` | 6 / 6 | 74 / 75 | depth limits of LMP / futility / `CH_PRUNE` and of RFP |
 | `LMP_B` | 5 | 76 | late move count |
 | `IIR_D` | 4 | 77 | IIR depth |
 | `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 140 / 260 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
+
+The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
+iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
++6.3 ± 11.7 Elo at 5+0.05 (1000 games), +5.4 ± 12.1 Elo (840 games of a non-regression SPRT [−3, 1], stopped at LLR +0.66) at 10+0.1; arasan2026 at 1 s and 3 s: 6 more positions solved
+(11 → 17, 19 → 25), the other suites unchanged.
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |

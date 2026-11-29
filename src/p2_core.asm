@@ -1,8 +1,8 @@
 
 %if UNIT == 0
 section .data
-c_lmr:      dd 0.2135
-c_075:      dd 0.75
+c_lmr:      dd 0.2149                ; LMR_TF / 10000 (keep both in step: -DTUNE computes the table from the integers)
+c_lmrb:     dd 0.763                 ; LMR_TB / 1000
 %ifdef TUNE
 c_i10:      dd 10
 c_i1000:    dd 1000
@@ -163,7 +163,7 @@ init_zob:
     jl .l
     ret
 
-; lmrtab[d*64+m] = floor(0.75 + log2(d)*log2(m)*0.2135)
+; lmrtab[d*64+m] = floor(0.763 + log2(d)*log2(m)*0.2149)
 init_lmr:
     push rbx
     push rbp
@@ -181,13 +181,13 @@ init_lmr:
 %ifdef TUNE
     TUSE 71
     TUSE 72
-    fimul dword [tunetab+72*4]      ; -DTUNE: * T72 / 10000 + T71 / 1000 (defaults 2135 and 750: the curve below)
+    fimul dword [tunetab+72*4]      ; -DTUNE: * T72 / 10000 + T71 / 1000 (defaults LMR_TF and LMR_TB: the curve below)
     fidiv dword [c_i10]
     fiadd dword [tunetab+71*4]
     fidiv dword [c_i1000]
 %else
     fmul dword [c_lmr]
-    fadd dword [c_075]
+    fadd dword [c_lmrb]
 %endif
     fisttp dword [tsbuf]
     mov eax, [tsbuf]

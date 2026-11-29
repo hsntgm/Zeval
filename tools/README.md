@@ -154,7 +154,7 @@ The full list is `tune_def` in `src/p5_main.asm`. The piece-square tables and ev
 
 ```sh
 sh tests/build1.sh zeval_tune -DTUNE                         # a single-thread -DTUNE build (Linux)
-python3 tools/spsa.py zeval_tune --param T0=85,8,20,200 --param T4=110,10 \
+python3 tools/spsa.py zeval_tune --param T0=82,8,20,200 --param T4=95,10 \
         --iters 750 --pairs 2 --tc 10+0.1 --workers 8 --out spsa.json
 ```
 

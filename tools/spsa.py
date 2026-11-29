@@ -14,7 +14,7 @@ An engine failure (crash, illegal move, no answer, time forfeit; tests/match.py 
 reported (fails=), so that a parameter region that breaks the engine is seen.
 Games use tests/match.py (Eng / play / openings), so the time controls and adjudication are those of match.py.
 
-usage:  python3 tools/spsa.py ENGINE --param T0=85,10 --param T4=110,12 ... [--iters 750] [--pairs 2] [--movetime 20 | --tc 10+0.1]
+usage:  python3 tools/spsa.py ENGINE --param T0=82,8 --param T4=95,10 ... [--iters 750] [--pairs 2] [--movetime 20 | --tc 10+0.1]
                                      [--workers 2] [--r-end 0.02] [--seed 1] [--out spsa.json] [--epd tests/endgames.epd --no-adj]
         --param Tn=start,c[,min,max]   start value, perturbation c (in the parameter's own units; c of about 5-10 % of the value, and at
                              least 0.5 * iters^0.101, about 1.0 for 750 iterations: smaller c is refused) and optional bounds: theta and both

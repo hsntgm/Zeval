@@ -1915,7 +1915,7 @@ qsearch:
 %endif
 %%d:
 %endmacro
-; FUTM: edx = L_SEVAL + 110 + 90 * ecx   (the futility threshold for 'ecx' plies; -DTUNE: T4 + T5 * ecx; ecx unchanged)
+; FUTM: edx = L_SEVAL + FUT_B + FUT_M * ecx   (the futility threshold for 'ecx' plies; -DTUNE: T4 + T5 * ecx; ecx unchanged)
 %macro FUTM 0
 %ifdef TUNE
     TUSE 5
@@ -1924,8 +1924,8 @@ qsearch:
     TUSE 4
     add edx, [tunetab+4*4]
 %else
-    imul edx, ecx, 90
-    add edx, 110
+    imul edx, ecx, FUT_M
+    add edx, FUT_B
 %endif
     add edx, [rbp+L_SEVAL]
 %endmacro
@@ -2358,9 +2358,9 @@ search:
     mov eax, [tunetab+1*4]
     imul eax, [rbp+L_IMPR]
 %else
-    imul edx, ecx, 85
+    imul edx, ecx, RFP_M
     mov eax, [rbp+L_IMPR]
-    imul eax, eax, 35
+    imul eax, eax, RFP_IMP
 %endif
     sub edx, eax
     mov eax, [rbp+L_SEVAL]
@@ -3661,9 +3661,9 @@ search:
     imul eax, eax
 %ifdef TUNE
     TUSE 67
-    imul eax, [tunetab+67*4]        ; quiet history bonus: T67 * depth^2 (16), at most T68 (HIST_BMAX)
+    imul eax, [tunetab+67*4]        ; quiet history bonus: T67 * depth^2 (HIST_BA), at most T68 (HIST_BMAX)
 %else
-    shl eax, 4
+    imul eax, eax, HIST_BA
 %endif
     TCMP eax, 68, HIST_BMAX
     jle .b1
