@@ -177,6 +177,56 @@ in_check:
     xor esi, 8
     jmp attacked
 
+%if HELPER == 0
+; is_insuf -> eax = 1 for insufficient material (the rule of isdraw: no pawn, rook or queen, at most one minor piece on the board)
+is_insuf:
+    movzx eax, byte [cnt+1]
+    or al, [cnt+9]
+    or al, [cnt+4]
+    or al, [cnt+12]
+    or al, [cnt+5]
+    or al, [cnt+13]
+    jnz .no
+    movzx eax, byte [cnt+2]
+    add al, [cnt+3]
+    add al, [cnt+10]
+    add al, [cnt+11]
+    cmp eax, 1
+    jle .yes
+.no:xor eax, eax
+    ret
+.yes:
+    mov eax, 1
+    ret
+
+; rep_count -> eax = earlier occurrences of the current position inside the fifty-move window (2 = threefold repetition).  clobbers ecx edx
+; esi r8 r9
+rep_count:
+    mov eax, [halfm]
+    mov ecx, [gply]
+    mov edx, eax
+    cmp edx, ecx
+    jle .lim
+    mov edx, ecx
+.lim:
+    mov r8, [hashk]
+    mov esi, 2
+    xor r9d, r9d
+.rp:cmp esi, edx
+    jg .end
+    mov eax, ecx
+    sub eax, esi
+    shl eax, 5
+    cmp [ustack+rax], r8
+    jne .nx
+    inc r9d
+.nx:add esi, 2
+    jmp .rp
+.end:
+    mov eax, r9d
+    ret
+%endif
+
 %if UNIT == 0 || R50MATE
 ; has_legal -> eax = 1 if the side to move has a legal move (every unit with R50MATE: search calls it at half-move clock >= 100 in check)
 has_legal:
@@ -446,6 +496,9 @@ ob_fen:
     mov al, ' '
     call ob_ch
     mov eax, [gply]
+%if TM_CURVE
+    add eax, [fullm0]               ; game ply: the FEN's fullmove number and side to move, plus the moves played since
+%endif
     shr eax, 1
     inc eax
     call ob_num

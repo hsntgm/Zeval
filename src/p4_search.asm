@@ -4534,7 +4534,6 @@ tt_hashfull:
     shr eax, 1
     ret
 
-%if UNIT == 0
 ; move_is_legal(edi = move) -> eax = 1 if it is a legal move in the current position (generated, king not left in
 ; check).  The position is unchanged on return.
 move_is_legal:
@@ -4566,7 +4565,50 @@ move_is_legal:
     pop rbp
     pop rbx
     ret
-%endif                          ; UNIT == 0 (move_is_legal)
+
+; pv_ponder: a root line of one move (the search ended inside an iteration, for instance during a fail high at the root) gets the reply that
+; the table holds for the position after that move, when the reply is legal and the game does not end there in a draw (threefold repetition,
+; fifty-move rule, insufficient material).  The reply is the second move of the root line: the ponder move of "bestmove", and with PV_FINAL the last
+; "info ... pv" line shows it (rpvgen is raised).  Called once per search by think (main thread).  Keeps rbx, rbp, r12 .. r15.
+pv_ponder:
+    cmp dword [rpvlen], 1
+    jne .r
+    mov edi, [rpv]
+    test edi, edi
+    jz .r
+    cmp edi, [rootbest]
+    jne .r
+    push rbx
+    call domove
+    test eax, eax
+    jz .u
+    cmp dword [halfm], 100          ; the game ends there in a draw: no ponder move
+    jge .u
+    call is_insuf
+    test eax, eax
+    jnz .u
+    call rep_count
+    cmp eax, 2
+    jae .u
+    mov rax, [hashk]
+    call tt_probe
+    test eax, eax
+    jz .u
+    movzx ebx, dx                   ; the move: bits 0-15 of the data qword
+    test ebx, ebx
+    jz .u
+    mov edi, ebx
+    call move_is_legal
+    test eax, eax
+    jz .u
+    mov [rpv+4], ebx
+    mov dword [rpvlen], 2
+%if PV_FINAL
+    inc dword [rpvgen]
+%endif
+.u: call undomove
+    pop rbx
+.r: ret
 
 ; print_pv: the root line rpv (moves are played on the board to print them correctly, then taken back).
 ; Falls back to the bare best move when rpv does not belong to it.
@@ -5119,6 +5161,7 @@ think:
 %if SMP && UNIT == 0 && SMP_VOTE
     call smp_vote               ; the result of the search from all its threads (may replace rootbest / rootscore / rpv)
 %endif
+    call pv_ponder              ; a root line of one move: the reply from the table as its second move (the ponder move)
 %if PV_FINAL
     mov eax, [rpvgen]           ; the root line changed after the last info line (the search ended inside an iteration): print the line of rootbest
     cmp eax, [lastpvgen]

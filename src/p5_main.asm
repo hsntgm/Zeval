@@ -350,53 +350,13 @@ newgame:
     call setfen
     ret
 
-; insufficient material test (same rule as isdraw) -> eax
-is_insuf:
-    movzx eax, byte [cnt+1]
-    or al, [cnt+9]
-    or al, [cnt+4]
-    or al, [cnt+12]
-    or al, [cnt+5]
-    or al, [cnt+13]
-    jnz .no
-    movzx eax, byte [cnt+2]
-    add al, [cnt+3]
-    add al, [cnt+10]
-    add al, [cnt+11]
-    cmp eax, 1
-    jle .yes
-.no:xor eax, eax
-    ret
-.yes:
-    mov eax, 1
-    ret
-
 ; rep3 -> eax = 1 if the current position has occurred at least three times
 rep3:
-    mov eax, [halfm]
-    mov ecx, [gply]
-    mov edx, eax
-    cmp edx, ecx
-    jle .lim
-    mov edx, ecx
-.lim:
-    mov r8, [hashk]
-    mov esi, 2
-    xor r9d, r9d
-.rp:cmp esi, edx
-    jg .end
+    call rep_count
+    xor ecx, ecx
+    cmp eax, 2
+    setae cl
     mov eax, ecx
-    sub eax, esi
-    shl eax, 5
-    cmp [ustack+rax], r8
-    jne .nx
-    inc r9d
-.nx:add esi, 2
-    jmp .rp
-.end:
-    xor eax, eax
-    cmp r9d, 2
-    setae al
     ret
 
 ; game_over -> eax = 1 if the game has ended (message printed)
@@ -1379,26 +1339,17 @@ do_go_uci:
     jmp .nl
 .mv:mov ebx, edi
     call ob_move
-    ; "ponder <move>": second move of the root line; if the line is only one move long (search stopped early,
-    ; root fail-high) the table is asked for the opponent's reply.  Either way the move must be legal.
+    ; "ponder <move>": the second move of the root line (think's pv_ponder has given a line of one move the reply from the table, so the
+    ; last "info ... pv" line and the ponder move agree).  The move must be legal.
     mov edi, ebx
     call domove
     test eax, eax
     jz .pundo
-    xor ebp, ebp
     cmp dword [rpvlen], 2
-    jb .ptt
+    jb .pundo
     cmp [rpv], ebx
-    jne .ptt
+    jne .pundo
     mov ebp, [rpv+4]
-    jmp .pchk
-.ptt:
-    mov rax, [hashk]
-    call tt_probe
-    test eax, eax
-    jz .pundo
-    mov ebp, edx                ; move = low half of the data qword that tt_probe returns
-.pchk:
     test ebp, ebp
     jz .pundo
     mov edi, ebp

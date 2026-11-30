@@ -5,14 +5,14 @@ With several threads a torn table entry can in principle deliver any move (the l
 from a key collision remains possible).  The engine has two gates that make such a move harmless, and this test checks both:
   * search / qsearch: a table move gets priority only if it is IDENTICAL to a move that the generator produced for this position (score_moves);
     a garbage move is never played, an unrelated generated move is merely searched early (and still has to pass the legality test of domove);
-  * "bestmove ... ponder <m>": the ponder move comes from the root line or, when that is only one move long, from the table; it is printed only
-    after move_is_legal.
+  * "bestmove ... ponder <m>": the ponder move is the second move of the root line; when that line is only one move long, pv_ponder
+    (p4_search.asm) takes it from the table and appends it only after move_is_legal; do_go_uci checks the move once more before it prints it.
 The test build -DTTFUZZ replaces the move of every table hit by a random 16-bit number (the range of real move codes).  The tests:
   1. the fuzz is active: the search of the fuzz build differs from the normal build (node counts)
   2. over many random positions, at several depths and movetimes, with python-chess: bestmove is always legal, ponder (if printed) is always legal
      after the bestmove, the engine does not hang or crash.  "go depth 1 / 2" is included on purpose: the root line is then one move long and the
      ponder move comes from the (fuzzed) table.
-  3. self-test: the same fuzz build with the legality check in front of "ponder" removed (text patch of a temporary copy) must FAIL (2)
+  3. self-test: the same fuzz build with both legality checks removed (text patch of a temporary copy) must FAIL (2)
   4. tests/t_stress.py and tests/t_uci.py (ENGINE = the fuzz build) pass.
 usage:  python3 tests/t_ttfuzz.py [--positions 150] [--quick]      (Linux: needs nasm, ld and python-chess)      Exit code 0 = everything passed.
 """
@@ -40,8 +40,9 @@ def build(tmp, name, extra, patch=None):
     with open(zeval_asm, "w", newline="") as o:
         for p in PARTS:
             t = open(os.path.join(ROOT, "src", p), newline="").read()
-            if patch and p == patch[0]:
-                assert t.count(patch[1]) == 1, "patch target not found"; t = t.replace(patch[1], patch[2])
+            for part, old, new in (patch or []):
+                if p == part:
+                    assert t.count(old) == 1, "patch target not found"; t = t.replace(old, new)
             o.write(t)
     ob = os.path.join(tmp, name + ".o")
     sh(["nasm", "-f", "elf64"] + extra + [zeval_asm, "-o", ob])
@@ -114,18 +115,25 @@ try:
     rows, pr = play(fuzz, fens, PLAN)
     lp, nponder = legality(rows)
     check(not pr and not lp, f"fuzz build, {len(fens)} random positions x {len(PLAN)} searches ({', '.join(PLAN)}): all bestmoves legal, all {nponder} announced ponder moves legal" + ("" if not (pr or lp) else f"  [{(pr + lp)[:3]}]"))
-    # 3. self-test (a broken variant must be caught): no legality check before 'ponder'
-    old = """    mov edi, ebp
+    # 3. self-test (a broken variant must be caught): no legality check when the table move joins the root line (pv_ponder) and none
+    #    before 'ponder' is printed (do_go_uci)
+    old1 = """    mov edi, ebx
+    call move_is_legal
+    test eax, eax
+    jz .u
+    mov [rpv+4], ebx"""
+    new1 = """    mov [rpv+4], ebx"""
+    old2 = """    mov edi, ebp
     call move_is_legal
     test eax, eax
     jz .pundo
     OBS s_ponder, 8"""
-    new = """    mov edi, ebp
+    new2 = """    mov edi, ebp
     OBS s_ponder, 8"""
-    mut = build(tmp, "zeval_mutant", ["-DTTFUZZ"], patch=("p5_main.asm", old, new))
+    mut = build(tmp, "zeval_mutant", ["-DTTFUZZ"], patch=[("p4_search.asm", old1, new1), ("p5_main.asm", old2, new2)])
     rows_m, pm_ = play(mut, fens, PLAN)
     lpm, _ = legality(rows_m)
-    check(len(lpm) > 0, f"self-test: the fuzz build WITHOUT the legality check before 'ponder' is caught ({len(lpm)} illegal moves found, e.g. {lpm[0] if lpm else '-'})")
+    check(len(lpm) > 0, f"self-test: the fuzz build WITHOUT the two legality checks of the ponder move is caught ({len(lpm)} illegal moves found, e.g. {lpm[0] if lpm else '-'})")
     # 4. the existing batteries on the fuzz build
     if not QUICK:
         env = dict(os.environ, ENGINE=fuzz)
