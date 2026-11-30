@@ -218,4 +218,5 @@ A changed suite cannot be compared with older result files, so use new result na
 | `results/`, `bin/` | your runs and your variants (not in git) |
 | `SHA256SUMS.txt` | checksums of `suites/`, `suites_epd/` and `reference/` |
 
-The EPD files come from the Arasan test suites (Jon Dart) and the Chess-EPDs collection of Chris Whittington.
+The EPD files come from the Arasan test suites (Jon Dart, MIT license) and the Chess-EPDs collection of Chris Whittington (public domain);
+`THIRD_PARTY_NOTICES.md` in the repository root lists each file with its source and license.
