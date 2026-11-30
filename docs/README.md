@@ -22,9 +22,9 @@ switch that is off is not offered. In the tables below, the `T` column gives the
 | Status | Meaning |
 |---|---|
 | Default | On in the release build. |
-| Retest | Off. The evidence is weak or comes only from very short time controls; it is worth a long time control SPRT. |
+| Retest | Off. The evidence is weak or comes only from very short time controls; it needs an SPRT at a long time control. |
 | Borderline | Off. The results are close to zero; it is a candidate for a package test or a retune. |
-| Low priority | No proof either way: only a 300-game screen, or a long run close to zero. The door stays open. |
+| Low priority | Off. No proof either way: only a 300-game screen, or a long run close to zero. |
 | Closed | Off. Clearly negative, or no signal in the data. Do not retest without a new idea. |
 | Speed | Does not change the search tree; it is measured with `tests/bench_ab.py`, not in games. |
 | Diagnostic | For analysis and test builds only. |
@@ -164,7 +164,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 
 | Switch | Default | What it does |
 |---|---|---|
-| `NUNITS` | 32 | Build variable of `build/build.sh`: number of thread units, the maximum of the UCI option Threads (1 = single-thread build) |
+| `NUNITS` | 32 | Number of thread units, the maximum of the UCI option Threads: 32 from `build/build.sh`, 1 in a plain `nasm` build (single thread) |
 | `BB` | 1 | Magic bitboards mirror the 0x88 board (0 = pure 0x88 engine, another move order); against the pure 0x88 engine +228 ± 59 (118, 40 ms) |
 | `PREPRUNE` | 1 | Legality and check test of quiet moves from bitboards before making them |
 | `SIMDPICK` | 5 | SIMD selection of the best remaining move (SSE4.1 / SSE2 chosen at start-up); same tree, +32.5 ± 13.1 (1414, 20 ms) from speed alone |
@@ -204,16 +204,16 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 | `IIR_D` | 4 | 77 | IIR depth |
 | `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 140 / 260 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
-
-The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
-iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
-+6.3 ± 11.7 Elo at 5+0.05 (1000 games), +5.4 ± 12.1 Elo (840 games of a non-regression SPRT [−3, 1], stopped at LLR +0.66) at 10+0.1; arasan2026 at 1 s and 3 s: 6 more positions solved
-(11 → 17, 19 → 25), the other suites unchanged.
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
 | `EV_R50C` | 200 | 30 | `EV_R50` |
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
+
+The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
+iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
++6.3 ± 11.7 Elo at 5+0.05 (1000 games), +5.4 ± 12.1 Elo at 10+0.1 (840 games of a non-regression SPRT [−3, 1], stopped at LLR +0.66).
+Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 s), the five suites together unchanged (523 of 829).
 
 **Fixed limits** (not switches):
 
@@ -232,7 +232,7 @@ iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 
 
 | Change | Result | Status |
 |---|---|---|
-| SPSA of RFP, null move, futility, razoring and delta margins (14,800 games) | no parameter moved beyond the noise | defaults kept |
+| First SPSA of eight margins: RFP, null move, futility, razoring, delta (14,800 games) | no parameter moved beyond the noise | Superseded by the run above |
 | `SE_M` 6 | −17.0 ± 14.6 (900) | Closed |
 | `SE_MIND` 8 (`X11_MIND8`) | −10.8 ± 18.5 (450) | Closed |
 | `SE_TTD` 3 (`X10_TTD3`) | 2 was chosen over 3: +10.8 ± 21.3 (450) | Retest at a longer time control |
@@ -243,7 +243,7 @@ The search margins were tuned for the current eval scale; see the rule in sectio
 
 ### 1.4 Search experiments removed from the code
 
-Three groups of search changes were implemented, each part behind its own switch. With every switch at 0 the build was
+Four groups of search changes were implemented, each part behind its own switch. With every switch at 0 the build was
 byte-identical to the default. Every part was measured and then removed from the source, so these ideas have no switch
 today.
 
@@ -257,7 +257,7 @@ Status rules for these parts: **Closed** = a negative result proven in at least 
 0); **Retest** = a positive trend in a long run, waiting for an SPRT at a longer time control; **Low priority** = no proof
 either way.
 
-The batches are numbered by their place in the search plan; batches 3 and 4 were never implemented.
+The batches keep their original numbers; batches 3 and 4 were never implemented.
 
 **Batch 1: late move reductions in fractional plies.** The aim was finer reductions: R in 1/1024 ply from a continuous
 formula, adjusted by statistics of the move and the node, instead of the integer table and integer steps.
@@ -321,7 +321,7 @@ None of them reaches the sacrifices: after a sacrifice of about −2.4 pawns by 
 and turns positive only near depth 12, and with any one pruning or reduction rule switched off the engine finds fewer of the
 sacrifices in the same time, not more. The limit is the efficiency of the whole search (an effective branching factor of about 2.15), not
 one rule. Threat ordering and the search constants of section 1.3 solve mostly the same `arasan2026` positions and do not add up
-(19 alone, 20 for threat ordering, 12 together at 1 s).
+(one run at 1 s: default 12, the new constants 19, threat ordering 20, both 12; at 3 s 19 / 25 / 25 / 23).
 
 **What the batches showed about measuring:**
 
@@ -388,9 +388,9 @@ The other numbers are not evaluation switches:
 
 - **E3** was the combination E1 + E2.
 - **E18 and E19** are `CAPHIST` 1 and 2 (section 1.2).
-- **E23 and E24** were own scale rules for pawn endings and for pieces against pawns, alone and with E22: −8.1 ± 14.9 (690, 3+0.03)
-  and +6.1 ± 9.1 (2000). Closed.
 - **E21** was a joint retune of all tables: −3.8 ± 14.4 (1000, 3+0.03), and +0.3 ± 14.4 when scaled back to the default eval scale. Closed.
+- **E23** was a separate scale rule for pawn endings and for pieces against pawns: −8.1 ± 14.9 (690, 3+0.03). **E24** was E22 + E23:
+  +6.1 ± 9.1 (2000), less than E22 alone, so the gain came from E22. Both closed.
 - **E25** is the retune of all tables on 4.8 million positions, the engine's own self-play games and the external sets (prior 500,
   `--norm-scale asm`): +9.7 ± 9.6 (2000, 3+0.03). Default. A retune on the own games alone moved the tables the same way, about six
   times as far: +5.0 ± 9.6 (2000).
@@ -495,7 +495,6 @@ difference.
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
-
 ### 3.1 Using them for bug hunting
 
 The counter builds count in the main thread only. With Threads 1 and a fixed depth the search is deterministic, so two
@@ -548,6 +547,7 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 | Results differ with Threads > 1 or between thread units | `tests/t_units_conc.py`, `SMPTEST`, `tests/t_smp_audit.py` |
 | Time losses or moves that use too much of the clock | `TMCDBG`, `tests/t_tmclock.py` |
 | Eval differs between engine and tuner, or by colour | `tuner/check_eval.py`, `tests/t_eval.py` |
+
 ---
 
 ## 4. Open work
@@ -595,16 +595,14 @@ All of these have only short time control or screening results.
 - SEE and delta piece values aligned with the evaluation's material values;
 - an easy-move rule at the root;
 - adaptive aspiration windows;
-- counting a repetition before the root as a draw only at the third occurrence;
-- a mate check at the 100th half-move.
+- counting a repetition before the root as a draw only at the third occurrence.
 
 **Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.
-Not part of that run: the null-move base reduction, `CH_PD`, the singular margins, the pruning depth limits, the late move count
-and the time curve.
+Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T12 .. T16 (time factors),
+T61 (`CH_PD`), T62, T63 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79
+(capture ordering split) and T80 .. T84 (time curve). An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
 
 **King danger terms not in the index yet:** the pawn shelter inside the danger, flank defence, and unsafe checks as a count
 instead of one flag.
-
-Give SPSA few parameters with a clear effect, and verify every result with an SPRT.
