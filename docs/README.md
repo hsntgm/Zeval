@@ -343,7 +343,7 @@ eval    = ±e + TEMPO                                                       (spe
 ```
 
 Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
-matches the engine bit for bit. Material, PST, the `evp` term table, the bishop pair (`BP_MG` / `BP_EG` 17 / 68) and `TEMPO` (18) are tuned values.
+matches the engine bit for bit. Material, PST, the `evp` term table, the bishop pair (`BP_MG` / `BP_EG` 17 / 69) and `TEMPO` (18) are tuned values.
 
 **Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + bishop pair + tempo only):
 

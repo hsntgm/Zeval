@@ -193,10 +193,10 @@ smp_spawn:
     xor edi, edi
     syscall
 %else
-; smp_spawn(edi = k) -> eax = 0 on success: CreateThread(NULL, 1 MB, helper_main_<k>, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL) = the call that ran on real
-; (the image's stack commit size, 4 MB, is larger than the 1 MB reservation, so Windows reserves and commits 4 MB per thread: commit charge only,
-; pages that are not touched take no memory)
-; Windows 11 in the unit test hook (conc_spawn).  The handle is kept in smp_hnd[k] for smp_stop.  The engine keeps no 16-byte alignment: aligned here.
+; smp_spawn(edi = k) -> eax = 0 on success: CreateThread(NULL, 1 MB, helper_main_<k>, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL), the call that
+; the unit test hook (conc_spawn) runs on Windows 11.  The image's stack commit size, 4 MB, is larger than the 1 MB reservation, so Windows reserves
+; and commits 4 MB per thread (commit charge only: pages that are not touched take no memory).  The handle is kept in smp_hnd[k] for smp_stop.
+; The engine keeps no 16-byte alignment: aligned here.
 ; Preserves rbx, rbp, rsi, rdi, r12 .. r15 (Windows ABI); clobbers rax rcx rdx r8 .. r11 (a subset of what the Linux version clobbers).
 smp_spawn:
     push rbp
@@ -625,7 +625,7 @@ smp_stop:
 ; a fixed-depth search stays the main thread's own result.
 ;   vote(move) = sum over the candidates that chose that move of (rootscore - lowest rootscore + 14)
 ;   best = the first candidate (the main thread when it has a result), then for every other candidate t:
-;     best has a mate score (|score| > MATEB):  t replaces it only with a higher score (a shorter mate, or a longer way to be mated)
+;     best has a mate score (|score| > MATEB):  t replaces it only with a higher mate score (a shorter mate, or a longer way to be mated)
 ;     otherwise:  t replaces it when t has a winning mate score, or when t's score is not a losing mate score and vote(t) > vote(best), or the votes
 ;                 are equal and t's root line is longer.  (A losing mate score never replaces a normal score: at the root it can be a fail-high
 ;                 bound.)
@@ -1521,7 +1521,7 @@ conc_join:
 
 %ifndef WIN
 ; os_thread_run(rdi = entry): start a thread with its own 1 MB stack (+ guard page) that calls entry, wait until it has finished.
-; Raw clone, as the later Lazy SMP code will do.  The thread ends with exit (60), which ends only the calling thread.
+; Raw clone, as smp_spawn / pool_spawn do.  The thread ends with exit (60), which ends only the calling thread.
 os_thread_run:
     push rbx
     push r12

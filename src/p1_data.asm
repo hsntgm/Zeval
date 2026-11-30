@@ -79,7 +79,7 @@ default abs
 %define SMP_TMBMC 1
 %endif
 %ifndef SMP_ASPSTEP
-%define SMP_ASPSTEP 2               ; helper unit k starts its aspiration window with half-width 20 + (k mod 8) * SMP_ASPSTEP (0 = same as the main thread)
+%define SMP_ASPSTEP 2               ; helper unit k starts its aspiration window with half-width ASP_W + (k mod 8) * SMP_ASPSTEP (0 = same as the main thread)
 %endif
 
 %ifdef WIN
@@ -104,7 +104,7 @@ section .bss  align=64
 %endif
 %endif
 %ifndef CAPHIST
-%define CAPHIST 2           ; capture history (see "Capture history" above); Zeval 1.0 = 0
+%define CAPHIST 2           ; capture history (see "Capture history" below); Zeval 1.0 = 0
 %endif
 %ifndef CAP_BA
 %define CAP_BA 122
@@ -214,7 +214,7 @@ section .bss  align=64
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
 ; ----   CONTHIST and SING too: the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM, LMR_IMPR=2, CHK_EXT, SEE_PQ.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SEE_PQ.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -231,7 +231,7 @@ section .bss  align=64
 ; ----   bonus of the history to both rows and the malus to the rows of the quiet moves searched before it (same gravity and +-16000 bounds;
 ; ----   chdummy is never updated).  LMR_HIST: CH_LMR 0 histtab against +-LMR_HT as before, CH_LMR 1 the ordering score against +-LMR_HTC.
 ; ----   ucinewgame clears the rows of the units that searched since the last clear.
-; ----   CH_PRUNE 1: a late quiet non-killer move of a non-PV node at depth <= CH_PD (3) is dropped when row(ply - 1) + row(ply - 2) < -CH_PM (3000) * depth.
+; ----   CH_PRUNE 1: a late quiet non-killer move of a non-PV node at depth <= CH_PD (3) is dropped when row(ply - 1) + row(ply - 2) < -CH_PM (2944) * depth.
 ; ----   CH_BL 1: the continuation bonus is min(CH_BA * depth, CH_BMAX) instead of the history bonus min(HIST_BA * depth^2, HIST_BMAX).
 ; ----   Defaults: CONTHIST 1, CH_PRUNE 1, CH_BL 1, CH_LMR 0.
 ; ---- Capture history (CAPHIST 1): every unit keeps captab[piece code][to][victim type] (16 x 128 x 8 int16, 0x88 squares, 32 KB).  A capture
@@ -430,7 +430,7 @@ section .bss  align=64
 ; ---- (depth - 1) / 2 on the null window around singularBeta = ttScore - SE_M * depth.  In the exclusion search: no TT cutoff, no TT store,
 ; ---- no EVAL_TT, no null move and no EVALDIFF_HIST (called with nullok = 0), no nested test; "no legal move left" returns alpha.
 ; ----   value < singularBeta              -> the TT move is singular: searched one ply deeper (SING 2)
-; ----   singularBeta >= beta <= value     -> multi-cut: the node returns singularBeta at once (SING 2)
+; ----   value >= singularBeta >= beta     -> multi-cut: the node returns singularBeta at once (SING 2)
 ; ----   neither, NEG_EXT 1: ttScore >= beta -> the TT move is searched one ply SHALLOWER (negative extension); NEG_EXT 2: also at an
 ; ----   expected cut node (L_CUT) whatever ttScore.  0 = off.
 ; ---- 0 = off.  1 = the exclusion search runs but its result is not used (cost only).  2 = extension and multi-cut.

@@ -93,7 +93,7 @@
 ;              e = trunc((m * mg * ph + sf * eg * (24 - ph)) / 1536),  m = sf + (64 - sf) * ph / 24 (integer division; 64 with sf = 64).
 ;              0: m = 64, the mg part is never scaled, so in an ending with little material (KR+B - KR: ph 5) a rule that gives sf = 0
 ;              leaves ph / 24 of the mg score standing.  Positions with sf = 64 and positions with ph >= 24 have the same value either way.
-;              The SC_* constants below were fitted with 0; a refit with 1 (tuner/fit_scale.py) belongs to the next retune of the tables.
+;              The SC_* constants below were fitted with 0, and the table retune of Zeval 1.1 kept them; a refit with 1 (tuner/fit_scale.py) is open.
 ;   EV_ATTMAPS 0 (default; forced to 1 by every term that needs it).  1: ev_side also builds the attack maps of its side (pawns, knights, bishops,
 ;              rooks, queens, king, all pieces, squares attacked at least twice; sliders see through nothing) and eval hands every side the maps of the
 ;              other side in its own frame (EV_T* fields).  The terms that need both maps run in a second pass (ev_sideb) after both sides.
@@ -111,7 +111,7 @@
 ;   or pawn, not the king, that we attack and that is not strongly protected; EV_THREAT2=1 (default) sets all five):
 ;   EV_THRMIN   per piece type P N B R Q: enemy pieces (defended non-pawns or weak ones) attacked by our knights or bishops; weak pieces attacked by
 ;               our rooks; weak pieces attacked by our king (one value)
-;   EV_THRHANG  hanging: weak pieces they do not attack at all, or non-pawns we attack twice; weak pieces only their queen defends
+;   EV_THRHANG  hanging: weak pieces they do not attack at all, or non-pawns we attack twice; weak pieces their queen defends
 ;   EV_THRPAWN  enemy non-pawns attacked by our pawns that stand on safe squares (not attacked by them, or attacked by us); enemy non-pawns our
 ;               pawns would attack after a safe push (one step, or two from rank 2, onto an empty square their pawns do not attack)
 ;   EV_THRRESTR squares they attack, we attack, and they do not protect strongly (restricted mobility)
@@ -127,8 +127,8 @@
 ;              (we attack, they defend at most once and only with king / queen) + KD_QCHK / KD_RCHK / KD_BCHK / KD_NCHK for a safe check of that
 ;              piece type + KD_UNSAFE for an unsafe check + KD_PIN * their pinned pieces - KD_KNDEF when their knight guards a square next to their
 ;              king; 0 without our queen.  Value = kdanger[min(63, max(0, danger))] (64 tuned entries; the weights are build constants for SPSA).
-;   EV_PASSED2 1 (default).  1: passed pawns, second pass: edge distance of the file (every passed pawn); from rank 4 on, with w = 5 * rank - 13
-;              (rank 1..8 = 4..7 -> 7, 12, 17, 22): w * min(5, distance of their king / our king to the square in front), w * min(5, our king to the
+;   EV_PASSED2 1 (default).  1: passed pawns, second pass: edge distance of the file (every passed pawn); from rank 4 on, with w = 5 * r - 13
+;              (r = rank index 0..7; ranks 4..7 -> 2, 7, 12, 17): w * min(5, distance of their king / our king to the square in front), w * min(5, our king to the
 ;              square two in front) (not from rank 7), and with an empty square in front: w for the safety class of the path (no unsafe square in
 ;              the pawn's span, only squares our pawns defend, none on its own file, not the square in front) and w when the square in front is
 ;              defended by us or our rook / queen stands behind the pawn.  Unsafe = attacked by them or occupied by them; with an enemy rook / queen
@@ -150,7 +150,8 @@
 ;   EV_INIT    initiative / complexity correction of mg and eg (not linear, outside the tuner; forced to 0 by EV_TUNEMODE).  'Almost
 ;              unwinnable' = no passed pawn, outflanking < 0 and pawns on one flank only.
 ;   EV_GRAIN   0 (default; forced to 0 by EV_TUNEMODE).  1: the tapered score is truncated to a multiple of EV_GRAINS (8) before sign and tempo.
-;   -DTUNE: KD_*, EV_LAZYT, EV_LAZYT2, IN_* (and EV_R50C of the search) are read from the option table T20 .. T39 instead of immediates.
+;   -DTUNE: KD_*, EV_LAZYT, EV_LAZYT2, IN_* (and EV_R50C of the search) are read from the option table T20 .. T39, SC_* from T40 .. T57,
+;   instead of immediates.
 ;   EVALPROF   test builds only (-DEVALPROF): the main thread counts eval calls and their rdtsc cycles; console command "evalprof" prints them.
 ; Console command "evalcfg" prints the evaluation switches of the build (bit mask EV_CFG below; tuner/check_eval.py reads it).
 ;   BP_MG / BP_EG / TEMPO  bishop pair (mg, eg; per side with >= 2 bishops, before the taper) and side-to-move bonus (after the taper).
@@ -509,7 +510,7 @@
 %define EV_TROOK    134         ; 5   weak enemy P N B R Q attacked by our rooks
 %define EV_TKING    139         ; weak enemy pieces attacked by our king
 %define EV_HANG     140         ; hanging (EV_THRHANG)
-%define EV_WQP      141         ; weak pieces defended only by their queen
+%define EV_WQP      141         ; weak pieces their queen defends
 %define EV_RESTR    142         ; restricted squares (EV_THRRESTR)
 %define EV_TSAFEP   143         ; safe pawn threats (EV_THRPAWN)
 %define EV_TPUSH    144         ; pawn push threats

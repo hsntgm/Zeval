@@ -272,7 +272,8 @@ tt_clear:
     rep stosq
     ret
 
-; clear_tables: transposition table, history and killers (also what the UCI button "Clear Hash" does)
+; clear_tables: transposition table, history, capture / continuation / correction history and killers of every unit (also what the UCI
+; button "Clear Hash" does)
 clear_tables:
     mov dword [tm_prevok], 0    ; a new game: no score of a previous search
     call tt_clear
@@ -1098,7 +1099,7 @@ do_setoption:
     ja .ret
     call init_lmr
 %endif
-    jmp .ret                    ; unknown options (and Threads in builds without SMP: Windows, the test builds): accepted, nothing to do
+    jmp .ret                    ; unknown options (and Threads in builds without SMP: -DNOSMP, -DUNITTEST): accepted, nothing to do
 %ifdef UNITTEST
 .unit:                          ; test build: setoption name Unit value k  = run "go" in a helper thread of unit k (0 = main thread)
     mov rsi, r13
@@ -1840,7 +1841,7 @@ _start:
     xor edi, edi
     syscall
 
-; silent variant for "go": if the game is already over, print the message and return 1
+; console "go": if the game is already over, game_over prints the result and this returns 1
 game_over_quiet:
     call game_over
     ret

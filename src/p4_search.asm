@@ -4,7 +4,7 @@
 ; ---- behind it, same cache line): the main thread sets hstop when it ends the search itself or stops the helper threads.  Both flags only ever go
 ; ---- 0 -> 1 while a search runs (they are cleared when no helper thread exists).
 %ifdef ORDSTAT
-; ---- ORDSTAT (test build, tests/t_ordering.py): move-ordering statistics of the MAIN thread (unit 0); console command "ordstat" prints ordc[0..63].
+; ---- ORDSTAT (test build, tests/t_ordering.py): move-ordering statistics of the MAIN thread (unit 0); console command "ordstat" prints ordc[0..79].
 ; ---- Counters only: the search does not read them, the plain build has none of this code (same machine code, same node counts).
 ; ----   ordc[0]      fail-high nodes of search()               ordc[1..8]   position of the cutoff move among the moves picked: 1 2 3 4 5 6-8 9-16 17+
 ; ----   ordc[9..12]  cutoff move: TT move / capture or promotion / killer / other quiet move
@@ -2379,7 +2379,7 @@ search:
     add eax, edx
     sar eax, 10
 %endif
-    jmp .retv                   ; eax = static eval - margin
+    jmp .retv                   ; eax = static eval - margin (RFP_EXT 0) or the blend above (RFP_EXT 1)
 .rfpx:
     ; null move pruning
     cmp dword [rbp+L_NULLOK], 0

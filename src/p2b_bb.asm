@@ -1,9 +1,9 @@
 
 ; ============================================================
-; Bitboards (build with -DBB=1).  Stage 1-3 of the 0x88 -> magic bitboard migration:
+; Bitboards (BB = 1, the default; -DBB=0 = the pure 0x88 engine):
 ;   * the 0x88 mailbox stays the master board; move format, tables and search are untouched
 ;   * bbp[piece code] / bbc[colour] mirror the mailbox, updated in domove / undomove / recompute_all
-;   * attacked() looks sliders up in "fancy" magic tables (rook 800 KiB + bishop 41 KiB, built in init_bb)
+;   * attacked(), gen, see_ge, pp_ok and tt_pseudo look sliders up in "fancy" magic tables (rook 800 KiB + bishop 41 KiB, built in init_bb)
 ; Bitboard squares: 0..63, a1 = 0 ... h8 = 63.   0x88 square s  ->  (s + (s & 7)) >> 1
 ; Data (rtab, btab, knight_att, king_att, patt_to, ATABN) is generated: tools/gen_magics.c -> p2b_bb_data.inc
 ; ============================================================
