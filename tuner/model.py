@@ -88,7 +88,8 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 # ------------------------------------------------------------------------------------------------ evaluation switches
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
-             "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG"]     # bit i of EV_CFG = FLAG_BITS[i]
+             "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
+             "EV_KS2"]                                                    # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 

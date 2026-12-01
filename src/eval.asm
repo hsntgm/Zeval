@@ -148,9 +148,10 @@
 ;              Shelter of the own king (first pass): shelter / storm on the three files around the king with the ks2_* tables, start (5, 5), the
 ;              better castled square in reach by mg value; minus (0, KS2_KPD) per step from the king to its nearest pawn; kept in a cache of
 ;              2^KS2_SHCBITS entries per thread unit keyed by both pawn sets, the king square and the castling rights (same values).  The danger
-;              part is converted to this evaluation by KS2_MGS / 256 (mg) and KS2_EGS / 256 (eg), the shelter part by KS2_SMGS / KS2_SEGS
-;              (default: the same).  -DTUNE: KS2_MGS / KS2_EGS are the options T87 / T88.  Attack maps of the other terms: the maps of
-;              EV_ATTMAPS (sliders see through nothing).  tests/t_ks2.py recomputes every value from the position (test build -DKS2VERIFY).
+;              part is converted to this evaluation by KS2_MGS / 256 (mg) and KS2_EGS / 256 (eg), the own shelter / storm by KS2_SMGS /
+;              KS2_SEGS (default: the same) and the king-pawn distance by KS2_EGS.  -DTUNE: KS2_MGS / KS2_EGS are the options T87 / T88.
+;              Attack maps of the other terms: the maps of EV_ATTMAPS (sliders see through nothing).  tests/t_ks2.py recomputes every value
+;              from the position (test build -DKS2VERIFY).
 ;   EV_PASSED2 1 (default).  1: passed pawns, second pass: edge distance of the file (every passed pawn); from rank 4 on, with w = 5 * r - 13
 ;              (r = rank index 0..7; ranks 4..7 -> 2, 7, 12, 17): w * min(5, distance of their king / our king to the square in front), w * min(5, our king to the
 ;              square two in front) (not from rank 7), and with an empty square in front: w for the safety class of the path (no unsafe square in
@@ -369,7 +370,7 @@
 %define KS2_EGS 45
 %endif
 %ifndef KS2_SMGS
-%define KS2_SMGS KS2_MGS            ; shelter part (own shelter / storm, king-pawn distance) -> our units, default the danger conversion
+%define KS2_SMGS KS2_MGS            ; own shelter / storm -> our units, default the danger conversion (the king-pawn distance uses KS2_EGS)
 %endif
 %ifndef KS2_SEGS
 %define KS2_SEGS KS2_EGS

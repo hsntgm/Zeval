@@ -264,7 +264,7 @@ section .bss  align=64
 ; ----              bitboards; eval += entry / 8.  At the end of a search node (not in check, best move not a capture, no mate score, the bound
 ; ----              does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8), +-CORR_BMAX), entry += bonus - entry * |bonus| /
 ; ----              CORR_LIMIT (clamped to +-CORR_LIMIT = 1024 = 128 cp).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T86 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T88 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.

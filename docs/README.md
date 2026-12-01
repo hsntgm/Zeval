@@ -467,6 +467,7 @@ These flags are never set in a release build. They are set with `-DNAME` and mos
 | `TMCDBG` | `info string tmc ...` | Soft and hard time limit of every clock-based `go` | `tests/t_tmcurve.py` |
 | `VOTETEST` | `info string vote ...` | Candidates and winner of the Lazy SMP vote | `tests/t_smp_vote.py` |
 | `SEETEST` | `see MOVE THRESHOLD` | SEE of a single move against a threshold | `tests/t_see.py` |
+| `KS2VERIFY` | `ks2v` | The values of the last `EV_KS2` evaluation, per side (Linux, with `-DEV_KS2=1`) | `tests/t_ks2.py` |
 
 **Verification:** a second computation is compared with the fast path, and the engine exits with an error code on a
 difference.
@@ -531,6 +532,7 @@ subtract two readings.
 | Passing of the in-check state (null move, evasions, quiescence) | `INCHKVERIFY` | exit codes 4 / 5 |
 | cutNode logic (`LMR_CUT`, `NMP_CUT`, `TTCUT_COND`, IIR, ProbCut) | `CUTVERIFY` | exit code 7 |
 | `see_ge`, piece values, x-rays | `SEETEST` (`tests/t_see.py`) | mismatches against the reference exchange search |
+| King safety core (`EV_KS2`): its terms, constants or shelter cache | `KS2VERIFY` (`tests/t_ks2.py`) | any value that differs from the reference |
 | Transposition table layout, store or probe | `TTPLAIN` / `TTRACE` (`tests/t_ttrace.py`), `TTFUZZ` (`tests/t_ttfuzz.py`) | torn entries, or an illegal TT move played or sent as ponder |
 | A new per-thread variable, the thread units or Lazy SMP | `UNITTEST`, `NOTT` (`tests/t_units.py`, `t_units_conc.py`), `SMPTEST` (`tests/t_smp_equiv.py`), `tests/t_smp_audit.py` | a unit that searches differently from unit 0, a helper that writes shared state |
 | Best-move vote | `VOTETEST` (`tests/t_smp_vote.py`) | the engine's choice against the written rules |
