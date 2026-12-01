@@ -2,6 +2,19 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
+## Unreleased
+
+### Search
+
+- **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
+  games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
+  bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain
+  shows at 10+0.1, not at 3+0.03.
+- **Golden references:** `tests/golden_depth8.json` 2,217,779 → 2,250,145 nodes; `golden_depth8_noscmg.json`,
+  `golden_depth8_nostaged.json`, `golden_depth8_ttfirst.json` and `golden_depth8_noklines.json` recorded again; the references of the
+  older searches (`golden_depth8_zeval10.json`, `golden_depth8_sem2.json`, `golden_depth8_nosing.json`, `golden_depth8_evalfull0.json`)
+  keep their files and take `-DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0` in their build flags. New candidate `X19_NOB2` (the three off).
+
 ## 1.1 (2026-11-30)
 
 Against 1.0: +35.6 Elo.

@@ -131,6 +131,9 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 | `CAP_SEEPOS` | 1 | `CAPHIST` 2: good history may also keep a slightly losing capture in front | Default | part of `CAPHIST` 2 |
 | `EVALDIFF_HIST` | 0 | Update the history of the opponent's last move by the change of the static eval | Closed | −111 ± 38 (200, 30 ms) |
 | `CH_SHARED` | 0 | One continuation history table shared by all threads | Retest | −12.5 ± 14.4 (1000, Threads 2, 40 ms); open for 8 or more threads |
+| `B2_TTH` | 1 | TT cutoff with a TT move and ttScore ≥ beta: half the cutoff bonus to a quiet TT move; continuation malus `B2_TTM` (1500) to the parent's quiet move when it was one of the parent's first four moves | Default | alone: +20.4 ± 12.1 (1040, 10+0.1); with `B2_BEST` and `B2_PRM`: +25.5 ± 11.1 (1080, 10+0.1, SPRT [0, 4] accepted) |
+| `B2_BEST` | 1 | Exact node: the cutoff history bonus to the best move and the malus to every other quiet move and capture searched (2: the bonus only) | Default | part of the `B2_TTH` result; 2 with smaller maluses: +4.4 ± 12.2 (950, 10+0.1) |
+| `B2_PRM` | 1 | Beta cutoff: continuation malus of `B2_PRMS`/8 (default 8) times the continuation bonus to the parent's quiet move when it was the parent's first move, or its second after a TT move | Default | part of the `B2_TTH` result |
 
 **Time management** (real clock only; `go movetime`, `depth`, `nodes` and `infinite` are not affected)
 

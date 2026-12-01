@@ -213,7 +213,7 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST and SING too: the reference search of tests/golden_depth8_dev8search.json.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too: the reference search of tests/golden_depth8_dev8search.json.
 ; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SEE_PQ.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
@@ -339,6 +339,15 @@ section .bss  align=64
 %endif
 %ifndef NMP_CUT
 %define NMP_CUT 0
+%endif
+%ifndef B2_TTH
+%define B2_TTH 0
+%endif
+%ifndef B2_BEST
+%define B2_BEST 0
+%endif
+%ifndef B2_PRM
+%define B2_PRM 0
 %endif
 %endif
 %ifndef LMR_CUT
@@ -562,6 +571,32 @@ section .bss  align=64
 %ifndef HIST_BA
 %define HIST_BA 15
 %endif
+; ---- History feedback of the search (batch 2).  Default: B2_TTH 1, B2_BEST 1, B2_PRM 1 with B2_PRMS 8 (all 0 = the search of Zeval 1.1).
+; ---- Without CONTHIST all three are 0; B2_TTH needs the bitboard generator (BB 1) for tt_pseudo, which it assembles also without TTFIRST.
+; ---- "The parent's move" is the move that led to the node (made at ply - 1); the parent's move number counts the
+; ---- moves the parent has made so far, the TT move included.
+; ---- B2_TTH 1: a TT cutoff of a non-PV node with ttScore >= beta and a TT move: a quiet TT move that tt_pseudo accepts gets half the cutoff
+; ----   bonus (histtab: min(HIST_BA * depth^2, HIST_BMAX) / 2, continuation rows: min(CH_BA * depth, CH_BMAX) / 2); the parent's quiet move
+; ----   gets the continuation malus B2_TTM when it was one of the parent's first four moves.
+; ---- B2_BEST 1: a node with an exact score: the cutoff bonus to the best move (histtab and continuation rows, or captab) and the malus to
+; ----   every other quiet move and capture searched (also when the best move is a capture).  B2_BEST 2: the bonus to the best move only.
+; ---- B2_PRM 1: at a beta cutoff the parent's quiet move gets the continuation malus  min(CH_BA * depth, CH_BMAX) * B2_PRMS / 8  when it was
+; ----   the parent's first move, or its second when the parent had a TT move (an early move of the parent that is refuted).
+%ifndef B2_TTH
+%define B2_TTH 1
+%endif
+%ifndef B2_TTM
+%define B2_TTM 1500
+%endif
+%ifndef B2_BEST
+%define B2_BEST 1
+%endif
+%ifndef B2_PRM
+%define B2_PRM 1
+%endif
+%ifndef B2_PRMS
+%define B2_PRMS 8
+%endif
 %ifndef ASP_W
 %define ASP_W 16            ; first aspiration half-width (T73; helper units add (unit mod 8) * SMP_ASPSTEP)
 %endif
@@ -711,6 +746,18 @@ section .bss  align=64
 %ifdef TTFEAGER
 %error "TTFEAGER is a test of TTFIRST alone (STAGED=0)"
 %endif
+%endif
+%if CONTHIST == 0                    ; the batch 2 feedback writes continuation rows: off without them
+%undef B2_TTH
+%define B2_TTH 0
+%undef B2_BEST
+%define B2_BEST 0
+%undef B2_PRM
+%define B2_PRM 0
+%endif
+%if BB == 0                         ; tt_pseudo is a function of the bitboard generator
+%undef B2_TTH
+%define B2_TTH 0
 %endif
 %ifdef STAGEVERIFY
 %if STAGED == 0
@@ -1026,6 +1073,11 @@ alignb 64
 %endif
 %if CONTHIST
 chp:        resq MAXPLY+4           ; chp[ply + 2] = row of chtab of the move made at ply on the current path (CONTHIST)
+%if B2_TTH || B2_PRM
+b2mv:       resd MAXPLY+8           ; B2: [p + 2] = the move made at ply p on the current path (0 = a null move or a ProbCut capture)
+b2q:        resd MAXPLY+8           ; B2: [p + 2] bit 0 = that move is quiet, bit 1 = the node at ply p had a TT move
+b2mc:       resd MAXPLY+8           ; B2: [p + 2] = its move number at the node at ply p
+%endif
 alignb 64
 chtab:      resw 768*768            ; continuation history [prev piece * 64 + prev to][piece * 64 + to], piece 0..11 (CONTHIST)
 chdummy:    resw 768                ; the row of "no previous move" (plies -2 / -1, after a null move): stays 0, never updated

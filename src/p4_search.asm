@@ -706,10 +706,23 @@ ch_row:
 
 ; ch_update(edi = move, esi = bonus): the history update (gravity, +-16000) of (piece on from(move), to(move)) in the rows of ply - 1 and
 ; ply - 2 (chp[ply + 1], chp[ply]); chdummy is left alone.  Keeps esi, edi.  clobbers eax, ecx, edx, r8, r9, r10
+%if B2_TTH || B2_PRM
+; ch_update_to(edi = move, esi = bonus): ch_update for a move that is already made (the piece on to(move)), in the rows of [ply] as ch_update
+; uses them: called with [ply] one lower for the parent's move.  Same registers as ch_update.
+ch_update_to:
+    mov ecx, edi
+    shr ecx, 7
+    and ecx, 127
+    movzx ecx, byte [board+rcx]
+    jmp ch_update.pc
+%endif
 ch_update:
     mov ecx, edi
     and ecx, 127
     movzx ecx, byte [board+rcx]
+%if B2_TTH || B2_PRM
+.pc:
+%endif
     movzx r9d, word [ch_pofs+rcx*2]
     mov edx, edi
     shr edx, 7
@@ -1310,6 +1323,72 @@ pick:
     mov [rsi+r8*4], r11d
     ret
 
+%endif
+%if B2_TTH || B2_BEST
+; b2_isq(edi = move, the board before it) -> eax = 1 when the move is quiet: a piece on from, an empty destination, no promotion and no en
+; passant (castling counts as quiet, as at a cutoff).  The move must be well formed (from the move list); a TT move also needs tt_pseudo.
+; Keeps edi.  clobbers eax, ecx, edx
+b2_isq:
+    xor eax, eax
+    mov ecx, edi
+    shr ecx, 7
+    and ecx, 127                    ; to
+    cmp byte [board+rcx], 0
+    jne .r
+    mov edx, edi
+    and edx, 127
+    movzx edx, byte [board+rdx]
+    test edx, edx
+    jz .r
+    and edx, 7
+    cmp edx, 1
+    jne .q
+    mov edx, ecx
+    and edx, 0x70
+    cmp edx, 0x70
+    je .r                           ; a pawn to the last rank: a promotion
+    test edx, edx
+    jz .r
+    mov edx, edi
+    xor edx, ecx
+    and edx, 7
+    jnz .r                          ; a pawn that moves diagonally onto an empty square: en passant
+.q: mov eax, 1
+.r: ret
+%endif
+%if B2_TTH || B2_BEST || B2_PRM
+; B2HB / B2CB: eax = the quiet history bonus / the continuation bonus of a cutoff at the depth of this node (the formulas of .cutoff)
+%macro B2HB 0
+    mov eax, [rbp+L_DEPTH]
+    imul eax, eax
+%ifdef TUNE
+    TUSE 67
+    imul eax, [tunetab+67*4]
+%else
+    imul eax, eax, HIST_BA
+%endif
+    TCMP eax, 68, HIST_BMAX
+    jle %%b
+    LOADT eax, 68, HIST_BMAX
+%%b:
+%endmacro
+%macro B2CB 0
+%if CH_BL
+%ifdef TUNE
+    mov eax, [rbp+L_DEPTH]
+    TUSE 65
+    imul eax, [tunetab+65*4]
+%else
+    imul eax, [rbp+L_DEPTH], CH_BA
+%endif
+    TCMP eax, 66, CH_BMAX
+    jle %%b
+    LOADT eax, 66, CH_BMAX
+%%b:
+%else
+    B2HB
+%endif
+%endmacro
 %endif
 ; hist_update(edi = move, esi = bonus)  side = stm (side that made the move)
 hist_update:
@@ -2168,15 +2247,66 @@ search:
     shr rcx, 56                     ; flag -> bound
     and ecx, 3
     cmp ecx, 3
+%if B2_TTH
+    je .tth
+%else
     je .retv
+%endif
     cmp ecx, 1
     jne .tup
     cmp eax, [rbp+L_BETA]
+%if B2_TTH
+    jge .tth
+%else
     jge .retv
+%endif
     jmp .nott
 .tup:
     cmp eax, [rbp+L_ALPHA]
     jle .retv
+%if B2_TTH
+    jmp .nott
+.tth:                               ; B2_TTH: a TT cutoff with ttScore >= beta and a TT move: history feedback
+    cmp eax, [rbp+L_BETA]
+    jl .retv
+    cmp dword [rbp+L_TTMV], 0
+    je .retv
+    mov [rbp+L_TMP], eax
+    mov edi, [rbp+L_TTMV]
+    call b2_isq
+    test eax, eax
+    jz .tth2
+    mov edi, [rbp+L_TTMV]
+    call tt_pseudo                  ; (a key collision or a damaged entry: no update)
+    test eax, eax
+    jz .tth2
+    B2HB                            ; half the cutoff bonus to the quiet TT move
+    sar eax, 1
+    mov esi, eax
+    mov edi, [rbp+L_TTMV]
+    call hist_update
+    B2CB
+    sar eax, 1
+    mov esi, eax
+    mov edi, [rbp+L_TTMV]
+    call ch_update
+.tth2:
+    mov ecx, [ply]                  ; the parent's quiet move, one of its first four moves: continuation malus
+    mov edi, [b2mv+rcx*4+4]
+    test edi, edi
+    jz .tth4
+    test byte [b2q+rcx*4+4], 1
+    jz .tth4
+    cmp dword [b2mc+rcx*4+4], 5
+    jge .tth4
+    mov esi, -B2_TTM
+    dec dword [ply]
+    call ch_update_to
+    inc dword [ply]
+.tth4:
+    mov eax, [rbp+L_TMP]
+    jmp .retv
+%endif
 .nott:
     ; internal iterative reduction
     cmp dword [rbp+L_TTMV], 0
@@ -2455,6 +2585,10 @@ search:
     mov ecx, [ply]
     mov qword [chp+rcx*8+16], chdummy   ; after a null move there is no previous move
 %endif
+%if B2_TTH || B2_PRM
+    mov ecx, [ply]
+    mov dword [b2mv+rcx*4+8], 0
+%endif
     call domove_null
     inc dword [ply]
     mov edi, [rbp+L_DEPTH]
@@ -2587,6 +2721,10 @@ search:
     call ch_row
     mov ecx, [ply]
     mov [chp+rcx*8+16], rax
+%endif
+%if B2_TTH || B2_PRM
+    mov ecx, [ply]
+    mov dword [b2mv+rcx*4+8], 0     ; a ProbCut capture: no feedback to it
 %endif
     mov edi, [rbp+L_MV]
     call domove
@@ -3172,6 +3310,17 @@ search:
     mov ecx, [ply]
     mov [chp+rcx*8+16], rax
 %endif
+%if B2_TTH || B2_PRM
+    mov ecx, [ply]
+    mov eax, [rbp+L_MV]
+    mov [b2mv+rcx*4+8], eax
+    xor eax, eax
+    cmp dword [rbp+L_TTMV], 0
+    setne al
+    add eax, eax
+    or eax, [rbp+L_ISQ]
+    mov [b2q+rcx*4+8], eax          ; bit 0 quiet, bit 1 this node has a TT move
+%endif
 %ifdef SEVERIFY
     mov eax, [rbp+L_EXCL]           ; test build: the excluded move is never made by the exclusion search
     test eax, eax
@@ -3203,6 +3352,11 @@ search:
     test eax, eax
     jz .illegal
     inc dword [rbp+L_MCNT]
+%if B2_TTH || B2_PRM
+    mov ecx, [ply]                  ; (the ply is not raised yet: the child at ply + 1 reads it at [its ply + 1])
+    mov eax, [rbp+L_MCNT]
+    mov [b2mc+rcx*4+8], eax
+%endif
     cmp dword [rbp+L_ROOT], 0
     je .nocm
     mov edi, [rbp+L_MV]             ; root: "info depth d currmove m currmovenumber n" after 3 s
@@ -3639,6 +3793,27 @@ search:
     syscall
 %endif
 .cutoff:
+%if B2_PRM
+    mov ecx, [ply]                  ; the parent's early quiet move (its first, or its second after a TT move) is refuted: continuation malus
+    mov edi, [b2mv+rcx*4+4]
+    test edi, edi
+    jz .prm0
+    movzx eax, byte [b2q+rcx*4+4]
+    test eax, 1
+    jz .prm0
+    shr eax, 1
+    inc eax
+    cmp eax, [b2mc+rcx*4+4]
+    jne .prm0
+    B2CB
+    imul esi, eax, B2_PRMS          ; the malus: continuation bonus * B2_PRMS / 8
+    sar esi, 3
+    neg esi
+    dec dword [ply]
+    call ch_update_to
+    inc dword [ply]
+.prm0:
+%endif
 %ifdef ORDSTAT
     ORDREC
     ORDCAP
@@ -4101,6 +4276,99 @@ search:
     jg .fl
     mov ecx, 2
 .fl:
+%if B2_BEST
+    cmp ecx, 3                      ; exact (alpha raised, no cutoff): cutoff bonus to the best move, malus to the other moves searched
+    jne .b2b0
+    push rax
+    push rcx
+    mov edi, [rbp+L_BESTMV]
+    test edi, edi
+    jz .b2bx
+    call b2_isq
+    mov [rbp+L_TMP], eax
+    B2HB
+    mov [rbp+L_BONUS], eax
+    B2CB
+    mov [rbp+L_TMP2], eax
+    cmp dword [rbp+L_TMP], 0
+    je .b2bc
+    mov edi, [rbp+L_BESTMV]
+    mov esi, [rbp+L_BONUS]
+    call hist_update
+    mov edi, [rbp+L_BESTMV]
+    mov esi, [rbp+L_TMP2]
+    call ch_update
+    jmp .b2bm
+.b2bc:
+%if CAPHIST
+    mov edi, [rbp+L_BESTMV]
+%ifdef TUNE
+    mov esi, [rbp+L_DEPTH]
+    TUSE 69
+    imul esi, [tunetab+69*4]
+%else
+    imul esi, [rbp+L_DEPTH], CAP_BA
+%endif
+    TCMP esi, 70, CAP_BMAX
+    jle .b2b3
+    LOADT esi, 70, CAP_BMAX
+.b2b3:
+    call cap_update
+%endif
+.b2bm:
+%if B2_BEST == 2
+    jmp .b2bx                       ; B2_BEST 2: the bonus only
+%endif
+    xor ebx, ebx                    ; malus to the other quiet moves searched
+.b2bl:
+    cmp ebx, [rbp+L_NQ]
+    jge .b2bk
+    mov edi, [rbp+rbx*4+L_QUIETS]
+    cmp edi, [rbp+L_BESTMV]
+    je .b2bn
+    mov esi, [rbp+L_BONUS]
+    neg esi
+    call hist_update
+    mov edi, [rbp+rbx*4+L_QUIETS]
+    mov esi, [rbp+L_TMP2]
+    neg esi
+    call ch_update
+.b2bn:
+    inc ebx
+    jmp .b2bl
+.b2bk:
+%if CAPHIST
+%ifdef TUNE
+    mov eax, [rbp+L_DEPTH]
+    TUSE 69
+    imul eax, [tunetab+69*4]        ; and to the other captures
+%else
+    imul eax, [rbp+L_DEPTH], CAP_BA ; and to the other captures
+%endif
+    TCMP eax, 70, CAP_BMAX
+    jle .b2b4
+    LOADT eax, 70, CAP_BMAX
+.b2b4:
+    neg eax
+    mov [rbp+L_TMP], eax
+    xor ebx, ebx
+.b2bq:
+    cmp ebx, [rbp+L_NCAP]
+    jge .b2bx
+    mov edi, [rbp+rbx*4+L_CAPS]
+    cmp edi, [rbp+L_BESTMV]
+    je .b2br
+    mov esi, [rbp+L_TMP]
+    call cap_update
+.b2br:
+    inc ebx
+    jmp .b2bq
+%endif
+.b2bx:
+    pop rcx
+    pop rax
+.b2b0:
+%endif
 %if EV_CORR
     push rax                        ; pawn correction history update (see EV_CORR in p1_data.asm)
     push rcx

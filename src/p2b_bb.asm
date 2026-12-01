@@ -325,11 +325,11 @@ pp_ok:
     ret
 %endif                          ; PREPRUNE
 
-%if TTFIRST
+%if TTFIRST || B2_TTH
 ; ------------------------------------------------------------
 ; tt_pseudo(edi = move, 16 bits) -> eax = 1: the move is in the list that gen(mode 0) writes for this position.  0: it is not, or this
 ; function does not know (CASTLING is never accepted: the caller then generates the list, as without TTFIRST).
-; Used for a TT move that has to be made before anything is generated (TTFIRST).  The contract is ONE-SIDED: an accepted move MUST be in
+; Used for a TT move that has to be made before anything is generated (TTFIRST), and before B2_TTH rewards a quiet TT move.  The contract is ONE-SIDED: an accepted move MUST be in
 ; gen's list (else it would be made without having been generated: tests/t_ttfirst.py, -DTTFVERIFY); a rejected one may be a move that gen
 ; writes (only costs the speed-up).  A key collision of the table or a damaged entry gives any 16 bits, so every field is checked:
 ;   * both squares are 0x88 squares, the from square holds a piece of the side to move, the destination none of its own
@@ -488,7 +488,7 @@ tt_pseudo:
 .no:
     xor eax, eax
     ret
-%endif                          ; TTFIRST
+%endif                          ; TTFIRST || B2_TTH
 
 ; ============================================================
 ; gen(rdi = out buffer of dwords, esi = mode) -> rax = end            (bitboard version; mailbox version = gen_88)
