@@ -14,6 +14,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   `golden_depth8_nostaged.json`, `golden_depth8_ttfirst.json` and `golden_depth8_noklines.json` recorded again; the references of the
   older searches (`golden_depth8_zeval10.json`, `golden_depth8_sem2.json`, `golden_depth8_nosing.json`, `golden_depth8_evalfull0.json`)
   keep their files and take `-DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0` in their build flags. New candidate `X19_NOB2` (the three off).
+- **Tunable:** `B2_TTM` and `B2_PRMS` are the options `T85` and `T86` of a `-DTUNE` build (`tools/spsa.py`).
 
 ## 1.1 (2026-11-30)
 

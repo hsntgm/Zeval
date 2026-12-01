@@ -2299,7 +2299,12 @@ search:
     jz .tth4
     cmp dword [b2mc+rcx*4+4], 5
     jge .tth4
+%ifdef TUNE
+    LOADT esi, 85, B2_TTM
+    neg esi
+%else
     mov esi, -B2_TTM
+%endif
     dec dword [ply]
     call ch_update_to
     inc dword [ply]
@@ -3806,7 +3811,13 @@ search:
     cmp eax, [b2mc+rcx*4+4]
     jne .prm0
     B2CB
+%ifdef TUNE
+    TUSE 86
+    imul eax, [tunetab+86*4]        ; the malus: continuation bonus * B2_PRMS / 8
+    mov esi, eax
+%else
     imul esi, eax, B2_PRMS          ; the malus: continuation bonus * B2_PRMS / 8
+%endif
     sar esi, 3
     neg esi
     dec dword [ply]

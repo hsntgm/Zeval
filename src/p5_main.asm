@@ -21,7 +21,7 @@ o_threads:    db "threads",0
 o_moh:        db "move overhead",0
 %ifdef TUNE
 align 4
-; ---- -DTUNE test build: T0 .. T84.  index: 0 RFP margin per ply (RFP_M), 1 RFP improving credit (RFP_IMP), 2 NMP base R (3), 3 NMP eval divisor (NMP_EDIV),
+; ---- -DTUNE test build: T0 .. T86.  index: 0 RFP margin per ply (RFP_M), 1 RFP improving credit (RFP_IMP), 2 NMP base R (3), 3 NMP eval divisor (NMP_EDIV),
 ; ---- 4 futility base (FUT_B), 5 futility per ply (FUT_M), 6 LMR_CUT extra R (1), 7 LMR_HIST threshold (LMR_HT), 8 RAZOR base (RAZOR_B), 9 RAZOR per ply^2 (RAZOR_M; per ply with -DRAZOR_SQ=0), 10 LMR_RES deeper margin (60),
 ; ---- 11 LMR_RES shallower margin (8), 12 TM_FALL per cp vs previous search (24), 13 TM_FALL per cp vs previous iteration (12), 14 TM_STAB factor /1024 (780),
 ; ---- 15 TM_EFFORT factor /1024 (780), 16 TM_INST per change /1024 (1100), 17 EVALDIFF_HIST scale (4), 18 NMP_VER min depth (14), 19 IIR_CUT min depth (6)
@@ -45,7 +45,9 @@ tune_def:     dd RFP_M, RFP_IMP, NMP_RB, NMP_EDIV, FUT_B, FUT_M, LMR_CUTP, LMR_H
               ; 77 IIR depth (IIR_D), 78, 79 capture ordering: SEE limit CAP_SEEB - (captab >> CAP_SEESH), 80 .. 84 time curve TMC_F0,
               ; TMC_F1, TMC_PM, TMC_H, TMC_CAP (they act with a clock only, not with movetime)
               dd IIR_D, CAP_SEEB, CAP_SEESH, TMC_F0, TMC_F1, TMC_PM, TMC_H, TMC_CAP
-              times TUNEN-85 dd 0
+              ; 85 malus of B2_TTH to the parent's early quiet move (B2_TTM), 86 malus of B2_PRM in eighths of the continuation bonus (B2_PRMS)
+              dd B2_TTM, B2_PRMS
+              times TUNEN-87 dd 0
 %endif
 c_quit:       db "quit",0
 c_q:          db "q",0

@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T84`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T86`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -207,6 +207,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number i
 | `IIR_D` | 4 | 77 | IIR depth |
 | `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 140 / 260 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
+| `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
@@ -494,7 +495,7 @@ difference.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T84` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T86` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -603,7 +604,7 @@ All of these have only short time control or screening results.
 **Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.
 Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T12 .. T16 (time factors),
 T61 (`CH_PD`), T62, T63 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79
-(capture ordering split) and T80 .. T84 (time curve). An SPSA result becomes a default only after an SPRT.
+(capture ordering split), T80 .. T84 (time curve) and T85, T86 (history feedback). An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
 

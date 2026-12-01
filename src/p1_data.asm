@@ -264,7 +264,7 @@ section .bss  align=64
 ; ----              bitboards; eval += entry / 8.  At the end of a search node (not in check, best move not a capture, no mate score, the bound
 ; ----              does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8), +-CORR_BMAX), entry += bonus - entry * |bonus| /
 ; ----              CORR_LIMIT (clamped to +-CORR_LIMIT = 1024 = 128 cp).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T84 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T86 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -577,10 +577,10 @@ section .bss  align=64
 ; ---- moves the parent has made so far, the TT move included.
 ; ---- B2_TTH 1: a TT cutoff of a non-PV node with ttScore >= beta and a TT move: a quiet TT move that tt_pseudo accepts gets half the cutoff
 ; ----   bonus (histtab: min(HIST_BA * depth^2, HIST_BMAX) / 2, continuation rows: min(CH_BA * depth, CH_BMAX) / 2); the parent's quiet move
-; ----   gets the continuation malus B2_TTM when it was one of the parent's first four moves.
+; ----   gets the continuation malus B2_TTM (T85) when it was one of the parent's first four moves.
 ; ---- B2_BEST 1: a node with an exact score: the cutoff bonus to the best move (histtab and continuation rows, or captab) and the malus to
 ; ----   every other quiet move and capture searched (also when the best move is a capture).  B2_BEST 2: the bonus to the best move only.
-; ---- B2_PRM 1: at a beta cutoff the parent's quiet move gets the continuation malus  min(CH_BA * depth, CH_BMAX) * B2_PRMS / 8  when it was
+; ---- B2_PRM 1: at a beta cutoff the parent's quiet move gets the continuation malus  min(CH_BA * depth, CH_BMAX) * B2_PRMS (T86) / 8  when it was
 ; ----   the parent's first move, or its second when the parent had a TT move (an early move of the parent that is refuted).
 %ifndef B2_TTH
 %define B2_TTH 1
