@@ -127,6 +127,30 @@
 ;              (we attack, they defend at most once and only with king / queen) + KD_QCHK / KD_RCHK / KD_BCHK / KD_NCHK for a safe check of that
 ;              piece type + KD_UNSAFE for an unsafe check + KD_PIN * their pinned pieces - KD_KNDEF when their knight guards a square next to their
 ;              king; 0 without our queen.  Value = kdanger[min(63, max(0, danger))] (64 tuned entries; the weights are build constants for SPSA).
+;   EV_KS2     0 (default; needs EV_KDANGER = 1; not linear, forced to 0 by EV_TUNEMODE).  1: king safety core in place of the danger
+;              table of EV_KDANGER and of the king shield (EV_SHELTER is then not used).  Attacker's view (second pass), D = their king; the
+;              danger sum and the shelter tables are in KS2 units (pawn 128 mg / 213 eg), constants KS2_* (defaults below, every one a build
+;              constant that -D can override):
+;                danger = KDC * KDW + KS2_KA * KDA + KS2_WEAK * weak ring squares + KS2_RCHK / KS2_QCHK / KS2_BCHK / KS2_NCHK for a safe
+;                rook / queen / bishop / knight check + KS2_UNSAFE * squares of unsafe checks + KS2_BLOCK * blockers + KS2_FA2 * fa^2 / 8
+;                - KS2_FDEF * fd + mobility (ours - theirs, mg, * KS2_MOBS / 16) - KS2_NOQ without our queen - KS2_KNDEF when their knight
+;                guards a square next to their king - KS2_SHEL / 8 * mg shelter of D + KS2_BIAS;
+;                score = (danger^2 / 4096, danger / 16) when danger > KS2_TH, + (KS2_FA * fa, 0), + (KS2_PLFMG, KS2_PLFEG) when no pawn
+;                stands on the king flank.
+;              KDC = our pawns' attacks on the whole ring + our pieces that attack the ring, KDW = their weights (KS2_WN / WB / WR / WQ),
+;              KDA = their attacks on the squares next to D; for these a bishop sees through queens, a rook through queens and our rooks, and a
+;              pinned piece attacks only along its pin line.  Ring = the EV_KDANGER ring.  weak = we attack, they defend at most once and only
+;              with king / queen; safe = not our piece, not attacked by them or weak and attacked twice by us.  Checks: the lines of D through
+;              the board without their queens; a queen check counts only where their queen does not defend and no rook check is; a bishop check
+;              only where no queen check is; a rook / bishop / knight check type with no safe square adds its squares to the unsafe checks.
+;              Blockers = pieces of either colour that alone stand between D and one of our sliders.  Flank = the files of D's flank (a-c, a-d,
+;              c-f, e-h, f-h) inside D's camp (their ranks 1-5): fa = our attacks there (squares we attack twice count twice), fd = their attacks.
+;              Shelter of the own king (first pass): shelter / storm on the three files around the king with the ks2_* tables, start (5, 5), the
+;              better castled square in reach by mg value; minus (0, KS2_KPD) per step from the king to its nearest pawn; kept in a cache of
+;              2^KS2_SHCBITS entries per thread unit keyed by both pawn sets, the king square and the castling rights (same values).  The danger
+;              part is converted to this evaluation by KS2_MGS / 256 (mg) and KS2_EGS / 256 (eg), the shelter part by KS2_SMGS / KS2_SEGS
+;              (default: the same).  -DTUNE: KS2_MGS / KS2_EGS are the options T87 / T88.  Attack maps of the other terms: the maps of
+;              EV_ATTMAPS (sliders see through nothing).  tests/t_ks2.py recomputes every value from the position (test build -DKS2VERIFY).
 ;   EV_PASSED2 1 (default).  1: passed pawns, second pass: edge distance of the file (every passed pawn); from rank 4 on, with w = 5 * r - 13
 ;              (r = rank index 0..7; ranks 4..7 -> 2, 7, 12, 17): w * min(5, distance of their king / our king to the square in front), w * min(5, our king to the
 ;              square two in front) (not from rank 7), and with an empty square in front: w for the safety class of the path (no unsafe square in
@@ -334,6 +358,97 @@
 %ifndef EV_KLINES
 %define EV_KLINES 1
 %endif
+%ifndef EV_KS2
+%define EV_KS2 0                    ; king safety core (see EV_KS2 in the header)
+%endif
+; EV_KS2 constants: the danger sum, its weights and the shelter tables are in KS2 units (pawn 128 mg / 213 eg)
+%ifndef KS2_MGS
+%define KS2_MGS 52                  ; danger part -> our units: mg * KS2_MGS / 256, eg * KS2_EGS / 256
+%endif
+%ifndef KS2_EGS
+%define KS2_EGS 45
+%endif
+%ifndef KS2_SMGS
+%define KS2_SMGS KS2_MGS            ; shelter part (own shelter / storm, king-pawn distance) -> our units, default the danger conversion
+%endif
+%ifndef KS2_SEGS
+%define KS2_SEGS KS2_EGS
+%endif
+%ifndef KS2_MOBS
+%define KS2_MOBS 39                 ; our mobility (mg) -> danger units: * KS2_MOBS / 16
+%endif
+%ifndef KS2_WN
+%define KS2_WN 81                   ; attack weights of a knight / bishop / rook / queen that attacks the king ring
+%endif
+%ifndef KS2_WB
+%define KS2_WB 52
+%endif
+%ifndef KS2_WR
+%define KS2_WR 44
+%endif
+%ifndef KS2_WQ
+%define KS2_WQ 10
+%endif
+%ifndef KS2_QCHK
+%define KS2_QCHK 780                ; a safe check of that piece type
+%endif
+%ifndef KS2_RCHK
+%define KS2_RCHK 1080
+%endif
+%ifndef KS2_BCHK
+%define KS2_BCHK 635
+%endif
+%ifndef KS2_NCHK
+%define KS2_NCHK 790
+%endif
+%ifndef KS2_WEAK
+%define KS2_WEAK 185                ; per weak square of the king ring
+%endif
+%ifndef KS2_UNSAFE
+%define KS2_UNSAFE 148              ; per square of an unsafe check
+%endif
+%ifndef KS2_BLOCK
+%define KS2_BLOCK 98                ; per piece (either colour) that alone blocks a line from one of our sliders to their king
+%endif
+%ifndef KS2_KA
+%define KS2_KA 69                   ; per attack on a square next to their king
+%endif
+%ifndef KS2_NOQ
+%define KS2_NOQ 873                 ; minus, when we have no queen
+%endif
+%ifndef KS2_KNDEF
+%define KS2_KNDEF 100               ; minus, when their knight guards a square next to their king
+%endif
+%ifndef KS2_SHEL
+%define KS2_SHEL 6                  ; minus KS2_SHEL / 8 of the mg shelter value of their king
+%endif
+%ifndef KS2_FDEF
+%define KS2_FDEF 4                  ; minus, per square of their king flank (in their camp) they attack
+%endif
+%ifndef KS2_FA2
+%define KS2_FA2 3                   ; plus KS2_FA2 / 8 per flank attack unit squared
+%endif
+%ifndef KS2_BIAS
+%define KS2_BIAS 37
+%endif
+%ifndef KS2_TH
+%define KS2_TH 100                  ; the danger counts above this value: mg danger^2 / 4096, eg danger / 16
+%endif
+%ifndef KS2_FA
+%define KS2_FA 8                    ; mg per flank attack unit
+%endif
+%ifndef KS2_PLFMG
+%define KS2_PLFMG 17                ; their king on a flank without pawns
+%endif
+%ifndef KS2_PLFEG
+%define KS2_PLFEG 95
+%endif
+%ifndef KS2_KPD
+%define KS2_KPD 16                  ; eg per step of the distance of the own king to its nearest own pawn (shelter part)
+%endif
+%ifndef KS2_SHCBITS
+%define KS2_SHCBITS 12              ; shelter cache: 2^KS2_SHCBITS entries of 32 bytes per thread unit
+%endif
 %ifndef EV_OSCALE
 %define EV_OSCALE 1024              ; test builds only: the score of the normal evaluation * EV_OSCALE / 1024 (special endgames unscaled)
 %endif
@@ -426,6 +541,13 @@
 %endif
 %if EV_ENDG2 && EV_ENDG == 0
 %error "EV_ENDG2 needs EV_ENDG=1"
+%endif
+%if EVAL_FULL == 0 || EV_TUNEMODE
+%undef EV_KS2
+%define EV_KS2 0                    ; not linear: outside the tuner's model
+%endif
+%if EV_KS2 && EV_KDANGER == 0
+%error "EV_KS2 needs EV_KDANGER=1 (it uses the king ring and the attack counters of the danger term)"
 %endif
 %if EV_SCALE2 && EV_SCALE == 0
 %error "EV_SCALE2 needs EV_SCALE=1"
@@ -1186,6 +1308,42 @@ ev_r5:      dq 0x000000FF00000000   ; rank 5
 ev_r6:      dq 0x0000FF0000000000   ; rank 6
 ev_r7:      dq 0x00FF000000000000   ; rank 7
 ev_center:  dq 0x0000001818000000   ; d4 e4 d5 e5
+%ifdef KS2VERIFY
+%if UNIT == 0
+%if EV_KS2 == 0
+%error "KS2VERIFY needs EV_KS2=1"
+%endif
+%ifdef WIN
+%error "KS2VERIFY is a Linux test build"
+%endif
+section .bss
+alignb 64
+ks2v:       resd 64                 ; KS2VERIFY: the values of the last evaluation, 32 per side (KV in the second pass of ev_sideb)
+ks2v_side:  resd 1
+section .data
+%endif
+%endif
+%if EV_KS2
+ks2_flank:  dq 0x0707070707070707   ; king flank by the file of the king: a-c, a-d, a-d, c-f, c-f, e-h, e-h, f-h
+            dq 0x0F0F0F0F0F0F0F0F
+            dq 0x0F0F0F0F0F0F0F0F
+            dq 0x3C3C3C3C3C3C3C3C
+            dq 0x3C3C3C3C3C3C3C3C
+            dq 0xF0F0F0F0F0F0F0F0
+            dq 0xF0F0F0F0F0F0F0F0
+            dq 0xE0E0E0E0E0E0E0E0
+ks2_tcamp:  dq 0xFFFFFFFFFF000000   ; their camp in our frame: our ranks 4-8
+; shelter / storm of the own king, KS2 units, packed (mg + 65536 * eg); [edge distance 0..3][rank 0..6], rank 0 = no pawn
+ks2_shelt:  dd   -6,  81,  93,  58,  39,  18,   25
+            dd  -43,  61,  35, -49, -29, -11,  -63
+            dd  -10,  75,  23,  -2,  32,   3,  -45
+            dd  -39, -13, -29, -52, -48, -67, -166
+ks2_storm:  dd  -85, 289, 166, -97, -50, -45,  -50  ; minus the danger of an unblocked enemy pawn on that rank
+            dd  -46,  25,-122, -45, -37,  10,  -20
+            dd    6, -51,-168, -34,   2,  22,   14
+            dd   15,  11,-101,  -4, -11,  15,   29
+ks2_bstorm: dd 0, 0, -82 - 82 * 65536, 0, 0, 0, 0     ; an enemy pawn blocked by ours: only on rank 3
+%endif
 ev_space:   dq 0x000000003C3C3C00   ; files c-f, ranks 2-4
 ev_dtab:                            ; Chebyshev distance of two squares 0..63: ev_dtab[a * 64 + b]
 %assign EVDA 0
@@ -2063,6 +2221,9 @@ SHARED evp, ev_k55, ev_k33, ev_k0f, ev_k01, ev_filea, ev_outr, ev_hw, ev_dark, e
 %if EV_ENDG
 SHARED kpk_bb, mateg
 %endif
+%if EV_KS2
+SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
+%endif
 
 ; ---- TAPER [sf32]: eax = mg, ecx = eg -> eax = trunc((64 * mg * ph + sf * eg * (24 - ph)) / 1536); sf = the register, or 64.  clobbers rcx, rdx, rsi
 %macro TAPER 0-1
@@ -2115,7 +2276,7 @@ SHARED kpk_bb, mateg
     sub rax, rdx
 %endmacro
 ; ---- EV_CFG: evaluation switches of this build (console command "evalcfg"; tuner/model.py FLAG_BITS has the same bits)
-%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27)
+%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28)
 
 %if EVAL_FULL
 ; ---- helpers of the full evaluation
@@ -2303,10 +2464,10 @@ SHARED kpk_bb, mateg
     neg %2
     cmovns %1, %2
 %endmacro
-; SHELTERV: [rsp+16] = packed shelter / storm value for our king standing on eax (0..63, our frame); rsi = our pawns, rbx = view.
-; clobbers rax rcx rdx rdi r8 r9 r10 r11 (EV_SHELTER)
-%macro SHELTERV 0
-    mov dword [rsp+16], 0
+; SHELTERV shelter, storm, blocked storm, start: [rsp+16] = packed shelter / storm value for our king standing on eax (0..63, our frame)
+; from the given tables (EV_SHELTER: evp, EV_KS2: ks2_*); rsi = our pawns, rbx = view.  clobbers rax rcx rdx rdi r8 r9 r10 r11
+%macro SHELTERV 4
+    mov dword [rsp+16], %4
     mov ecx, eax
     and ecx, 0x38
     mov r9, -1
@@ -2340,7 +2501,7 @@ SHARED kpk_bb, mateg
     mov ecx, eax
     shr ecx, 3                      ; ours
 %%sh1:lea eax, [rdx+rcx]
-    mov eax, [evp+EV_SHELT*4+rax*4]
+    mov eax, [%1+rax*4]
     add [rsp+16], eax
     mov rax, r11
     and rax, r9
@@ -2354,11 +2515,11 @@ SHARED kpk_bb, mateg
     inc ecx
     cmp ecx, eax
     jne %%sh4
-    mov eax, [evp+EV_BSTORM*4+rax*4]
+    mov eax, [%3+rax*4]
     add [rsp+16], eax
     jmp %%sh5
 %%sh4:add eax, edx
-    mov eax, [evp+EV_STORM*4+rax*4]
+    mov eax, [%2+rax*4]
     add [rsp+16], eax
 %%sh5:inc r8d
     cmp r8d, edi
@@ -2367,7 +2528,7 @@ SHARED kpk_bb, mateg
 ; SHELTERALT sq: [rsp+24] = the shelter of square sq when its middlegame value is larger (castling in reach)
 %macro SHELTERALT 1
     mov eax, %1
-    SHELTERV
+    SHELTERV SHT_S, SHT_T, SHT_B, SHT_I
     mov eax, [rsp+16]
     movsx ecx, ax
     movsx edx, word [rsp+24]
@@ -2376,6 +2537,154 @@ SHARED kpk_bb, mateg
     mov [rsp+24], eax
 %%no:
 %endmacro
+%if EV_KS2
+%define SHT_S ks2_shelt
+%define SHT_T ks2_storm
+%define SHT_B ks2_bstorm
+%define SHT_I 5 + 5 * 65536
+%else
+%define SHT_S evp+EV_SHELT*4
+%define SHT_T evp+EV_STORM*4
+%define SHT_B evp+EV_BSTORM*4
+%define SHT_I 0
+%endif
+; KSIDE s (test build -DKS2VERIFY): ks2v_side = s (keeps the flags-free registers; mov only)
+%macro KSIDE 1
+%ifdef KS2VERIFY
+%if UNIT == 0
+    mov dword [ks2v_side], %1
+%endif
+%endif
+%endmacro
+; KV index, value (test build -DKS2VERIFY): stores the 32-bit value at ks2v[side * 32 + index] of the main thread (side = ks2v_side, set by
+; eval before each pass: 0 White, 1 Black); tests/t_ks2.py reads the table with the console command "ks2v".  Keeps every register.
+%macro KV 2
+%ifdef KS2VERIFY
+%if UNIT == 0
+    push rax
+    push rcx
+    mov eax, %2
+    mov ecx, [ks2v_side]
+    shl ecx, 7
+    mov [ks2v+rcx+(%1)*4], eax
+    pop rcx
+    pop rax
+%endif
+%endif
+%endmacro
+%if EV_KS2
+; KS2PK: eax = packed danger score in KS2 units -> packed score in our units (mg * KS2_MGS / 256, eg * KS2_EGS / 256).  clobbers ecx
+; SHCKEY (EV_KS2; ev_side, rsi = our pawns): edx = tag (king square, castling rights, bit 8 set), rdi = the shelter cache entry.
+; clobbers rax rcx
+%macro SHCKEY 0
+    mov edx, [rbx+EV_CR]
+    shl edx, 6
+    or edx, [rbx+EV_KSQ]
+    or edx, 0x100
+    mov rcx, [rbx+EV_TP]
+    rol rcx, 32
+    xor rcx, rsi
+    add rcx, rdx
+    mov rax, 0x9E3779B97F4A7C15
+    imul rcx, rax
+    shr rcx, 64-KS2_SHCBITS
+    shl ecx, 5
+    lea rdi, [ks2_shc+rcx]
+%endmacro
+%macro KS2PK 0
+    movsx ecx, ax
+    sub eax, ecx
+    sar eax, 16
+    KMUL eax, 88, KS2_EGS
+    sar eax, 8
+    KMUL ecx, 87, KS2_MGS
+    sar ecx, 8
+    shl eax, 16
+    add eax, ecx
+%endmacro
+; KS2PKS: the same with the shelter conversion KS2_SMGS / KS2_SEGS
+%macro KS2PKS 0
+    movsx ecx, ax
+    sub eax, ecx
+    sar eax, 16
+    imul eax, eax, KS2_SEGS
+    sar eax, 8
+    imul ecx, ecx, KS2_SMGS
+    sar ecx, 8
+    shl eax, 16
+    add eax, ecx
+%endmacro
+%endif
+; KS2ACC type, square (EV_KS2; in place of KDACC): the piece of that type (0 N, 1 B, 2 R, 3 Q) on the square register, attacks in rax
+; (kept).  The counters: the attacks of a bishop see through queens, those of a rook through queens and our rooks, a
+; pinned piece attacks only along its pin line; a piece that attacks the ring adds 1 to EV_KDC and its KS2_W* weight to EV_KDW, and its
+; attacks on the squares next to their king to EV_KDA.  clobbers r10, r11
+%if EV_KS2
+%macro KS2ACC 2
+%if %1 == 1 || %1 == 2
+    mov r10, [rbx+EV_QB]            ; the pieces the attacks see through: queens (and our rooks for a rook)
+    or r10, [rbx+EV_TQ]
+%if %1 == 2
+    or r10, [rbx+EV_RB]
+%endif
+    test r10, rax
+    jnz %%sl                        ; one of them stands on the attacked squares: recompute
+%endif
+    mov r10, [rbx+EV_PIN]
+    bt r10, %2
+    jc %%sl                         ; pinned
+    KS2CNT %1
+    jmp %%e
+%%sl:push rax
+    push rcx
+    push rdx
+%if %1 == 1
+    mov r10, [rbx+EV_QB]
+    or r10, [rbx+EV_TQ]
+    xor rbp, r10
+    SLATK btab, %2
+    xor rbp, r10
+%elif %1 == 2
+    mov r10, [rbx+EV_QB]
+    or r10, [rbx+EV_TQ]
+    or r10, [rbx+EV_RB]
+    xor rbp, r10
+    SLATK rtab, %2
+    xor rbp, r10
+%endif
+    mov r10, [rbx+EV_PIN]
+    bt r10, %2
+    jnc %%np
+    mov r11, %2
+    call ks2_pinline
+%%np:
+    KS2CNT %1
+    pop rdx
+    pop rcx
+    pop rax
+%%e:
+%endmacro
+; KS2CNT type: the counters of KS2ACC for the attacks in rax.  clobbers r10, r11
+%macro KS2CNT 1
+    test rax, [rbx+EV_RING]
+    jz %%n
+    inc dword [rbx+EV_KDC]
+%if %1 == 0
+    add dword [rbx+EV_KDW], KS2_WN
+%elif %1 == 1
+    add dword [rbx+EV_KDW], KS2_WB
+%elif %1 == 2
+    add dword [rbx+EV_KDW], KS2_WR
+%else
+    add dword [rbx+EV_KDW], KS2_WQ
+%endif
+    mov r10, rax
+    and r10, [rbx+EV_TKZ]
+    POPC r10, r10, r11
+    add [rbx+EV_KDA], r10d
+%%n:
+%endmacro
+%endif
 ; FILEFOLD bb, tmp: low byte of bb = files that have a bit in bb
 %macro FILEFOLD 2
     mov %2, %1
@@ -2459,8 +2768,17 @@ SHARED kpk_bb, mateg
 %define EV_KDW   320            ; dd weights of our pieces that attack the ring
 %define EV_KDA   324            ; dd our attacks on the squares next to their king
 %define EV_TPIN  328            ; their pinned pieces in our frame
-%define EV_CR    336            ; dd our castling rights: bit 0 short (king to g1 in our frame), bit 1 long (c1) (EV_SHELTER)
+%define EV_CR    336            ; dd our castling rights: bit 0 short (king to g1 in our frame), bit 1 long (c1) (EV_SHELTER, EV_KS2)
+%if EV_KS2
+%define EV_KDC   340            ; dd number of our pawns and pieces that attack the ring of their king (EV_KS2)
+%define EV_MOB   344            ; dd our mobility, packed (EV_KS2)
+%define EV_SHMG  348            ; dd mg shelter value of our king in KS2 units (EV_KS2)
+%define EV_TMOB  352            ; dd their EV_MOB
+%define EV_TSHMG 356            ; dd their EV_SHMG
+%define EVS      360
+%else
 %define EVS      352
+%endif
 
 %if EV_ENDG
 ; ---- ev_bare (eax = colour of the strong side, 0 / 8; the other side has only its king): special evaluation, see EV_ENDG in the header.
@@ -2881,7 +3199,35 @@ ev_imbal:
     ret
 %endif
 
-%if EV_ENDG || EV_SCALE || EV_PASSED2 || EV_SHELTER || EV_PMINOR
+%if EV_KS2
+; ks2_pinline: rax = attacks of our pinned piece on the square r11 (0..63) -> rax &= the line through our king and r11, our king's square
+; included (EV_KS2).  rbx = view.  Keeps rbp.  clobbers rcx rdx r10
+ks2_pinline:
+    push rbp
+    push r8
+    push r9
+    mov r8, rax
+    xor ebp, ebp                    ; empty board
+    mov r9d, [rbx+EV_KSQ]
+    SLATK rtab, r9
+    bt rax, r11
+    jnc .b
+    mov r10, rax                    ; on a rank or file of our king
+    SLATK rtab, r11
+    jmp .m
+.b: SLATK btab, r9                  ; on a diagonal of our king
+    mov r10, rax
+    SLATK btab, r11
+.m: and rax, r10
+    bts rax, r9
+    and rax, r8
+    pop r9
+    pop r8
+    pop rbp
+    ret
+%endif
+
+%if EV_ENDG || EV_SCALE || EV_PASSED2 || EV_SHELTER || EV_PMINOR || EV_KS2
 ; eax = Chebyshev distance of the squares ecx and edx (0..63; both kept).  clobbers nothing else
 ev_dist:
     mov eax, ecx
@@ -3405,6 +3751,12 @@ alignb 64
 ev_ph:      resb 64 << EV_PHBITS
 section .text
 %endif
+%if EV_KS2
+section .bss                        ; shelter cache of this thread unit: our pawns, their pawns (our frame), tag, EV_SHMG, shelter, pawn distance
+alignb 64
+ks2_shc:    resb 32 << KS2_SHCBITS
+section .text
+%endif
 ; INITIATIVE: eax = mg, ecx = eg (White's view) -> the same after the initiative / complexity correction (EV_INIT; the frame of ev_eval).
 ; clobbers rdx rsi r8 r9 r10 r11
 %macro INITIATIVE 0
@@ -3695,6 +4047,12 @@ ev_side%1:
     lea ecx, [rax+rcx*8]
     mov rax, [king_att+rcx*8]
     bts rax, rcx
+%if EV_KS2
+    mov rdx, [rsp]                  ; squares of the ring our pawns attack (the whole ring)
+    and rdx, rax
+    POPC rdx, rdx, r8
+    mov [rbx+EV_KDC], edx
+%endif
     mov rdx, rdi                    ; minus the squares two of their pawns defend
     and rdx, [k_nfa]
     shr rdx, 9
@@ -3707,6 +4065,9 @@ ev_side%1:
     mov [rbx+EV_RING], rax
     mov dword [rbx+EV_KDW], 0
     mov dword [rbx+EV_KDA], 0
+%if EV_KS2
+    xor r12d, r12d                  ; r12d = our mobility, packed (EV_MOB at the end)
+%endif
 %endif
 %if EV_PHASH
     cmp dword [rbx+EV_PHIT], 0      ; pawn part from the pawn cache
@@ -3873,11 +4234,31 @@ ev_side%1:
     and rax, [rsp]
     POPC r10, rax, r11
     TERM EV_THREATP, r10
-%if EV_SHELTER
+%if EV_SHELTER || EV_KS2
     ; ---- king shelter / storm on the three files around the king (the better one of the castled squares in reach, by middlegame value),
-    ;      king distance to the nearest own pawn
+    ;      king distance to the nearest own pawn (EV_KS2: the ks2_* tables, converted at the end)
+%if EV_KS2
+    SHCKEY                          ; the shelter cache: these terms depend on both pawn sets, our king square and castling rights only
+    cmp rsi, [rdi]
+    jne .shm
+    mov rax, [rbx+EV_TP]
+    cmp rax, [rdi+8]
+    jne .shm
+    cmp edx, [rdi+16]
+    jne .shm
+    mov ecx, [rdi+20]
+    mov [rbx+EV_SHMG], ecx
+    mov eax, [rdi+24]
+    KV 18, eax
+    add r15d, eax
+    mov eax, [rdi+28]
+    KV 19, eax
+    add r15d, eax
+    jmp .shx
+.shm:
+%endif
     mov eax, [rbx+EV_KSQ]
-    SHELTERV
+    SHELTERV SHT_S, SHT_T, SHT_B, SHT_I
     mov eax, [rsp+16]
     mov [rsp+24], eax
     test dword [rbx+EV_CR], 1
@@ -3887,6 +4268,14 @@ ev_side%1:
     jz .shq
     SHELTERALT 2                    ; c1
 .shq:mov eax, [rsp+24]
+%if EV_KS2
+    movsx ecx, ax
+    mov [rbx+EV_SHMG], ecx
+    KS2PKS
+    KV 18, eax
+    mov [rsp+24], eax
+    xor r9d, r9d
+%endif
     add r15d, eax
     mov r8, rsi
     test r8, r8
@@ -3904,9 +4293,29 @@ ev_side%1:
     cmovb r9d, eax
     test r8, r8
     jnz .kp
+%if EV_KS2
+.kpe:imul r9d, r9d, -KS2_KPD * KS2_EGS
+    sar r9d, 8
+    shl r9d, 16
+    KV 19, r9d
+%else
 .kpe:imul r9d, [evp+EV_KPDIST*4]
+%endif
     add r15d, r9d
 .kpd:
+%if EV_KS2
+    SHCKEY
+    mov [rdi], rsi
+    mov rax, [rbx+EV_TP]
+    mov [rdi+8], rax
+    mov [rdi+16], edx
+    mov eax, [rbx+EV_SHMG]
+    mov [rdi+20], eax
+    mov eax, [rsp+24]
+    mov [rdi+24], eax
+    mov [rdi+28], r9d
+.shx:
+%endif
 %else
     ; ---- king shield: own pawns on the three files around the king, one and two ranks in front
     mov ecx, [rbx+EV_KSQ]
@@ -3984,7 +4393,11 @@ ev_side%1:
     and rdi, rax
     mov rax, [knight_att+rcx*8]
     ATTMAP EV_AN
+%if EV_KS2
+    KS2ACC 0, rcx
+%else
     KDACC 2
+%endif
 %if EV_PMINOR
     mov r8, rax
     mov edx, [rbx+EV_KSQ]           ; king protector
@@ -4010,6 +4423,9 @@ ev_side%1:
 .kn1:and rax, r14
     POPC r10, rax, r11
     add r15d, [evp+EV_MOBN_U*4+r10*4]
+%if EV_KS2
+    add r12d, [evp+EV_MOBN_U*4+r10*4]
+%endif
     jmp .kn
 .knd:
     ; ---- bishops
@@ -4021,7 +4437,11 @@ ev_side%1:
     and rdi, rax
     SLATK btab, r9
     ATTMAP EV_AB
+%if EV_KS2
+    KS2ACC 1, r9
+%else
     KDACC 2
+%endif
 %if EV_PBISH
     mov r8, rax
     mov rax, [ev_dark]              ; own pawns on the bishop's colour
@@ -4064,6 +4484,9 @@ ev_side%1:
 .bi1:and rax, r14
     POPC r10, rax, r11
     add r15d, [evp+EV_MOBB_U*4+r10*4]
+%if EV_KS2
+    add r12d, [evp+EV_MOBB_U*4+r10*4]
+%endif
     jmp .bi
 .bid:
     ; ---- rooks (file first: SLATK clobbers rcx / rdx)
@@ -4123,7 +4546,11 @@ ev_side%1:
 %endif
 .ro2:SLATK rtab, r9
     ATTMAP EV_AR
+%if EV_KS2
+    KS2ACC 2, r9
+%else
     KDACC 3
+%endif
 %if EV_PROOK
     mov rdx, rax                    ; connected: attacks an own rook
     and rdx, [rbx+EV_RB]
@@ -4138,6 +4565,9 @@ ev_side%1:
 .ro3:and rax, r14
     POPC r10, rax, r11
     add r15d, [evp+EV_MOBR_U*4+r10*4]
+%if EV_KS2
+    add r12d, [evp+EV_MOBR_U*4+r10*4]
+%endif
 %if EV_PROOK
     test r8d, r8d                   ; trapped: own pawn on the file, mobility <= 3, on the far side of the king
     jz .ro
@@ -4201,7 +4631,11 @@ ev_side%1:
 %endif
     or rax, r8
     ATTMAP EV_AQ
+%if EV_KS2
+    KS2ACC 3, r9
+%else
     KDACC 5
+%endif
 %if EV_KDANGER == 0
     test rax, r13
     jz .qu1
@@ -4210,8 +4644,14 @@ ev_side%1:
 .qu1:and rax, r14
     POPC r10, rax, r11
     add r15d, [evp+EV_MOBQ_U*4+r10*4]
+%if EV_KS2
+    add r12d, [evp+EV_MOBQ_U*4+r10*4]
+%endif
     jmp .qu
 .qud:
+%if EV_KS2
+    mov [rbx+EV_MOB], r12d
+%endif
 %if EV_KDANGER == 0
     ; ---- king attack: counted only while we have a queen; units 0..31 (EV_KDANGER replaces it)
     cmp qword [rbx+EV_QB], 0
@@ -4356,7 +4796,208 @@ ev_sideb%1:
     TERM EV_SONQ, r14
 .nq:
 %endif
-%if EV_KDANGER
+%if EV_KS2
+    ; ---- king safety of their king (we attack) (EV_KS2 in the header)
+    mov r8, [rbx+EV_TA2]            ; r8 = weak: we attack, they defend at most once and only with king / queen (or not at all)
+    not r8
+    and r8, [rbx+EV_AALL]
+    mov rax, [rbx+EV_TAK]
+    or rax, [rbx+EV_TAQ]
+    mov rdx, [rbx+EV_TAALL]
+    not rdx
+    or rax, rdx
+    and r8, rax
+    mov r9, r8                      ; r9 = safe for a check: not our piece; not attacked by them, or weak and attacked twice by us
+    and r9, [rbx+EV_A2]
+    mov rax, [rbx+EV_TAALL]
+    not rax
+    or r9, rax
+    mov rax, [rbx+EV_ALL]
+    not rax
+    and r9, rax
+%ifdef KS2VERIFY
+    KV 0, [rbx+EV_KDC]
+    KV 1, [rbx+EV_KDW]
+    KV 2, [rbx+EV_KDA]
+    KV 4, 0
+    KV 5, 0
+    KV 6, 0
+    KV 7, 0
+    KV 14, 0
+%endif
+    mov r10d, [rbx+EV_KDC]          ; r10d = danger
+    imul r10d, [rbx+EV_KDW]
+    imul eax, [rbx+EV_KDA], KS2_KA
+    add r10d, eax
+    mov rax, r8
+    and rax, [rbx+EV_RING]
+    POPC r14, rax, rsi
+    KV 3, r14d
+    imul r14d, r14d, KS2_WEAK
+    add r10d, r14d
+    mov rbp, [rbx+EV_OCC]           ; check lines from their king, their queens taken off the board
+    xor rbp, [rbx+EV_TQ]
+    mov r12d, [rbx+EV_TKSQ]
+    SLATK rtab, r12
+    mov r11, rax                    ; r11 = rook lines
+    SLATK btab, r12
+    mov r13, rax                    ; r13 = bishop lines
+    xor edi, edi                    ; rdi = squares of unsafe checks
+    mov rax, r11
+    and rax, [rbx+EV_AR]
+    mov rdx, rax
+    and rdx, r9                     ; rdx = safe rook checks
+    jz .ks2r0
+    KV 4, 1
+    add r10d, KS2_RCHK
+    jmp .ks2r1
+.ks2r0:or rdi, rax
+.ks2r1:
+    mov rax, r11
+    or rax, r13
+    and rax, [rbx+EV_AQ]
+    and rax, r9
+    mov rcx, [rbx+EV_TAQ]
+    or rcx, rdx
+    not rcx
+    and rax, rcx                    ; safe queen checks: not where their queen defends, not where a rook checks
+    mov rcx, rax
+    jz .ks2q0
+    KV 5, 1
+    add r10d, KS2_QCHK
+.ks2q0:
+    not rcx
+    mov rax, r13
+    and rax, [rbx+EV_AB]
+    mov rdx, rax
+    and rdx, r9
+    and rdx, rcx                    ; safe bishop checks: not where a queen checks
+    jz .ks2b0
+    KV 6, 1
+    add r10d, KS2_BCHK
+    jmp .ks2b1
+.ks2b0:or rdi, rax
+.ks2b1:
+    mov ecx, [rbx+EV_TKSQ]
+    mov rax, [knight_att+rcx*8]
+    and rax, [rbx+EV_AN]            ; knight checks
+    test rax, r9
+    jz .ks2n0
+    KV 7, 1
+    add r10d, KS2_NCHK
+    jmp .ks2n1
+.ks2n0:or rdi, rax
+.ks2n1:
+    POPC r14, rdi, rsi
+    KV 8, r14d
+    imul r14d, r14d, KS2_UNSAFE
+    add r10d, r14d
+    ; blockers: pieces of either colour that alone stand between their king and one of our sliders.  Counted by those sliders: the
+    ; lines from their king, with the first piece on each line taken off, reach one of them right behind it
+    mov rbp, [rbx+EV_OCC]
+    SLATK rtab, r12
+    mov r11, rax                    ; r11 = rook lines up to the first piece
+    and rax, rbp
+    xor rbp, rax                    ; the first pieces taken off
+    SLATK rtab, r12
+    not r11
+    and rax, r11                    ; the squares behind them up to the next piece
+    mov r13, [rbx+EV_RB]
+    or r13, [rbx+EV_QB]
+    and r13, rax                    ; r13 = our rooks / queens with one piece between them and their king
+    mov rbp, [rbx+EV_OCC]
+    SLATK btab, r12
+    mov r11, rax
+    and rax, rbp
+    xor rbp, rax
+    SLATK btab, r12
+    not r11
+    and rax, r11
+    mov r14, [rbx+EV_BB]
+    or r14, [rbx+EV_QB]
+    and r14, rax                    ; our bishops / queens likewise on the bishop lines
+    or r14, r13                     ; one blocker each (a line has one first piece)
+.ks2s4:
+    POPC r14, r14, rsi
+    KV 9, r14d
+    imul r14d, r14d, KS2_BLOCK
+    add r10d, r14d
+    ; king flank of their king inside their camp: our attacks (twice-attacked squares count twice) and their defence
+    mov ecx, [rbx+EV_TKSQ]
+    and ecx, 7
+    mov rdi, [ks2_flank+rcx*8]      ; rdi = the flank (kept for the pawnless test)
+    mov r11, rdi
+    and r11, [ks2_tcamp]
+    mov rax, [rbx+EV_AALL]
+    and rax, r11
+    mov r13, rax
+    and r13, [rbx+EV_A2]
+    POPC r12, rax, rsi
+    POPC r13, r13, rsi
+    add r12d, r13d                  ; r12d = flank attack
+    mov rax, [rbx+EV_TAALL]
+    and rax, r11
+    POPC r13, rax, rsi              ; r13d = flank defence
+    KV 10, r12d
+    KV 11, r13d
+    mov eax, r12d
+    imul eax, r12d
+    imul eax, eax, KS2_FA2
+    sar eax, 3
+    add r10d, eax
+    imul r13d, r13d, KS2_FDEF
+    sub r10d, r13d
+    movsx eax, word [rbx+EV_MOB]    ; mobility (mg): ours minus theirs, in danger units
+    movsx ecx, word [rbx+EV_TMOB]
+    KV 12, eax
+    KV 13, ecx
+    sub eax, ecx
+    imul eax, eax, KS2_MOBS
+    sar eax, 4
+    add r10d, eax
+    cmp qword [rbx+EV_QB], 0
+    jne .ks2q1
+    sub r10d, KS2_NOQ
+.ks2q1:
+    mov rax, [rbx+EV_TAN]
+    and rax, [rbx+EV_TAK]
+    jz .ks2k1
+    KV 14, 1
+    sub r10d, KS2_KNDEF
+.ks2k1:
+    mov eax, [rbx+EV_TSHMG]
+    KV 15, eax
+    imul eax, eax, KS2_SHEL
+    sar eax, 3
+    sub r10d, eax
+    add r10d, KS2_BIAS
+    KV 16, r10d
+    xor eax, eax                    ; eax = mg, ecx = eg (KS2 units)
+    xor ecx, ecx
+    cmp r10d, KS2_TH
+    jle .ks2d0
+    mov eax, r10d
+    imul eax, r10d
+    sar eax, 12
+    mov ecx, r10d
+    sar ecx, 4
+.ks2d0:
+    imul edx, r12d, KS2_FA          ; flank attacks
+    add eax, edx
+    mov rdx, [rbx+EV_P]
+    or rdx, [rbx+EV_TP]
+    test rdx, rdi
+    jnz .ks2p0
+    add eax, KS2_PLFMG              ; their king on a flank without pawns
+    add ecx, KS2_PLFEG
+.ks2p0:
+    shl ecx, 16
+    add eax, ecx
+    KS2PK
+    KV 17, eax
+    KV 31, 1
+    add r15d, eax
+%elif EV_KDANGER
     ; ---- king danger of their king (we attack)
     xor r10d, r10d
     cmp qword [rbx+EV_QB], 0
@@ -4816,7 +5457,7 @@ ev_eval%1:
     xor eax, 56
     xor edx, 56
     mov [rsp+EVS+EV_KSQ], edx
-%if EV_SHELTER
+%if EV_SHELTER || EV_KS2
     mov ecx, [castle]               ; castling rights per view: White bits 0-1, Black bits 2-3
     mov esi, ecx
     and esi, 3
@@ -4866,9 +5507,15 @@ ev_eval%1:
     mov [rsp+EV_PHIT], ecx
     mov [rsp+EVS+EV_PHIT], ecx
 %endif
+%ifdef KS2VERIFY
+    KSIDE 0
+%endif
     mov rbx, rsp
     call ev_side%1
     mov [rsp+2*EVS], eax
+%ifdef KS2VERIFY
+    KSIDE 1
+%endif
     lea rbx, [rsp+EVS]
     call ev_side%1
     mov [rsp+2*EVS+4], eax
@@ -4918,6 +5565,16 @@ ev_eval%1:
     bswap rax
     mov [rsp+EV_TPIN], rax
 %endif
+%if EV_KS2
+    mov eax, [rsp+EV_MOB]           ; each side gets the other side's mobility and shelter value
+    mov [rsp+EVS+EV_TMOB], eax
+    mov eax, [rsp+EVS+EV_MOB]
+    mov [rsp+EV_TMOB], eax
+    mov eax, [rsp+EV_SHMG]
+    mov [rsp+EVS+EV_TSHMG], eax
+    mov eax, [rsp+EVS+EV_SHMG]
+    mov [rsp+EV_TSHMG], eax
+%endif
 %if EV_PASSB
 %if EV_LAZY
     EVTOTAL                         ; lazy evaluation, second stage
@@ -4927,9 +5584,15 @@ ev_eval%1:
     KCMP edx, 29, EV_LAZYT2
     jg .fin
 %endif
+%ifdef KS2VERIFY
+    KSIDE 0
+%endif
     mov rbx, rsp                    ; second pass: the terms that need the attack maps of both sides
     call ev_sideb%1
     add [rsp+2*EVS], eax
+%ifdef KS2VERIFY
+    KSIDE 1
+%endif
     lea rbx, [rsp+EVS]
     call ev_sideb%1
     add [rsp+2*EVS+4], eax
@@ -4994,6 +5657,12 @@ eval:
     mov eax, esi
     ret
 eval_core:
+%endif
+%ifdef KS2VERIFY
+%if UNIT == 0
+    mov dword [ks2v+31*4], 0        ; test build: set again by the second pass of a full evaluation
+    mov dword [ks2v+63*4], 0
+%endif
 %endif
 %if EV_ENDG
     mov rax, [bbc]                  ; a side with only its king: special evaluation (ev_bare)

@@ -47,7 +47,9 @@ tune_def:     dd RFP_M, RFP_IMP, NMP_RB, NMP_EDIV, FUT_B, FUT_M, LMR_CUTP, LMR_H
               dd IIR_D, CAP_SEEB, CAP_SEESH, TMC_F0, TMC_F1, TMC_PM, TMC_H, TMC_CAP
               ; 85 malus of B2_TTH to the parent's early quiet move (B2_TTM), 86 malus of B2_PRM in eighths of the continuation bonus (B2_PRMS)
               dd B2_TTM, B2_PRMS
-              times TUNEN-87 dd 0
+              ; 87, 88 conversion of the king danger of EV_KS2 to our units, mg and eg, in 1/256 (KS2_MGS, KS2_EGS)
+              dd KS2_MGS, KS2_EGS
+              times TUNEN-89 dd 0
 %endif
 c_quit:       db "quit",0
 c_q:          db "q",0
@@ -73,6 +75,10 @@ c_pcstat:     db "pcstat",0
 %endif
 %ifdef HSTAT
 c_hstat:      db "hstat",0
+%endif
+%ifdef KS2VERIFY
+c_ks2v:       db "ks2v",0
+s_ks2v:       db "ks2v "
 %endif
 %ifdef ORDSTAT
 c_ordstat:    db "ordstat",0
@@ -1594,6 +1600,28 @@ _start:
     call ob_flush
     jmp .loop
 .n7p:
+%ifdef KS2VERIFY
+    mov edi, c_ks2v                 ; (test build) the king safety values of the last evaluation, see KS2VERIFY in eval.asm
+    call cmdcmp
+    test eax, eax
+    jz .n7k
+    OBS s_ks2v, 5
+    push rbx
+    xor ebx, ebx
+.kvl:movsxd rax, dword [ks2v+rbx*4]
+    call ob_num
+    mov al, ' '
+    call ob_ch
+    inc ebx
+    cmp ebx, 64
+    jb .kvl
+    pop rbx
+    mov al, 10
+    call ob_ch
+    call ob_flush
+    jmp .loop
+.n7k:
+%endif
 %ifdef ORDSTAT
     mov edi, c_ordstat              ; (test build) move-ordering counters of the main thread, see ORDSTAT in p4_search.asm
     call cmdcmp

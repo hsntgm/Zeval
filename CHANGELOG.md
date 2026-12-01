@@ -4,6 +4,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Evaluation
+
+- **King safety core** (`EV_KS2`, default 0; the default build is unchanged): one term for the safety of the king in place of the
+  danger table of `EV_KDANGER` and of the king shield: attackers of the king ring and their weights, attacks next to the king, weak
+  ring squares, safe checks per piece type and unsafe check squares, blockers of either colour, flank attack and defence, mobility
+  difference, shelter / storm tables with castling (kept in a per-thread cache), and a quadratic danger. Every constant is a build
+  constant (`KS2_*`); the conversion `KS2_MGS` / `KS2_EGS` is the option `T87` / `T88` of a `-DTUNE` build. New test
+  `tests/t_ks2.py` recomputes every value from the position (test build `-DKS2VERIFY`), also through the shelter cache. Candidates
+  `E25_KS2` (default constants) and `E26_KS2T` (constants fitted to game results).
+
 ### Search
 
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
