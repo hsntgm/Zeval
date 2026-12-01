@@ -387,13 +387,13 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | E17 | `EV_CORR` | Pawn correction history (search side, section 1.2) | 0 | Retest | −13.2 ± 16.4 (1000, 20 ms) |
 | E20 | `EV_KLINES` | Open lines against the enemy king: open files, storming pawns, rooks and queens on files without a shelter pawn (mg only) | 1 | Default | +6.6 ± 14.0 (1000, 3+0.03); tactics neutral; ablation `X16_NOKLINES` |
 | E22 | `EV_SCMG` | The endgame scale factor acts on the mg part too, more the less material is left (`m = sf + (64 − sf) · ph / 24`); without it a draw rule (sf 0) leaves ph / 24 of the mg score | 1 | Default | +8.2 ± 9.3 (2000, 3+0.03); tactics +11 positions of the hard set; ablation `X17_NOSCMG` |
-| E25 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*`, conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 0 | Testing | SPRT at 10+0.1 in progress; predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py` |
+| E25 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 0 | Testing | SPRT at 10+0.1 in progress; predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py` |
 
 The other numbers are not evaluation switches:
 
 - **E3** was the combination E1 + E2.
 - **E18 and E19** are `CAPHIST` 1 and 2 (section 1.2).
-- **E26** is `EV_KS2` with every `KS2_*` constant fitted to game results (`candidates/FLAGS.txt`).
+- **E26** is `EV_KS2` with the reference constants of its first version (`KS2_MGS` 52 / `KS2_EGS` 45; `candidates/FLAGS.txt`).
 - **E21** was a joint retune of all tables: −3.8 ± 14.4 (1000, 3+0.03), and +0.3 ± 14.4 when scaled back to the default eval scale. Closed.
 - **E23** was a separate scale rule for pawn endings and for pieces against pawns: −8.1 ± 14.9 (690, 3+0.03). **E24** was E22 + E23:
   +6.1 ± 9.1 (2000), less than E22 alone, so the gain came from E22. Both closed.

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""EV_KS2 (king safety core): an independent reference of every value the engine computes, for the default KS2_* constants.
+"""EV_KS2 (king safety core): an independent reference of every value the engine computes.
 
 Needs the test build -DKS2VERIFY (Linux, single unit):  sh tests/build1.sh /tmp/zeval_ks2v -DEV_KS2=1 -DKS2VERIFY
+The KS2_* constants are the defaults of src/eval.asm; a build with other values (-DKS2_xxx=n) is checked with --define KS2_xxx=n.
 The build stores the values of its last evaluation per side (console command "ks2v"); this script evaluates positions, reads them
 and recomputes each value from the position with python-chess, following the definitions in src/eval.asm (EV_KS2 in the header):
 
   attacker A (the side whose second pass runs), defender D (the other king):
    0 KDC   A pawns' attacks on the whole ring + A pieces whose attacks reach the ring (the ring without the squares two D pawns defend)
-   1 KDW   sum of the weights (N 81, B 52, R 44, Q 10) of those pieces
+   1 KDW   sum of the weights (KS2_WN / WB / WR / WQ) of those pieces
    2 KDA   their attacks on the squares next to the D king
            (attacks for 0-2: a bishop sees through queens, a rook through queens and A rooks, a pinned A piece only along its pin line)
    3       weak squares of the ring                       8   squares of unsafe checks
@@ -21,15 +22,33 @@ The attack maps of the other terms are the engine's own maps (sliders see throug
 Every position is evaluated twice and both dumps are checked: the second evaluation takes the shelter of both kings from the shelter
 cache (the first one computes it unless an earlier position left the same entry).
 
-usage:  python3 tests/t_ks2.py ENGINE [--n 2000] [--seed 11] [--epd FILE ...]       exit code 0 = every value matches
+usage:  python3 tests/t_ks2.py ENGINE [--n 2000] [--seed 11] [--epd FILE ...] [--define KS2_xxx=n ...]   exit code 0 = every value matches
 """
-import sys, os, random, subprocess, argparse
+import sys, os, re, random, subprocess, argparse
 import chess
 
 KS_SHELTER = [[-6, 81, 93, 58, 39, 18, 25], [-43, 61, 35, -49, -29, -11, -63], [-10, 75, 23, -2, 32, 3, -45], [-39, -13, -29, -52, -48, -67, -166]]
 KS_STORM = [[85, -289, -166, 97, 50, 45, 50], [46, -25, 122, 45, 37, -10, 20], [-6, 51, 168, 34, -2, -22, -14], [-15, -11, 101, 4, 11, -15, -29]]
-W = {chess.KNIGHT: 81, chess.BISHOP: 52, chess.ROOK: 44, chess.QUEEN: 10}
-MGS, EGS, MOBS = 52, 45, 39                     # KS2_MGS, KS2_EGS, KS2_MOBS (src/eval.asm defaults)
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "eval.asm")
+
+def constants(defines):
+    """the KS2_* defaults of src/eval.asm (%ifndef KS2_x / %define KS2_x v), then the --define values; K['FA2SH'] = the shift of the
+    flank-squared term in the code (KS2_FA2 / 2^FA2SH)"""
+    src = open(SRC).read()
+    raw = dict(re.findall(r"^%ifndef KS2_(\w+)\n%define KS2_\w+ (\S+)", src, re.M))
+    for d in defines:
+        n, v = d.split("=", 1); raw[n.replace("KS2_", "", 1)] = v
+    K = {}
+    for n, v in raw.items():
+        K[n] = v
+    for n in list(K):
+        v = K[n]
+        while not re.fullmatch(r"-?\d+", str(v)): v = K[str(v).replace("KS2_", "", 1)]
+        K[n] = int(v)
+    K["FA2SH"] = int(re.search(r"imul eax, eax, KS2_FA2\n\s+sar eax, (\d)", src).group(1))
+    return K
+
+K = constants([])                                   # replaced in main() when --define is given
 FLANK = [0x0707070707070707, 0x0F0F0F0F0F0F0F0F, 0x0F0F0F0F0F0F0F0F, 0x3C3C3C3C3C3C3C3C,
          0x3C3C3C3C3C3C3C3C, 0xF0F0F0F0F0F0F0F0, 0xF0F0F0F0F0F0F0F0, 0xE0E0E0E0E0E0E0E0]
 FULL = (1 << 64) - 1
@@ -46,9 +65,9 @@ def unpack(p):
     mg = (p & 0xFFFF); mg = mg - 65536 if mg & 0x8000 else mg
     return mg, (i32(p) - mg) >> 16
 
-def ks2pk(p):
+def ks2pk(p, mgs, egs):
     mg, eg = unpack(p)
-    return i32(((eg * EGS) >> 8) * 65536 + ((mg * MGS) >> 8))
+    return i32(((eg * egs) >> 8) * 65536 + ((mg * mgs) >> 8))
 
 def rook_att(sq, occ):
     return (chess.BB_RANK_ATTACKS[sq][occ & chess.BB_RANK_MASKS[sq]] | chess.BB_FILE_ATTACKS[sq][occ & chess.BB_FILE_MASKS[sq]])
@@ -139,7 +158,7 @@ def reference(b, A, mobA, mobD):
             if b.is_pinned(A, s):
                 t &= chess.ray(ak, s) & ~chess.BB_SQUARES[s] | chess.BB_SQUARES[ak]
             if t & ring:
-                kdc += 1; kdw += W[pt]; kda += pc(t & chess.BB_KING_ATTACKS[dk])
+                kdc += 1; kdw += K[{chess.KNIGHT: 'WN', chess.BISHOP: 'WB', chess.ROOK: 'WR', chess.QUEEN: 'WQ'}[pt]]; kda += pc(t & chess.BB_KING_ATTACKS[dk])
     v[0], v[1], v[2] = kdc, kdw, kda
     weak = ma["all"] & ~md["a2"] & (~md["all"] | md[chess.KING] | md[chess.QUEEN])
     safe = ~b.occupied_co[A] & (~md["all"] | (weak & ma["a2"]))
@@ -175,21 +194,21 @@ def reference(b, A, mobA, mobD):
     v[14] = 1 if md[chess.KNIGHT] & md[chess.KING] else 0
     shd = own_shelter(b, D)[0]
     v[15] = shd
-    danger = (kdc * kdw + 69 * kda + 185 * v[3] + 1080 * v[4] + 780 * v[5] + 635 * v[6] + 790 * v[7] + 148 * v[8] + 98 * v[9]
-              + ((3 * kfa * kfa) >> 3) - 4 * kfd + (((mobA - mobD) * MOBS) >> 4)
-              - (873 if not b.pieces_mask(chess.QUEEN, A) else 0) - 100 * v[14] - ((shd * 6) >> 3) + 37)
+    danger = (kdc * kdw + K["KA"] * kda + K["WEAK"] * v[3] + K["RCHK"] * v[4] + K["QCHK"] * v[5] + K["BCHK"] * v[6] + K["NCHK"] * v[7]
+              + K["UNSAFE"] * v[8] + K["BLOCK"] * v[9] + ((kfa * kfa * K["FA2"]) >> K["FA2SH"]) - K["FDEF"] * kfd + (((mobA - mobD) * K["MOBS"]) >> 4)
+              - (K["NOQ"] if not b.pieces_mask(chess.QUEEN, A) else 0) - K["KNDEF"] * v[14] - ((shd * K["SHEL"]) >> 3) + K["BIAS"])
     v[16] = danger
     mg = eg = 0
-    if danger > 100: mg = (danger * danger) >> 12; eg = danger >> 4
-    mg += 8 * kfa
-    if not (b.pawns & fl): mg += 17; eg += 95
-    v[17] = ks2pk(pack(mg, eg))
+    if danger > K["TH"]: mg = (danger * danger) >> 12; eg = danger >> 4
+    mg += K["FA"] * kfa
+    if not (b.pawns & fl): mg += K["PLFMG"]; eg += K["PLFEG"]
+    v[17] = ks2pk(pack(mg, eg), K["MGS"], K["EGS"])
     sa = own_shelter(b, A)
-    v[18] = ks2pk(pack(sa[0], sa[1]))
+    v[18] = ks2pk(pack(sa[0], sa[1]), K["SMGS"], K["SEGS"])
     pw = b.pieces_mask(chess.PAWN, A)
     if pw:
         d = 1 if pw & chess.BB_KING_ATTACKS[ak] else min(chess.square_distance(ak, s) for s in chess.scan_forward(pw))
-        v[19] = i32((((d * -16 * EGS) >> 8)) << 16)
+        v[19] = i32((((d * -K["KPD"] * K["EGS"]) >> 8)) << 16)
     else:
         v[19] = None
     return v
@@ -243,8 +262,10 @@ def positions(n, seed, epds):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine"); ap.add_argument("--n", type=int, default=2000); ap.add_argument("--seed", type=int, default=11)
-    ap.add_argument("--epd", nargs="*", default=[])
+    ap.add_argument("--epd", nargs="*", default=[]); ap.add_argument("--define", action="append", default=[])
     a = ap.parse_args()
+    global K
+    K = constants(a.define)
     fens = positions(a.n, a.seed, a.epd)
     p = subprocess.Popen([a.engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
     def ask(fen):

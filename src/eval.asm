@@ -129,10 +129,10 @@
 ;              king; 0 without our queen.  Value = kdanger[min(63, max(0, danger))] (64 tuned entries; the weights are build constants for SPSA).
 ;   EV_KS2     0 (default; needs EV_KDANGER = 1; not linear, forced to 0 by EV_TUNEMODE).  1: king safety core in place of the danger
 ;              table of EV_KDANGER and of the king shield (EV_SHELTER is then not used).  Attacker's view (second pass), D = their king; the
-;              danger sum and the shelter tables are in KS2 units (pawn 128 mg / 213 eg), constants KS2_* (defaults below, every one a build
-;              constant that -D can override):
+;              danger sum and the shelter tables are in KS2 units (pawn 128 mg / 213 eg), constants KS2_* (defaults below, fitted to game
+;              results; every one a build constant that -D can override):
 ;                danger = KDC * KDW + KS2_KA * KDA + KS2_WEAK * weak ring squares + KS2_RCHK / KS2_QCHK / KS2_BCHK / KS2_NCHK for a safe
-;                rook / queen / bishop / knight check + KS2_UNSAFE * squares of unsafe checks + KS2_BLOCK * blockers + KS2_FA2 * fa^2 / 8
+;                rook / queen / bishop / knight check + KS2_UNSAFE * squares of unsafe checks + KS2_BLOCK * blockers + KS2_FA2 * fa^2 / 16
 ;                - KS2_FDEF * fd + mobility (ours - theirs, mg, * KS2_MOBS / 16) - KS2_NOQ without our queen - KS2_KNDEF when their knight
 ;                guards a square next to their king - KS2_SHEL / 8 * mg shelter of D + KS2_BIAS;
 ;                score = (danger^2 / 4096, danger / 16) when danger > KS2_TH, + (KS2_FA * fa, 0), + (KS2_PLFMG, KS2_PLFEG) when no pawn
@@ -149,7 +149,7 @@
 ;              better castled square in reach by mg value; minus (0, KS2_KPD) per step from the king to its nearest pawn; kept in a cache of
 ;              2^KS2_SHCBITS entries per thread unit keyed by both pawn sets, the king square and the castling rights (same values).  The danger
 ;              part is converted to this evaluation by KS2_MGS / 256 (mg) and KS2_EGS / 256 (eg), the own shelter / storm by KS2_SMGS /
-;              KS2_SEGS (default: the same) and the king-pawn distance by KS2_EGS.  -DTUNE: KS2_MGS / KS2_EGS are the options T87 / T88.
+;              KS2_SEGS and the king-pawn distance by KS2_EGS.  -DTUNE: KS2_MGS / KS2_EGS are the options T87 / T88.
 ;              Attack maps of the other terms: the maps of EV_ATTMAPS (sliders see through nothing).  tests/t_ks2.py recomputes every value
 ;              from the position (test build -DKS2VERIFY).
 ;   EV_PASSED2 1 (default).  1: passed pawns, second pass: edge distance of the file (every passed pawn); from rank 4 on, with w = 5 * r - 13
@@ -362,90 +362,91 @@
 %ifndef EV_KS2
 %define EV_KS2 0                    ; king safety core (see EV_KS2 in the header)
 %endif
-; EV_KS2 constants: the danger sum, its weights and the shelter tables are in KS2 units (pawn 128 mg / 213 eg)
+; EV_KS2 constants: the danger sum, its weights and the shelter tables are in KS2 units (pawn 128 mg / 213 eg).  The defaults are
+; fitted to game results (logistic fit of the static evaluation on self-play and external games)
 %ifndef KS2_MGS
-%define KS2_MGS 52                  ; danger part -> our units: mg * KS2_MGS / 256, eg * KS2_EGS / 256
+%define KS2_MGS 43                  ; danger part -> our units: mg * KS2_MGS / 256, eg * KS2_EGS / 256
 %endif
 %ifndef KS2_EGS
-%define KS2_EGS 45
+%define KS2_EGS 79
 %endif
 %ifndef KS2_SMGS
-%define KS2_SMGS KS2_MGS            ; own shelter / storm -> our units, default the danger conversion (the king-pawn distance uses KS2_EGS)
+%define KS2_SMGS 19                 ; own shelter / storm -> our units (the king-pawn distance uses KS2_EGS)
 %endif
 %ifndef KS2_SEGS
-%define KS2_SEGS KS2_EGS
+%define KS2_SEGS 63
 %endif
 %ifndef KS2_MOBS
-%define KS2_MOBS 39                 ; our mobility (mg) -> danger units: * KS2_MOBS / 16
+%define KS2_MOBS 4                  ; our mobility (mg) -> danger units: * KS2_MOBS / 16
 %endif
 %ifndef KS2_WN
-%define KS2_WN 81                   ; attack weights of a knight / bishop / rook / queen that attacks the king ring
+%define KS2_WN 77                   ; attack weights of a knight / bishop / rook / queen that attacks the king ring
 %endif
 %ifndef KS2_WB
-%define KS2_WB 52
+%define KS2_WB 82
 %endif
 %ifndef KS2_WR
-%define KS2_WR 44
+%define KS2_WR 88
 %endif
 %ifndef KS2_WQ
-%define KS2_WQ 10
+%define KS2_WQ 16
 %endif
 %ifndef KS2_QCHK
-%define KS2_QCHK 780                ; a safe check of that piece type
+%define KS2_QCHK 736                ; a safe check of that piece type
 %endif
 %ifndef KS2_RCHK
-%define KS2_RCHK 1080
+%define KS2_RCHK 535
 %endif
 %ifndef KS2_BCHK
-%define KS2_BCHK 635
+%define KS2_BCHK 411
 %endif
 %ifndef KS2_NCHK
-%define KS2_NCHK 790
+%define KS2_NCHK 688
 %endif
 %ifndef KS2_WEAK
-%define KS2_WEAK 185                ; per weak square of the king ring
+%define KS2_WEAK 215                ; per weak square of the king ring
 %endif
 %ifndef KS2_UNSAFE
-%define KS2_UNSAFE 148              ; per square of an unsafe check
+%define KS2_UNSAFE 50               ; per square of an unsafe check
 %endif
 %ifndef KS2_BLOCK
-%define KS2_BLOCK 98                ; per piece (either colour) that alone blocks a line from one of our sliders to their king
+%define KS2_BLOCK 62                ; per piece (either colour) that alone blocks a line from one of our sliders to their king
 %endif
 %ifndef KS2_KA
-%define KS2_KA 69                   ; per attack on a square next to their king
+%define KS2_KA 152                  ; per attack on a square next to their king
 %endif
 %ifndef KS2_NOQ
-%define KS2_NOQ 873                 ; minus, when we have no queen
+%define KS2_NOQ 1821                ; minus, when we have no queen
 %endif
 %ifndef KS2_KNDEF
-%define KS2_KNDEF 100               ; minus, when their knight guards a square next to their king
+%define KS2_KNDEF 112               ; minus, when their knight guards a square next to their king
 %endif
 %ifndef KS2_SHEL
-%define KS2_SHEL 6                  ; minus KS2_SHEL / 8 of the mg shelter value of their king
+%define KS2_SHEL 12                 ; minus KS2_SHEL / 8 of the mg shelter value of their king
 %endif
 %ifndef KS2_FDEF
 %define KS2_FDEF 4                  ; minus, per square of their king flank (in their camp) they attack
 %endif
 %ifndef KS2_FA2
-%define KS2_FA2 3                   ; plus KS2_FA2 / 8 per flank attack unit squared
+%define KS2_FA2 21                  ; plus KS2_FA2 / 16 per flank attack unit squared
 %endif
 %ifndef KS2_BIAS
-%define KS2_BIAS 37
+%define KS2_BIAS 33
 %endif
 %ifndef KS2_TH
 %define KS2_TH 100                  ; the danger counts above this value: mg danger^2 / 4096, eg danger / 16
 %endif
 %ifndef KS2_FA
-%define KS2_FA 8                    ; mg per flank attack unit
+%define KS2_FA 1                    ; mg per flank attack unit
 %endif
 %ifndef KS2_PLFMG
 %define KS2_PLFMG 17                ; their king on a flank without pawns
 %endif
 %ifndef KS2_PLFEG
-%define KS2_PLFEG 95
+%define KS2_PLFEG 145
 %endif
 %ifndef KS2_KPD
-%define KS2_KPD 16                  ; eg per step of the distance of the own king to its nearest own pawn (shelter part)
+%define KS2_KPD 7                   ; eg per step of the distance of the own king to its nearest own pawn (shelter part)
 %endif
 %ifndef KS2_SHCBITS
 %define KS2_SHCBITS 12              ; shelter cache: 2^KS2_SHCBITS entries of 32 bytes per thread unit
@@ -4944,7 +4945,7 @@ ev_sideb%1:
     mov eax, r12d
     imul eax, r12d
     imul eax, eax, KS2_FA2
-    sar eax, 3
+    sar eax, 4
     add r10d, eax
     imul r13d, r13d, KS2_FDEF
     sub r10d, r13d

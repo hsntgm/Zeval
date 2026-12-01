@@ -11,8 +11,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   ring squares, safe checks per piece type and unsafe check squares, blockers of either colour, flank attack and defence, mobility
   difference, shelter / storm tables with castling (kept in a per-thread cache), and a quadratic danger. Every constant is a build
   constant (`KS2_*`); the conversion `KS2_MGS` / `KS2_EGS` is the option `T87` / `T88` of a `-DTUNE` build. New test
-  `tests/t_ks2.py` recomputes every value from the position (test build `-DKS2VERIFY`), also through the shelter cache. Candidates
-  `E25_KS2` (default constants) and `E26_KS2T` (constants fitted to game results).
+  `tests/t_ks2.py` recomputes every value from the position (test build `-DKS2VERIFY`), also through the shelter cache.
+- **`EV_KS2` constants fitted to game results:** the defaults of the `KS2_*` constants come from a logistic fit of the static
+  evaluation on self-play and external games (checked on games not used for the fit); the flank-squared weight is now in
+  sixteenths (`KS2_FA2` 21). `tests/t_ks2.py` takes the constants from `src/eval.asm` (`--define` for other builds). Candidates
+  `E25_KS2` (fitted defaults) and `E26_KS2R` (the reference constants).
 
 ### Search
 
