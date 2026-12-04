@@ -458,10 +458,24 @@ def main():
     json.dump(out, open(a.out, "w"))
     log(f"-> {a.out}   [{time.time() - t_start:.0f}s]")
     if len(results) > 1:
-        for vl_, P_, v_, _ in results:
-            vr_, T_ = round_flat(scale_to(train, v_, tgt_abs, a.norm_tol)[0] if tgt_abs is not None else v_, t)
-            o2 = dict(out, prior=P_, tables=tables_json(T_))
+        # one file per prior of the sweep, each with the numbers of ITS OWN run (apply_params's safety gate reads "loss" and "mean_abs_eval")
+        for vl_, P_, v_, ep_ in results:
+            cur_ = float(np.mean(np.abs(scores(train, v_))))
+            vs_, r_, app_ = scale_to(train, v_, tgt_abs, a.norm_tol) if tgt_abs is not None else (v_, 1.0, False)
+            vr_, T_ = round_flat(vs_, t)
+            dm_, dlo_, dhi_ = paired_ci(*game_sums(val, vr_, v_asm, K, tgt_va), seed=a.seed)
+            o2 = dict(out, prior=P_, epochs_best=ep_,
+                      mean_abs_eval={"asm": mae_asm, "tuned": float(np.mean(np.abs(scores(train, vr_))))},
+                      scale=dict(out["scale"], applied=bool(app_), factor_applied=r_, mean_abs_eval_tuned_float=cur_,
+                                 factor_to_asm_scale=mae_asm_train / cur_ if cur_ > 0 else 1.0,
+                                 oscale_1024_to_asm=int(round(1024 * (mae_asm_train / cur_ if cur_ > 0 else 1.0)))),
+                      loss=dict(out["loss"], tuned_val=vl_, rounded_train=mse(train, scores(train, vr_), K, tgt_tr),
+                                rounded_val=mse(val, scores(val, vr_), K, tgt_va), delta_val_ci=[dm_, dlo_, dhi_]),
+                      merged_float={"mg": vs_[:NF].tolist(), "eg": vs_[NF:2 * NF].tolist(), "tempo": float(vs_[TEMPO_IDX])},
+                      tables=tables_json(T_))
             json.dump(o2, open(os.path.splitext(a.out)[0] + f"_prior{P_:g}.json", "w"))
+            log(f"   prior {P_:g}: rounded validation {o2['loss']['rounded_val']:.6f}, change vs asm {dm_:+.6f} [{dlo_:+.6f}, {dhi_:+.6f}]"
+                f"{'' if app_ else ' (norm-scale not applied)' if tgt_abs is not None else ''} -> {os.path.splitext(a.out)[0]}_prior{P_:g}.json")
 
 
 if __name__ == "__main__":
