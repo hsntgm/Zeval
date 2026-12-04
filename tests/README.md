@@ -63,7 +63,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 |---|---|
 | `t_eval.py` | Colour symmetry, incremental vs. from-scratch evaluation, tempo. `--selftest` (*build*) proves that broken evaluations are caught. |
 | `t_div.py` | The reciprocal division of the taper equals exact integer division for every possible numerator. |
-| `t_ks2.py` | `EV_KS2`: every value of the king safety core (attackers, checks, blockers, flank, shelter, danger, packed scores) against a python-chess reference, each position evaluated twice so that the shelter cache is checked too. Needs a `-DEV_KS2=1 -DKS2VERIFY` build (see the script). |
+| `t_ks2.py` | `EV_KS2`: every value of the king safety core (attackers, checks, blockers, flank, shelter, danger, packed scores) against the python-chess reference `tuner/ks2.py`, each position evaluated twice so that the shelter cache is checked too. Needs a `-DKS2VERIFY` build (see the script). |
 | `t_endgames.py` | *report* Self-play from won and drawn basic endgames (KQK, KRK, KBNK, KPK, KBPK): conversions and holds per build. |
 
 ## Lazy SMP and thread units

@@ -124,6 +124,7 @@ def synth(n, workdir, seed=9):
         cols, vals, ph, wtm, sf = F.cols, F.vals, F.phase, F.wtm, F.sf
         W = truth
         mg = sum(v * W[c] for c, v in zip(cols, vals)); eg = sum(v * W[model.NF + c] for c, v in zip(cols, vals))
+        mg += F.ks2[0] + F.ks2[2]; eg += F.ks2[1] + F.ks2[3]                 # the fixed EV_KS2 offset (zero without EV_KS2)
         p = min(ph, 24) / 24
         ev.append(p * model.mg_factor(sf, min(ph, 24)) / 64 * mg + (1 - p) * sf / 64 * eg + (1 if wtm else -1) * W[model.TEMPO_IDX])
     ev = np.array(ev)

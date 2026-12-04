@@ -121,14 +121,16 @@
 ;              that line) and the mobility area: every square except our king, our queens, our pinned pieces, our pawns that are blocked or on
 ;              ranks 2-3, and the squares their pawns attack (squares of our other pieces count).  The mobility values come from their own tables
 ;              (mob_*_pins, EV_MOBNP ..); the plain tables are used with EV_PINS = 0.
-;   EV_KDANGER 1 (default; 0 = the king attack table).  1: king danger (second pass), replaces the king attack term.  King ring of the enemy king: its square moved inside
+;   EV_KDANGER 1 (default; 0 = the king attack table).  1: king danger (second pass), replaces the king attack term (with EV_KS2, the
+;              default, only its ring and counters are used: EV_KS2 replaces the table).  King ring of the enemy king: its square moved inside
 ;              files b-g / ranks 2-7, with the neighbours, minus the squares two of their pawns defend.  danger = sum of the weights (N 2, B 2, R 3,
 ;              Q 5) of our pieces that attack the ring + our attacks on the squares next to their king (per piece) + KD_WEAK * weak ring squares
 ;              (we attack, they defend at most once and only with king / queen) + KD_QCHK / KD_RCHK / KD_BCHK / KD_NCHK for a safe check of that
 ;              piece type + KD_UNSAFE for an unsafe check + KD_PIN * their pinned pieces - KD_KNDEF when their knight guards a square next to their
 ;              king; 0 without our queen.  Value = kdanger[min(63, max(0, danger))] (64 tuned entries; the weights are build constants for SPSA).
-;   EV_KS2     0 (default; needs EV_KDANGER = 1; not linear, forced to 0 by EV_TUNEMODE).  1: king safety core in place of the danger
-;              table of EV_KDANGER and of the king shield (EV_SHELTER is then not used).  Attacker's view (second pass), D = their king; the
+;   EV_KS2     = EV_KDANGER (default 1; needs EV_KDANGER = 1; not linear, forced to 0 by EV_TUNEMODE; the tuner takes it as a fixed
+;              offset per position, tuner/ks2.py).  King safety core in place of the danger table of EV_KDANGER and of the king shield
+;              (EV_SHELTER is then not used); 0: the danger table and the shield.  Attacker's view (second pass), D = their king; the
 ;              danger sum and the shelter tables are in KS2 units (pawn 128 mg / 213 eg), constants KS2_* (defaults below, fitted to game
 ;              results; every one a build constant that -D can override):
 ;                danger = KDC * KDW + KS2_KA * KDA + KS2_WEAK * weak ring squares + KS2_RCHK / KS2_QCHK / KS2_BCHK / KS2_NCHK for a safe
@@ -360,7 +362,7 @@
 %define EV_KLINES 1
 %endif
 %ifndef EV_KS2
-%define EV_KS2 0                    ; king safety core (see EV_KS2 in the header)
+%define EV_KS2 EV_KDANGER           ; king safety core (see EV_KS2 in the header); it needs the ring and counters of EV_KDANGER
 %endif
 ; EV_KS2 constants: the danger sum, its weights and the shelter tables are in KS2 units (pawn 128 mg / 213 eg).  The defaults are
 ; fitted to game results (logistic fit of the static evaluation on self-play and external games)

@@ -525,7 +525,9 @@ def side_terms(us, them, uk, tk, us_all, occ, acc, sign):
         add(T["pp_own_king"] + dist(stop, uk))
         add(T["pp_enemy_king"] + dist(stop, tk))
     add(T["threat_pawn"], popcount(pa & (TN | TB | TR | TQ)))
-    if CFG.get("EV_SHELTER"):
+    if CFG.get("EV_KS2"):
+        pass                                                # EV_KS2: shelter, king-pawn distance and danger are its offset (ks2.py)
+    elif CFG.get("EV_SHELTER"):
         best = shelter_terms(P, E, uk)
         cr = CASTLE.get(sign, 0)
         for bit, sq in ((1, 6), (2, 2)):                    # g1 / c1 in our frame when castling is in reach (src/eval.asm SHELTERALT)
@@ -662,7 +664,7 @@ def side_terms_b(us, them, uk, tk, us_all, occ, am, tm, acc, sign):
         b |= ((b & 0xFF0000) << 8) & empty
         b &= ~tm["P"] & safe
         add(T["thr_pawn_push"], popcount(patt(b) & nonpawn))
-    if CFG.get("EV_KDANGER"):
+    if CFG.get("EV_KDANGER") and not CFG.get("EV_KS2"):
         d = 0
         if Q:
             d = am["KDW"] + am["KDA"]
@@ -1044,7 +1046,7 @@ def asm_tables():
 
 
 # ------------------------------------------------------------------------------------------------ FEN -> features
-Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux")
+Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2")
 
 
 def fen_features(fen):
@@ -1100,16 +1102,24 @@ def fen_features(fen):
     occ = wall | bball
     sf, special = 64, False
     passb = {}
+    ks2 = (0, 0, 0, 0)
     aux = {"wk": wk, "bk": bk, "pawns": bbw[1] | bbb[1], "npass": 0,
            "pieces": any(bbw[i] | bbb[i] for i in range(2, 6))}
     if CFG["EVAL_FULL"]:
         if CFG["EV_ENDG"] and is_special(bbw, bbb, wk, bk):
             special = True
-        ev = {}
+        evw, evb = {}, {}
         wus, wthem = bbw[1:6], bbb[1:6]
         bus, bthem = [mirror(x) for x in bbb[1:6]], [mirror(x) for x in bbw[1:6]]
-        wpass, wam = side_terms(wus, wthem, wk, bk, wall, occ, ev, 1)
-        bpass, bam = side_terms(bus, bthem, bk ^ 56, wk ^ 56, mirror(bball), mirror(occ), ev, -1)
+        wpass, wam = side_terms(wus, wthem, wk, bk, wall, occ, evw, 1)
+        bpass, bam = side_terms(bus, bthem, bk ^ 56, wk ^ 56, mirror(bball), mirror(occ), evb, -1)
+        if CFG.get("EV_KS2") and not special:
+            aux["mobf"] = mob_features(evw, evb)
+            aux["mob"] = mob_sums(aux["mobf"], asm_tables())
+            ks2 = ks2_offset(fen, aux["mob"])
+        ev = evw
+        for i, v in evb.items():
+            ev[i] = ev.get(i, 0) + v
         aux["npass"] = wpass + bpass
         if CFG["EV_SCALE"]:
             aux["sinfo"] = scale_info(bbw, bbb, wk, bk, wpass, bpass)
@@ -1129,7 +1139,7 @@ def fen_features(fen):
             if v:
                 acc[EVP0 + i] = acc.get(EVP0 + i, 0) + v
     cols = [c for c, v in acc.items() if v]
-    F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux)
+    F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux, ks2)
     if "sinfo" in aux and not special:                     # the data set keeps the sf of the engine with the tables of src/eval.asm
         mg, eg = eval_sums(F, asm_tables())
         if CFG.get("EV_INIT"):
@@ -1138,9 +1148,48 @@ def fen_features(fen):
     return F
 
 
+MOB_TERMS = ("mob_n", "mob_b", "mob_r", "mob_q")
+
+
+def mob_features(evw, evb):
+    """the mobility features of White and Black (evp index -> count, Black's counts positive)"""
+    sfx = "_pins" if CFG.get("EV_PINS") else ""
+    out = []
+    for ev, sg in ((evw, 1), (evb, -1)):
+        d = {}
+        for n in MOB_TERMS:
+            o = TERM_OFS[n + sfx]
+            for i in range(o, o + dict(TERMS)[n + sfx]):
+                if ev.get(i):
+                    d[i] = sg * ev[i]
+        out.append(d)
+    return out
+
+
+def mob_sums(mobf, t):
+    """the engine's EV_MOB (mg mobility sum) of White and Black for the tables t"""
+    return [sum(n * int(t["evp_mg"][i]) for i, n in d.items()) for d in mobf]
+
+
+def ks2_offset(fen, mob):
+    """EV_KS2: the score it adds (ks2.py), White's view, (mg first pass, eg first pass, mg second pass, eg second pass).  Not linear: a fixed
+    offset per position.  mob = the mg mobility sums of White and Black (mob_sums).  The feature sets carry the offset of the tables of
+    src/eval.asm (it does not follow the mobility values while they are tuned); int_eval recomputes it for other tables."""
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import chess, ks2
+    f = fen.split()
+    b = chess.Board(f"{f[0]} {f[1] if len(f) > 1 else 'w'} - - 0 1")    # castling rights: the FEN letters, as the engine reads them
+    cs = f[2] if len(f) > 2 else "-"
+    cr = {chess.WHITE: ("K" in cs, "Q" in cs), chess.BLACK: ("k" in cs, "q" in cs)}
+    return tuple(ks2.offset(b, mob[0], mob[1], cr))
+
+
 def eval_sums(F, t):
-    """(mg, eg) of the linear part: material + PST + bishop pair + every term, White's view"""
-    mg = eg = 0
+    """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the EV_KS2 offset, White's view"""
+    mg = F.ks2[0] + F.ks2[2]; eg = F.ks2[1] + F.ks2[3]
     for c, v in zip(F.cols, F.vals):
         if c == BP:
             mg += v * t["bp_mg"]; eg += v * t["bp_eg"]
@@ -1159,6 +1208,10 @@ def int_eval(fen, t):
     F = fen_features(fen)
     if F.special:
         return None
+    if "mobf" in F.aux:                                     # EV_KS2 with other mobility values: its offset again
+        mob = mob_sums(F.aux["mobf"], t)
+        if mob != F.aux["mob"]:
+            F = F._replace(ks2=ks2_offset(fen, mob))
     phase, wtm, sf = F.phase, F.wtm, F.sf
     ph = min(phase, 24)
     if CFG.get("EV_LAZY"):
@@ -1184,9 +1237,9 @@ def int_eval(fen, t):
         if CFG.get("EV_GRAIN"):
             e = int(e / EV_GRAINS) * EV_GRAINS
         return e
-    if CFG.get("EV_LAZY") and F.passb:
-        mgb = sum(v * int(t["evp_mg"][c - EVP0]) for c, v in F.passb.items())      # lazy evaluation, second stage: without the second pass
-        egb = sum(v * int(t["evp_eg"][c - EVP0]) for c, v in F.passb.items())
+    if CFG.get("EV_LAZY") and (F.passb or F.ks2[2] or F.ks2[3]):
+        mgb = sum(v * int(t["evp_mg"][c - EVP0]) for c, v in F.passb.items()) + F.ks2[2]      # lazy evaluation, second stage: without
+        egb = sum(v * int(t["evp_eg"][c - EVP0]) for c, v in F.passb.items()) + F.ks2[3]      # the second pass (EV_KS2: its danger part)
         e = total(mg - mgb, eg - egb)
         if abs(e) > EV_LAZYT2:
             return (e if wtm else -e) + t["tempo"]

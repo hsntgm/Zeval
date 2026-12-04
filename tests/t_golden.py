@@ -4,16 +4,16 @@
 A fixed-depth, single-threaded search is deterministic, so every correct build prints the same
 score / node count / best move per iteration ("pv" is the full line and bestmove may carry "ponder":
 only the first pv move and the bestmove move are compared; tests/t_pv.py checks the rest of the line).  Reference files (60 positions, depth 8):
-  golden_depth8.json                    current default build, recorded from the Linux ELF (2,250,145 nodes)
-  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,183,882 nodes)
-  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,193,374 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
-  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,204,888 nodes; also with CAPIDX / QSSEE on or off)
-  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,068,261 nodes)
-  golden_depth8_zeval10.json            build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0: the search switches
+  golden_depth8.json                    current default build, recorded from the Linux ELF (2,303,077 nodes)
+  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,265,847 nodes)
+  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,277,999 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
+  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,258,739 nodes; also with CAPIDX / QSSEE on or off)
+  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,214,824 nodes)
+  golden_depth8_zeval10.json            build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0: the search switches
                                         of Zeval 1.0 (2,290,556 nodes)
   golden_depth8_sem2.json               the zeval10 build with -DSE_M=2 -DSE_TTD=3 (2,534,177 nodes)
   golden_depth8_nosing.json             the zeval10 build with -DSING=0 (1,840,330 nodes)
-  golden_depth8_nosing_nocont.json      build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 (1,922,069 nodes;
+  golden_depth8_nosing_nocont.json      build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 -DEV_KS2=0 (1,922,069 nodes;
                                         without CONTHIST the B2_* switches are 0)
   golden_depth8_evalfull0.json          build with -DSTAGED=0 -DCAPHIST=0 -DEVAL_FULL=0 -DSING=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 (1,821,112 nodes)
   golden_depth8_dev8search.json         build with -DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0 (2,473,130 nodes; DEV8SEARCH sets the B2_* switches to 0)

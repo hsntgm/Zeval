@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E25`. The next free number is `E26`.
+Evaluation candidates keep a fixed number, `E1` .. `E27`. The next free number is `E28`.
 
 ---
 
@@ -357,7 +357,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | Pawn structure | Doubled, isolated, supported, phalanx |
 | Passed pawns | Value per rank; own and enemy king distance to the stop square |
 | Rooks | Open file, semi-open file |
-| King shield | Own pawns one and two ranks in front of the king on its three files (replaced by `EV_SHELTER` when on) |
+| King shield | Own pawns one and two ranks in front of the king on its three files (replaced by `EV_SHELTER` when on, and by `EV_KS2`, which is on) |
 | King attack | Attack units on the king zone, table indexed by the sum (replaced by `EV_KDANGER`, which is on) |
 | Pawn threats | Own pawn attacks an enemy piece |
 | Knight outpost | Ranks 4 .. 6, pawn-supported, safe from enemy pawns |
@@ -374,7 +374,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | E4 | `EV_LAZY` | Lazy evaluation: return material + PST beyond `EV_LAZYT` (1000), skip the second pass beyond `EV_LAZYT2` (700) | 0 | Retest | screening only: −15.6 ± 34 (200, 20 ms, untuned tables) |
 | E5 | `EV_THREAT2` | Threats: by minors, rooks and king, hanging pieces, safe pawn and pawn-push threats, restricted squares, threats on the queen; sub-switches `EV_THRMIN`, `EV_THRHANG`, `EV_THRPAWN`, `EV_THRRESTR`, `EV_THRQUEEN` | 1 | Default | +53.6 ± 24.7 (418, 20 ms); ablation `X5_NOTHREATS` |
 | E6 | `EV_PINS` | Pinned pieces and a mobility area without the king, queens, pinned pieces, blocked or low pawns and squares attacked by enemy pawns; own mobility tables | 1 | Default | +27.2 ± 23.8 (500, 20 ms); ablation `X6_NOPINS` |
-| E7 | `EV_KDANGER` | King danger: attacker weights, weak ring squares, safe checks per piece, pins, defending knight → 64-entry table | 1 | Default | +30.0 ± 24.2 (500, 20 ms); ablation `X7_NOKDANGER` |
+| E7 | `EV_KDANGER` | King danger: attacker weights, weak ring squares, safe checks per piece, pins, defending knight → 64-entry table; with `EV_KS2` (on) only its ring and counters (`EV_KS2` defaults to this switch, so `X7_NOKDANGER` turns both off) | 1 | Default | +30.0 ± 24.2 (500, 20 ms); ablation `X7_NOKDANGER` |
 | E8 | `EV_PASSED2` | Passed pawns, second pass: file, king proximity weighted by rank, free and defended path, rook or queen behind | 1 | Default | +25.1 ± 22.7 (500, 20 ms); ablation `X8_NOPASSED2` |
 | E9 | `EV_PAWNS2` | Backward, weak unopposed, weak lever, connected per rank, blocked on rank 5 / 6 | 0 | Closed | −9.0 ± 22.0 (500, 20 ms, tuned) |
 | E10 | `EV_SHELTER` | King shelter / pawn storm tables on three files (best of the king square and the castled squares), king–pawn distance | 0 | Closed | −2.1 ± 21.9 (500); −7.6 ± 16.0 (1000), 20 ms, tuned; 4 % slower |
@@ -387,13 +387,13 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | E17 | `EV_CORR` | Pawn correction history (search side, section 1.2) | 0 | Retest | −13.2 ± 16.4 (1000, 20 ms) |
 | E20 | `EV_KLINES` | Open lines against the enemy king: open files, storming pawns, rooks and queens on files without a shelter pawn (mg only) | 1 | Default | +6.6 ± 14.0 (1000, 3+0.03); tactics neutral; ablation `X16_NOKLINES` |
 | E22 | `EV_SCMG` | The endgame scale factor acts on the mg part too, more the less material is left (`m = sf + (64 − sf) · ph / 24`); without it a draw rule (sf 0) leaves ph / 24 of the mg score | 1 | Default | +8.2 ± 9.3 (2000, 3+0.03); tactics +11 positions of the hard set; ablation `X17_NOSCMG` |
-| E25 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 0 | Testing | SPRT at 10+0.1 in progress; predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py` |
+| E26 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 1 | Default | +10.1 ± 10.9 (10+0.1); predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py`; ablation `X20_NOKS2` |
 
 The other numbers are not evaluation switches:
 
 - **E3** was the combination E1 + E2.
 - **E18 and E19** are `CAPHIST` 1 and 2 (section 1.2).
-- **E26** is `EV_KS2` with the reference constants of its first version (`KS2_MGS` 52 / `KS2_EGS` 45; `candidates/FLAGS.txt`).
+- **E27** is `EV_KS2` with the reference constants of its first version (`KS2_MGS` 52 / `KS2_EGS` 45; `candidates/FLAGS.txt`).
 - **E21** was a joint retune of all tables: −3.8 ± 14.4 (1000, 3+0.03), and +0.3 ± 14.4 when scaled back to the default eval scale. Closed.
 - **E23** was a separate scale rule for pawn endings and for pieces against pawns: −8.1 ± 14.9 (690, 3+0.03). **E24** was E22 + E23:
   +6.1 ± 9.1 (2000), less than E22 alone, so the gain came from E22. Both closed.
@@ -467,7 +467,7 @@ These flags are never set in a release build. They are set with `-DNAME` and mos
 | `TMCDBG` | `info string tmc ...` | Soft and hard time limit of every clock-based `go` | `tests/t_tmcurve.py` |
 | `VOTETEST` | `info string vote ...` | Candidates and winner of the Lazy SMP vote | `tests/t_smp_vote.py` |
 | `SEETEST` | `see MOVE THRESHOLD` | SEE of a single move against a threshold | `tests/t_see.py` |
-| `KS2VERIFY` | `ks2v` | The values of the last `EV_KS2` evaluation, per side (Linux, with `-DEV_KS2=1`) | `tests/t_ks2.py` |
+| `KS2VERIFY` | `ks2v` | The values of the last `EV_KS2` evaluation, per side (Linux) | `tests/t_ks2.py` |
 
 **Verification:** a second computation is compared with the fast path, and the engine exits with an error code on a
 difference.
@@ -609,9 +609,9 @@ All of these have only short time control or screening results.
 Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T12 .. T16 (time factors),
 T61 (`CH_PD`), T62, T63 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79
 (capture ordering split), T80 .. T84 (time curve), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`,
-declared only by a build with `-DEV_KS2=1`). An SPSA result becomes a default only after an SPRT.
+declared only when `EV_KS2` is on, the default). An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
 
 **King danger terms not in the index yet:** the pawn shelter inside the danger, flank defence, and unsafe checks as a count
-instead of one flag. All three are part of `EV_KS2` (E25).
+instead of one flag. All three are part of `EV_KS2` (E26).

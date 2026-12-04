@@ -6,16 +6,21 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
-- **King safety core** (`EV_KS2`, default 0; the default build is unchanged): one term for the safety of the king in place of the
+- **King safety core** (`EV_KS2`, on by default; +10.1 ± 10.9 Elo at 10+0.1): one term for the safety of the king in place of the
   danger table of `EV_KDANGER` and of the king shield: attackers of the king ring and their weights, attacks next to the king, weak
   ring squares, safe checks per piece type and unsafe check squares, blockers of either colour, flank attack and defence, mobility
   difference, shelter / storm tables with castling (kept in a per-thread cache), and a quadratic danger. Every constant is a build
-  constant (`KS2_*`); the conversion `KS2_MGS` / `KS2_EGS` is the option `T87` / `T88` of a `-DTUNE` build. New test
-  `tests/t_ks2.py` recomputes every value from the position (test build `-DKS2VERIFY`), also through the shelter cache.
-- **`EV_KS2` constants fitted to game results:** the defaults of the `KS2_*` constants come from a logistic fit of the static
-  evaluation on self-play and external games (checked on games not used for the fit); the flank-squared weight is now in
-  sixteenths (`KS2_FA2` 21). `tests/t_ks2.py` takes the constants from `src/eval.asm` (`--define` for other builds). Candidates
-  `E25_KS2` (fitted defaults) and `E26_KS2R` (the reference constants).
+  constant (`KS2_*`); the defaults come from a logistic fit of the static evaluation on self-play and external games (checked on
+  games not used for the fit). The conversion `KS2_MGS` / `KS2_EGS` is the option `T87` / `T88` of a `-DTUNE` build. Candidates
+  `X20_NOKS2` (off) and `E27_KS2R` (the reference constants).
+- **Tests:** `tests/t_ks2.py` recomputes every value of `EV_KS2` from the position (test build `-DKS2VERIFY`), also through the
+  shelter cache; the reference is `tuner/ks2.py`. Golden references: `tests/golden_depth8.json` 2,250,145 → 2,303,077 nodes;
+  `golden_depth8_noscmg.json`, `golden_depth8_nostaged.json`, `golden_depth8_ttfirst.json` and `golden_depth8_noklines.json` recorded
+  again; the references of the older searches (`golden_depth8_zeval10.json`, `golden_depth8_sem2.json`, `golden_depth8_nosing.json`,
+  `golden_depth8_nosing_nocont.json`) keep their files and take `-DEV_KS2=0` in their build flags.
+- **Tuner:** `EV_KS2` enters the model as a fixed offset per position (`tuner/ks2.py`): `model.py` computes it, `extract.py` stores
+  it in the feature set and `tune.py` adds it to the linear evaluation. `check_eval.py` is exact with `EV_KS2` on; feature sets
+  extracted before this change must be extracted again.
 
 ### Search
 

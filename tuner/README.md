@@ -71,6 +71,7 @@ Generated files go into `tuner/data/`, which git ignores.
 | Script | Purpose |
 |---|---|
 | `model.py` | The evaluation as a linear model: position to features, a bit-exact integer copy of the engine's evaluation, the reader for `src/eval.asm`. |
+| `ks2.py` | The king safety core (`EV_KS2`) in python-chess: the fixed offset per position that `model.py` adds; also the reference of `tests/t_ks2.py`. |
 | `check_eval.py` | Compares `model.py` with the engine's `eval` command on random positions (`--endgame N`: and N random endgame positions). Must report 0 mismatches. |
 | `micro_tests.py` | Tests of the whole pipeline against independent references (python-chess, closed forms). |
 | `selftest.py` | Gradient check, recovery of a planted evaluation on synthetic data, apply and rebuild. |
@@ -288,6 +289,11 @@ Parts of the evaluation that are not linear are left out of the features:
 - **Lazy evaluation and initiative (`EV_LAZY`, `EV_INIT`, `EV_GRAIN`).** Generate data and tune with them off.
   `EV_TUNEMODE=1` turns off every non-linear approximation in one switch.
 - **The endgame scale factor.** It depends on the position only, so it enters the model as a fixed weight per position.
+- **The king safety core (`EV_KS2`, on by default).** Its score is not linear in the tables, so it enters the model as a fixed
+  offset per position (`ks2.py`, mg and eg): `extract.py` stores it in the feature set and `tune.py` adds it to the linear
+  evaluation. Its constants (`KS2_*`) are not tuned here. The stored offset uses the mobility values of `src/eval.asm` (an input of
+  the danger) and does not follow them during a tune; `model.int_eval` (and so `check_eval.py`) recomputes it exactly for other
+  tables. A feature set extracted before `EV_KS2` was on must be extracted again; `tune.py` refuses it.
 - **Special endgame evaluations (`EV_ENDG`).** These positions are excluded.
 
 ## Constants outside the linear model

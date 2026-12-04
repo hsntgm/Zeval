@@ -125,6 +125,7 @@ def qsearch_leaf(board):
 class Acc:
     def __init__(self):
         self.lens = []; self.idx = []; self.val = []; self.phase = []; self.stm = []; self.y = []; self.cp = []; self.grp = []; self.h = []; self.sf = []
+        self.ks2mg = []; self.ks2eg = []
 
     def add(self, fen, y, cp, grp):
         """False (nothing stored) for a position of a special evaluation: it is outside the linear model"""
@@ -134,13 +135,14 @@ class Acc:
         self.lens.append(len(F.cols)); self.idx.extend(F.cols); self.val.extend(F.vals)
         self.phase.append(F.phase); self.stm.append(1 if F.wtm else -1); self.y.append(y); self.cp.append(cp); self.grp.append(grp)
         self.h.append(key_hash(fen)); self.sf.append(F.sf)
+        self.ks2mg.append(F.ks2[0] + F.ks2[2]); self.ks2eg.append(F.ks2[1] + F.ks2[3])
         return True
 
     def arrays(self):
         return {"lens": np.array(self.lens, np.int32), "indices": np.array(self.idx, np.int16), "data": np.array(self.val, np.int16),
                 "phase": np.array(self.phase, np.uint8), "stm": np.array(self.stm, np.int8), "y": np.array(self.y, np.float32),
                 "cp": np.array(self.cp, np.float32), "group": np.array(self.grp, np.int64), "hash": np.array(self.h, np.uint64),
-                "sf": np.array(self.sf, np.uint8)}
+                "sf": np.array(self.sf, np.uint8), "ks2mg": np.array(self.ks2mg, np.int32), "ks2eg": np.array(self.ks2eg, np.int32)}
 
 
 def npieces(fen):
@@ -301,6 +303,8 @@ def main():
     out = dict(indptr=np.concatenate([[0], np.cumsum(sel_len, dtype=np.int64)]), indices=idx, data=dat,
                phase=cat["phase"][first], stm=cat["stm"][first], y=y.astype(np.float32), cp=np.asarray(cp, np.float32),
                group=cat["group"][first], sf=cat["sf"][first], cfg=np.array([model.cfg_mask()], np.int64))
+    if model.CFG.get("EV_KS2"):                                         # the EV_KS2 offset (mg, eg; White's view), outside the linear model
+        out["ks2mg"] = cat["ks2mg"][first]; out["ks2eg"] = cat["ks2eg"][first]
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])
     print(f"stats: {tot}")

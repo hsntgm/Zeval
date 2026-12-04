@@ -31,19 +31,24 @@ from model import NF, NPAR, TEMPO_IDX
 
 
 class Data:
-    """a set of positions: X (csr, white-minus-black counts), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64).
-    The eval is  mgw * mg + egw * eg + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper, src/eval.asm;
-    m = model.mg_factor: 64, or with EV_SCMG the scale factor carried over to the mg part at low phase)"""
-    def __init__(self, X, ph, stm, y, cp, grp, sf=None):
+    """a set of positions: X (csr, white-minus-black counts), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64),
+    the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2).
+    The eval is  mgw * (mg + ks2mg) + egw * (eg + ks2eg) + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper,
+    src/eval.asm; m = model.mg_factor: 64, or with EV_SCMG the scale factor carried over to the mg part at low phase)"""
+    def __init__(self, X, ph, stm, y, cp, grp, sf=None, ks2=None):
         self.X, self.ph, self.stm, self.y, self.cp, self.grp = X, ph, stm, y, cp, grp
         self.sf = np.full(X.shape[0], 64.0) if sf is None else np.asarray(sf, np.float64)
+        if ks2 is None:
+            ks2 = (np.zeros(X.shape[0]), np.zeros(X.shape[0]))
+        self.ks2 = (np.asarray(ks2[0], np.float64), np.asarray(ks2[1], np.float64))
         self.egw = (1.0 - ph) * self.sf / 64.0
         phase = np.rint(ph * 24).astype(np.int64)
         self.mgw = ph * model.mg_factor(self.sf.astype(np.int64), phase) / 64.0
+        self.off = self.mgw * self.ks2[0] + self.egw * self.ks2[1]           # the EV_KS2 part of the eval (fixed)
         self.n = X.shape[0]
 
     def subset(self, sel):
-        return Data(self.X[sel], self.ph[sel], self.stm[sel], self.y[sel], self.cp[sel], self.grp[sel], self.sf[sel])
+        return Data(self.X[sel], self.ph[sel], self.stm[sel], self.y[sel], self.cp[sel], self.grp[sel], self.sf[sel], (self.ks2[0][sel], self.ks2[1][sel]))
 
 
 def load(path, dtype):
@@ -55,7 +60,10 @@ def load(path, dtype):
         model.set_cfg(int(z["cfg"][0]))
         print(f"{path}: extracted with the evaluation switches {model.cfg_text()}")
     sf = z["sf"].astype(np.float64) if "sf" in z.files else None
-    return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf)
+    ks2 = (z["ks2mg"], z["ks2eg"]) if "ks2mg" in z.files else None
+    if model.CFG.get("EV_KS2") and ks2 is None:
+        raise SystemExit(f"{path}: extracted without the EV_KS2 offset while EV_KS2 is on - extract it again")
+    return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf, ks2)
 
 
 def split(d, val_frac, seed):
@@ -76,7 +84,7 @@ def scores(d, v):
     """White-view eval (cp, float) of every position for the flat parameter vector v"""
     W = np.stack([v[:NF], v[NF:2 * NF]], 1)
     A = d.X @ W
-    return d.mgw * A[:, 0] + d.egw * A[:, 1] + d.stm * v[TEMPO_IDX]
+    return d.mgw * A[:, 0] + d.egw * A[:, 1] + d.stm * v[TEMPO_IDX] + d.off
 
 
 def mse(d, s, K, target=None):
@@ -109,7 +117,7 @@ class Objective:
         v = self.full(x)
         W = np.stack([v[:NF], v[NF:2 * NF]], 1)
         A = d.X @ W
-        s = d.mgw * A[:, 0] + d.egw * A[:, 1] + d.stm * v[TEMPO_IDX]
+        s = d.mgw * A[:, 0] + d.egw * A[:, 1] + d.stm * v[TEMPO_IDX] + d.off
         p = expit(K * s / 400.0)
         e = self.target - p
         f = float(np.mean(e * e))
@@ -258,11 +266,17 @@ def round_flat(v, t):
 
 
 def scale_to(d, v, target, tol=0.0):
-    """pure scale change of the WHOLE eval (every parameter, the frozen ones too, and the tempo) so that mean|eval| over the positions of d equals `target`.
-    scores() is linear in v, so the factor is exact (no search).  A factor within `tol` of 1 is not applied: the rounding noise of a tiny rescale (every
-    table entry moves by up to 0.5) costs more than the shift.  Returns (v', factor, applied)."""
-    cur = float(np.mean(np.abs(scores(d, v))))
-    r = target / cur if cur > 0 else 1.0
+    """pure scale change of the WHOLE linear eval (every parameter, the frozen ones too, and the tempo) so that mean|eval| over the positions of d
+    equals `target`.  Without the EV_KS2 offset scores() is linear in v and the factor is exact (no search); with it (fixed, not scaled) the factor
+    comes from a one-dimensional search.  A factor within `tol` of 1 is not applied: the rounding noise of a tiny rescale (every table entry moves
+    by up to 0.5) costs more than the shift.  Returns (v', factor, applied)."""
+    lin = scores(d, v) - d.off
+    if not np.any(d.off):
+        cur = float(np.mean(np.abs(lin)))
+        r = target / cur if cur > 0 else 1.0
+    else:
+        r = float(minimize_scalar(lambda c: (float(np.mean(np.abs(c * lin + d.off))) - target) ** 2, bounds=(0.25, 4.0), method="bounded",
+                                  options={"xatol": 1e-10}).x)
     if abs(r - 1.0) < tol: return v, r, False
     return v * r, r, True
 
