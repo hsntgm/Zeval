@@ -3870,13 +3870,18 @@ section .text
     add ecx, [egsc]
     BPAIR
 %if EV_INIT
+    mov edi, ecx                    ; eg before the correction: it picks the strong side below (the correction can take eg to 0)
     INITIATIVE
 %endif
 %if EV_SCALE
     mov r14d, eax                   ; scale factor of the side the eg score favours (eg <= 0: Black)
     mov r15d, ecx
     xor r9d, r9d
+%if EV_INIT
+    test edi, edi
+%else
     test ecx, ecx
+%endif
 %if EV_BRSIGN
     setle r9b
     shl r9d, 3
