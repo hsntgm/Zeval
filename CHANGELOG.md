@@ -34,6 +34,31 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   keep their files and take `-DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0` in their build flags. New candidate `X19_NOB2` (the three off).
 - **Tunable:** `B2_TTM` and `B2_PRMS` are the options `T85` and `T86` of a `-DTUNE` build (`tools/spsa.py`).
 
+### Fixes
+
+- **Scale factor at eg = 0** (`EV_SCTIE`, default 1): the strong side of the endgame scale factor is the side the eg score favours.
+  At exactly eg = 0 the code took Black, and with `EV_SCMG` Black's factor also scaled mg, so a position and its colour mirror could
+  get different values (934 of 5.2 million positions, by up to 56 cp). The sign of mg now decides that case. Bench nodes and
+  `tests/golden_depth8.json` are unchanged. `EV_SCTIE` 0 builds the old rule; the switch is bit 29 of `evalcfg`.
+- **`EV_INIT` and the scale factor:** the correction can take eg to 0, and the strong side was taken from the corrected eg, so Black's
+  factor could scale a position White was winning (a colour asymmetry of up to 144 cp). The strong side now
+  comes from eg before the correction. `EV_INIT` is off by default; the default build is unchanged.
+- **`tuner/model.py`, `tuner/fit_init.py`:** both pick the strong side as the engine does (eg before the `EV_INIT` correction, the
+  `EV_SCTIE` rule at eg = 0). `fit_init.py` also left out the `EV_SCMG` factor of mg and was off by up to 275 cp at low phase; the
+  `IN_*` constants of the source were fitted that way. Both now reproduce the engine exactly.
+- **`tuner/tune.py`:** with a sweep over priors, every `_prior<P>.json` carried the loss and mean |eval| of the main run, so the safety
+  check of `apply_params.py` read the wrong numbers. Each file now carries the numbers of its own run.
+
+### Test and match tools
+
+- **New `tests/t_mirror.py`:** the colour-mirror check of the evaluation on large position sets: EPD files, the games of
+  `match.py --save-games`, random endgames of 35 material sets. It finds the two scale-factor faults above, which the 1500 positions
+  of `t_eval.py` miss. `tests/README.md` says when to run it.
+
+### Tuner
+
+- **`tuner/check_eval.py`:** `--fens` adds the positions of text files (for example the output of `tests/t_mirror.py --out`).
+
 ## 1.1 (2026-11-30)
 
 Against 1.0: +35.6 Elo.
