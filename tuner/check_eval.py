@@ -8,6 +8,8 @@ usage: python3 tuner/check_eval.py [--engine ./zeval] [--asm src/eval.asm] [--n 
   --asm     the eval.asm the engine was BUILT from (default src/eval.asm): its parameter values are the model
   --endgame N more random positions with zero to four pieces besides kings and pawns (scale rules, pawn endings, special endgames,
             low phase), which the positions of random games reach only rarely
+  --fens F  more positions from text files, one FEN or EPD line each (the first four fields are read), e.g. the positions that
+            tests/t_mirror.py --out wrote
 The evaluation switches are taken from the engine (console command evalcfg).  Positions of a non-linear special evaluation (model.int_eval = None) are checked against model.special_eval
 and counted separately.
 Exit code 0 = 0 mismatches.   needs python-chess (random positions only)."""
@@ -85,6 +87,7 @@ def main():
     ap.add_argument("--n", type=int, default=3000)
     ap.add_argument("--endgame", type=int, default=0)
     ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--fens", nargs="+", default=[])
     a = ap.parse_args()
     from _eng import resolve
     eng = resolve(a.engine) if a.engine else ENGINE
@@ -93,6 +96,8 @@ def main():
     if c is not None:
         model.set_cfg(c)
     fens = positions(a.n, a.seed) + endgame_positions(a.endgame, a.seed)
+    for path in a.fens:
+        fens += [" ".join(l.split()[:4]) + " 0 1" for l in open(path) if len(l.split()) >= 4]
     ev = engine_evals(eng, fens)
     mv = [model.int_eval(f, t) for f in fens]
     nspec = sum(m is None for m in mv)

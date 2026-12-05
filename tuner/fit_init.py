@@ -85,14 +85,16 @@ def tdiv(num, d):
 def evals(R, c):
     """the engine's integer eval (White's view, tempo included) of every row under the constants c (None = EV_INIT off)"""
     mg, eg = R["mg"], R["eg"]
+    eg0 = eg                                               # EVTOTAL: the strong side goes by eg before the correction
     if c is not None:
         cx = (c["IN_PASSED"] * R["npass"] + c["IN_PAWNS"] * R["pawns"] + c["IN_OUTFL"] * R["outfl"] + c["IN_INFIL"] * R["infil"]
               + c["IN_BOTH"] * R["both"] + c["IN_NONPM"] * R["nonpm"] - c["IN_UNWIN"] * R["unwin"] - c["IN_BIAS"])
         u = np.sign(mg) * np.minimum(np.maximum(cx + c["IN_MGADD"], -np.abs(mg)), 0)
         v = np.sign(eg) * np.maximum(cx, -np.abs(eg))
         mg, eg = mg + u, eg + v
-    sf = np.where(eg > 0, R["sfw"], R["sfb"])
-    e = tdiv(64 * mg * R["ph"] + sf * eg * (24 - R["ph"]), 1536)
+    white = (eg0 > 0) | ((eg0 == 0) & (mg > 0)) if model.CFG.get("EV_SCTIE") else eg0 > 0
+    sf = np.where(white, R["sfw"], R["sfb"])
+    e = tdiv(model.mg_factor(sf, R["ph"]) * mg * R["ph"] + sf * eg * (24 - R["ph"]), 1536)
     return e + np.where(R["wtm"] == 1, R["tempo"], -R["tempo"])
 
 

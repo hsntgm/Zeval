@@ -72,7 +72,7 @@ Generated files go into `tuner/data/`, which git ignores.
 |---|---|
 | `model.py` | The evaluation as a linear model: position to features, a bit-exact integer copy of the engine's evaluation, the reader for `src/eval.asm`. |
 | `ks2.py` | The king safety core (`EV_KS2`) in python-chess: the fixed offset per position that `model.py` adds; also the reference of `tests/t_ks2.py`. |
-| `check_eval.py` | Compares `model.py` with the engine's `eval` command on random positions (`--endgame N`: and N random endgame positions). Must report 0 mismatches. |
+| `check_eval.py` | Compares `model.py` with the engine's `eval` command on random positions (`--endgame N`: and N random endgame positions; `--fens F`: and the positions of text files, for example the output of `tests/t_mirror.py --out`). Must report 0 mismatches. |
 | `micro_tests.py` | Tests of the whole pipeline against independent references (python-chess, closed forms). |
 | `selftest.py` | Gradient check, recovery of a planted evaluation on synthetic data, apply and rebuild. |
 | `gen_data.py` | Self-play games for training data (rounds of `tests/match.py`, every engine move saved). |

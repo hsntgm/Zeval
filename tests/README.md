@@ -25,6 +25,9 @@ python3 tests/t_pv.py            # info lines, PV, bestmove / ponder
 python3 tests/t_timecontrol.py   # every kind of go returns
 ```
 
+After a change of the evaluation, also run `python3 tests/t_eval.py`, `python3 tests/t_mirror.py` (random endgames; add EPD or game files for
+a full scan) and `python3 tuner/check_eval.py`.
+
 On Windows, `verify.bat` runs the core checks (search reference, robustness, info lines, time controls, a short clock game). `verify_smp.bat` and `verify_units.bat` also need the test builds made
 by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 
@@ -62,6 +65,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | Script | What it checks |
 |---|---|
 | `t_eval.py` | Colour symmetry, incremental vs. from-scratch evaluation, tempo. `--selftest` (*build*) proves that broken evaluations are caught. |
+| `t_mirror.py` | Colour symmetry of the evaluation on large position sets: EPD files, the games of `match.py --save-games`, random endgames of 35 material sets (about 50 seconds for 5 million positions on two cores). It finds rules that misfire only in rare cases (an exact tie, a scale rule, a special endgame), which the 1500 positions of `t_eval.py` miss. Run it after a change of the taper, the scale factor, the special endgames or any rule that picks a strong side; with an off-by-default switch you change turned on (`--engine` that build); and before a release on all data at hand. `--out` writes the asymmetric positions for `tuner/check_eval.py --fens`. |
 | `t_div.py` | The reciprocal division of the taper equals exact integer division for every possible numerator. |
 | `t_ks2.py` | `EV_KS2`: every value of the king safety core (attackers, checks, blockers, flank, shelter, danger, packed scores) against the python-chess reference `tuner/ks2.py`, each position evaluated twice so that the shelter cache is checked too. Needs a `-DKS2VERIFY` build (see the script). |
 | `t_endgames.py` | *report* Self-play from won and drawn basic endgames (KQK, KRK, KBNK, KPK, KBPK): conversions and holds per build. |

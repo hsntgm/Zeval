@@ -63,8 +63,9 @@
 ;                weak king - knight.  For the strong side, signed for the side to move, plus TEMPO.  Constants fitted to Syzygy WDL verdicts
 ;                (tuner/fit_special.py).
 ;   EV_SCALE   1 (default; 0 = without).  Endgame scale factor sf (0..64) of the taper's eg part.  The strong side s is the side the eg score favours
-;              (eg <= 0: Black), as the full score of EVTOTAL decides it (o = the other side); sf = the value of the first rule that applies to s
-;              (64 if none).  EV_SCALE6=0 leaves out rule 6:
+;              (eg <= 0: Black; with EV_SCTIE eg = 0 goes by the sign of mg; with EV_INIT the eg before its correction counts), as the full score
+;              of EVTOTAL decides it (o = the other side); sf = the value of the first rule that applies to s (64 if none).  EV_SCALE6=0 leaves out
+;              rule 6:
 ;                1. s has no pawns and npm(s) - npm(o) <= 3:  npm(s) < 5 -> 0,  npm(o) <= 3 -> 4,  else 14            (npm = N 3, B 3, R 5, Q 9)
 ;                2. s has one bishop and pawns only on the a-file (or only on the h-file), the bishop does not cover the promotion square, and o's king
 ;                   stands on or next to it -> 0
@@ -94,6 +95,9 @@
 ;              0: m = 64, the mg part is never scaled, so in an ending with little material (KR+B - KR: ph 5) a rule that gives sf = 0
 ;              leaves ph / 24 of the mg score standing.  Positions with sf = 64 and positions with ph >= 24 have the same value either way.
 ;              The SC_* constants below were fitted with 0, and the table retune of Zeval 1.1 kept them; a refit with 1 (tuner/fit_scale.py) is open.
+;   EV_SCTIE   1 (default).  When eg is exactly 0 the strong side s comes from the sign of mg (mg <= 0: Black), so a position and its colour
+;              mirror get the same value.  0: s is Black whenever eg is 0; with EV_SCMG the factor of s then acts on mg, and a position and its
+;              colour mirror can differ (tests/t_mirror.py finds such positions).
 ;   EV_ATTMAPS 0 (default; forced to 1 by every term that needs it).  1: ev_side also builds the attack maps of its side (pawns, knights, bishops,
 ;              rooks, queens, king, all pieces, squares attacked at least twice; sliders see through nothing) and eval hands every side the maps of the
 ;              other side in its own frame (EV_T* fields).  The terms that need both maps run in a second pass (ev_sideb) after both sides.
@@ -196,6 +200,9 @@
 %endif
 %ifndef EV_SCMG
 %define EV_SCMG 1                   ; the scale factor acts on the mg part too at low phase (header); 0: on the eg part only
+%endif
+%ifndef EV_SCTIE
+%define EV_SCTIE 1                  ; eg = 0: the strong side from the sign of mg (header); 0: Black
 %endif
 %ifndef EV_SFAST
 %define EV_SFAST 1                  ; speed only: the scale factor 64 of the common case without ev_scale (header)
@@ -2280,7 +2287,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     sub rax, rdx
 %endmacro
 ; ---- EV_CFG: evaluation switches of this build (console command "evalcfg"; tuner/model.py FLAG_BITS has the same bits)
-%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28)
+%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28) | (EV_SCTIE << 29)
 
 %if EVAL_FULL
 ; ---- helpers of the full evaluation
@@ -3877,7 +3884,16 @@ section .text
     mov r14d, eax                   ; scale factor of the side the eg score favours (eg <= 0: Black)
     mov r15d, ecx
     xor r9d, r9d
+%if EV_SCTIE
 %if EV_INIT
+    mov edx, edi
+%else
+    mov edx, ecx
+%endif
+    test edx, edx                   ; EV_SCTIE: eg = 0 -> the sign of mg picks the strong side
+    cmovz edx, eax
+    test edx, edx
+%elif EV_INIT
     test edi, edi
 %else
     test ecx, ecx

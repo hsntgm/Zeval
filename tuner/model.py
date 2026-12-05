@@ -89,7 +89,7 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2"]                                                    # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 
@@ -1029,10 +1029,12 @@ def scale_info(bbw, bbb, wk, bk, wpass, bpass):
     return side_info(bbw, True, wk, wpass), side_info(bbb, False, bk, bpass)
 
 
-def scale_for(info, eg):
-    """EV_SCALE (src/eval.asm ev_scale, called from EVTOTAL): the first applicable rule for the side the eg score favours (eg <= 0: Black)"""
+def scale_for(info, eg, mg=0):
+    """EV_SCALE (src/eval.asm ev_scale, called from EVTOTAL): the first applicable rule for the side the eg score favours (eg <= 0: Black;
+    EV_SCTIE: eg = 0 goes by the sign of mg).  With EV_INIT, eg is the score before the correction and mg the score after it, as in EVTOTAL"""
     w, b = info
-    return scale_rule(w, b) if eg > 0 else scale_rule(b, w)
+    white = eg > 0 or (eg == 0 and CFG.get("EV_SCTIE") and mg > 0)
+    return scale_rule(w, b) if white else scale_rule(b, w)
 
 
 _TABLES = None
@@ -1142,9 +1144,10 @@ def fen_features(fen):
     F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux, ks2)
     if "sinfo" in aux and not special:                     # the data set keeps the sf of the engine with the tables of src/eval.asm
         mg, eg = eval_sums(F, asm_tables())
+        eg0 = eg                                           # the strong side goes by eg before the EV_INIT correction (EVTOTAL)
         if CFG.get("EV_INIT"):
             mg, eg = initiative(mg, eg, aux)
-        F = F._replace(sf=scale_for(aux["sinfo"], eg))
+        F = F._replace(sf=scale_for(aux["sinfo"], eg0, mg))
     return F
 
 
@@ -1229,9 +1232,10 @@ def int_eval(fen, t):
             return (e if wtm else -e) + t["tempo"]
     mg, eg = eval_sums(F, t)
     def total(m, g):                                        # src/eval.asm EVTOTAL: initiative, scale factor, taper, grain
+        g0 = g                                              # the strong side goes by eg before the EV_INIT correction
         if CFG.get("EV_INIT"):
             m, g = initiative(m, g, F.aux)
-        s = scale_for(F.aux["sinfo"], g) if "sinfo" in F.aux else sf
+        s = scale_for(F.aux["sinfo"], g0, m) if "sinfo" in F.aux else sf
         num = int(mg_factor(s, ph)) * m * ph + s * g * (24 - ph)
         e = -((-num) // 1536) if num < 0 else num // 1536  # truncation towards zero
         if CFG.get("EV_GRAIN"):
