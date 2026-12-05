@@ -48,9 +48,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   `IN_*` constants of the source were fitted that way. Both now reproduce the engine exactly.
 - **`tuner/tune.py`:** with a sweep over priors, every `_prior<P>.json` carried the loss and mean |eval| of the main run, so the safety
   check of `apply_params.py` read the wrong numbers. Each file now carries the numbers of its own run.
+- **`tuner/fit_scale.py`:** it took the strong side from eg after the `EV_INIT` correction and Black at eg = 0, and computed the taper
+  in floating point. It now evaluates exactly as the engine does (checked position by position), fits on a training share and reports the
+  change of the held-out loss with a bootstrap interval (`--val`, default 0.2). Caches of the old version are refused.
 
 ### Test and match tools
 
+- **`candidates/FLAGS.txt`:** two numbers were used twice; `X5_NOTHREATS` and `X6_NOPINS` are now `X21_NOTHREATS` and `X22_NOPINS`.
 - **New `tests/t_mirror.py`:** the colour-mirror check of the evaluation on large position sets: EPD files, the games of
   `match.py --save-games`, random endgames of 35 material sets. It finds the two scale-factor faults above, which the 1500 positions
   of `t_eval.py` miss. `tests/README.md` says when to run it.

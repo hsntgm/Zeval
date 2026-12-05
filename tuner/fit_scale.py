@@ -12,11 +12,15 @@ Two kinds of positions, both White's view:
   --tb DIR          Syzygy WDL tables: --tbn random quiet positions per class of --classes, labelled by the tablebase (win 1, draw 0.5;
                     cursed wins / blessed losses count as draws: the engine plays under the fifty-move rule).  Weighted by --tbw.
 Positions with a special evaluation (EV_ENDG) are skipped: the scale factor does not act there.
+Validation: a fixed --val share of the positions (by a hash of the FEN) is held out; the constants are fitted on the rest, and the change
+of the held-out loss against the starting constants is reported with a bootstrap interval (positions resampled; positions of one game
+are not grouped, so the interval is a little narrow).  The evaluation is the engine's integer arithmetic (EVTOTAL: the strong side as
+there, EV_SCMG, truncation towards zero), so the fit sees exactly the values the engine computes.
 usage: fit_scale.py --engine ./zeval_scale2 --data a.epd b.epd --n 400000 --tb DIR [--tbn 2000] [--tbw 0.3] [--k 3.1544] [--seed 1]
-       [--cache fit.npz] [--out scale.json]
+       [--val 0.2] [--cache fit.npz] [--out scale.json]
 --engine must be a build with EV_SCALE=1 EV_SCALE2=1 (its evalcfg sets the model).  Prints the loss of the starting constants, of the v1 rules
 (EV_SCALE2=0) and of the fitted constants, per source, and writes the constants (JSON) for src/eval.asm.  Needs numpy, python-chess (for --tb)."""
-import argparse, json, os, random, re, subprocess, sys
+import argparse, json, os, random, re, subprocess, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
@@ -40,7 +44,7 @@ def parse_label(line):
 
 
 def reduce_position(args):
-    """fen, label -> one row (or None): mg, eg, phase, white_to_move, tempo sign handled by the caller, kind index, x1, x2, one_flank, v1 sf"""
+    """fen, label -> one row (or None): mg, eg, phase, white_to_move, kind index, x1, x2, one_flank, v1 sf, label, hash of the FEN"""
     fen, label = args
     t = TABLES
     try:
@@ -50,15 +54,18 @@ def reduce_position(args):
     if F.special or "sinfo" not in F.aux:
         return None
     mg, eg = model.eval_sums(F, t)
+    eg0 = eg                                                      # EVTOTAL: the strong side goes by eg before the EV_INIT correction
     if model.CFG.get("EV_INIT"):
         mg, eg = model.initiative(mg, eg, F.aux)
     w, b = F.aux["sinfo"]
-    s, o = (w, b) if eg > 0 else (b, w)
+    white = eg0 > 0 or (eg0 == 0 and model.CFG.get("EV_SCTIE") and mg > 0)
+    s, o = (w, b) if white else (b, w)
     kind, x1, x2, one = model.scale_kind2(s, o)
     model.CFG["EV_SCALE2"] = 0
     sf1 = model.scale_rule(s, o)                                  # the v1 rules (EV_SCALE2 = 0), for comparison
     model.CFG["EV_SCALE2"] = 1
-    return (mg, eg, min(F.phase, 24), int(F.wtm), KINDS.index(kind), x1, x2, one, sf1, label)
+    return (mg, eg, min(F.phase, 24), int(F.wtm), KINDS.index(kind), x1, x2, one, sf1, label,
+            zlib.crc32(" ".join(fen.split()[:4]).encode()) % 10000)
 
 
 TABLES = None
@@ -139,15 +146,30 @@ def sf_of(rows, c):
     return np.clip(v, 0, 64)
 
 
-def loss(rows, sf, K, tempo, mask=None):
-    m = model.mg_factor(sf.astype(np.int64), rows["ph"].astype(np.int64))
-    e = (m * rows["mg"] * rows["ph"] + sf * rows["eg"] * (24 - rows["ph"])) / 1536.0
-    e = e + np.where(rows["wtm"] == 1, tempo, -tempo)
+def sq_err(rows, sf, K, tempo):
+    """weighted squared error per row; the eval as EVTOTAL computes it (integer, truncated towards zero), White's view"""
+    sf = sf.astype(np.int64); ph = rows["ph"].astype(np.int64)
+    num = model.mg_factor(sf, ph) * rows["mg"].astype(np.int64) * ph + sf * rows["eg"].astype(np.int64) * (24 - ph)
+    e = np.where(num < 0, -((-num) // 1536), num // 1536) + np.where(rows["wtm"] == 1, tempo, -tempo)
     p = 1.0 / (1.0 + np.exp(-K * e / 400.0))
-    d = (rows["y"] - p) ** 2 * rows["wt"]
+    return (rows["y"] - p) ** 2 * rows["wt"]
+
+
+def loss(rows, sf, K, tempo, mask=None):
+    d = sq_err(rows, sf, K, tempo)
     if mask is not None:
         return float(d[mask].sum() / rows["wt"][mask].sum())
     return float(d.sum() / rows["wt"].sum())
+
+
+def boot_change(rows, sfa, sfb, K, tempo, mask, n=200, seed=1):
+    """held-out loss(b) - loss(a) on mask with a 95 % bootstrap interval (positions resampled)"""
+    da = sq_err(rows, sfa, K, tempo)[mask]; db = sq_err(rows, sfb, K, tempo)[mask]; w = rows["wt"][mask]
+    rng = np.random.default_rng(seed); bs = []
+    for _ in range(n):
+        i = rng.integers(0, len(w), len(w))
+        bs.append((db[i].sum() - da[i].sum()) / w[i].sum())
+    return (db.sum() - da.sum()) / w.sum(), np.percentile(bs, 2.5), np.percentile(bs, 97.5)
 
 
 def main():
@@ -159,7 +181,7 @@ def main():
                                          "KPPvKP,KQvKRP,KRvKBP,KRvKNP,KBPvKP,KNPvKP,KQPvKQ,KRPvKP,KBBvKN,KBNvKB,KRBvKR,KRNvKR,KQBvKQ,KQRvKQ")
     ap.add_argument("--k", type=float, default=3.1544); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
-    ap.add_argument("--rounds", type=int, default=6)
+    ap.add_argument("--rounds", type=int, default=6); ap.add_argument("--val", type=float, default=0.2)
     a = ap.parse_args()
     out = subprocess.run([a.engine], input=b"uci\nevalcfg\nquit\n", stdout=subprocess.PIPE).stdout.decode()
     CFG_MASK = int(re.search(r"^evalcfg (\d+)", out, re.M).group(1))
@@ -170,6 +192,8 @@ def main():
     tempo = int(t["tempo"])
     if a.cache and os.path.exists(a.cache):
         z = np.load(a.cache); rows = {k: z[k] for k in z.files}
+        if "h" not in rows:
+            raise SystemExit(f"{a.cache} was written by an older fit_scale.py: delete it and reduce again")
     else:
         items = [(f, y, 1.0, 0) for f, y in data_positions(a.data, a.n, a.seed)] if a.data else []
         if a.tb:
@@ -179,22 +203,25 @@ def main():
             red = pool.map(reduce_position, [(f, y) for f, y, _, _ in items], chunksize=500)
         keep = [(r, w, src) for r, (_, _, w, src) in zip(red, items) if r is not None]
         cols = list(zip(*[r for r, _, _ in keep]))
-        rows = {n: np.array(v) for n, v in zip(("mg", "eg", "ph", "wtm", "kind", "x1", "x2", "one", "sf1", "y"), cols)}
+        rows = {n: np.array(v) for n, v in zip(("mg", "eg", "ph", "wtm", "kind", "x1", "x2", "one", "sf1", "y", "h"), cols)}
         rows["wt"] = np.array([w for _, w, _ in keep]); rows["src"] = np.array([s for _, _, s in keep])
         if a.cache: np.savez(a.cache, **rows)
     n = len(rows["y"]); src = rows["src"]
+    va = rows["h"] < int(round(a.val * 10000)); tr = ~va
     print(f"{n} positions: data {int((src == 0).sum())}, tablebase {int((src == 1).sum())}; by rule: "
           + ", ".join(f"{k} {int((rows['kind'] == i).sum())}" for i, k in enumerate(KINDS)), flush=True)
     c0 = model.sc_consts()
     def report(tag, sf):
-        parts = [f"all {loss(rows, sf, a.k, tempo):.6f}"]
-        for name, m in (("data", src == 0), ("tb", src == 1)):
-            if m.any(): parts.append(f"{name} {loss(rows, sf, a.k, tempo, m):.6f}")
+        parts = []
+        for part, pm in (("train", tr), ("validation", va)):
+            for name, m in (("all", np.ones(n, bool)), ("data", src == 0), ("tb", src == 1)):
+                if (m & pm).any(): parts.append(f"{part} {name} {loss(rows, sf, a.k, tempo, m & pm):.6f}")
         print(f"{tag:22s} " + "  ".join(parts), flush=True)
+    print(f"held out for validation: {int(va.sum())} of {n} positions (--val {a.val})", flush=True)
     report("v1 rules (EV_SCALE2=0)", rows["sf1"].astype(float))
     report("no scale (sf 64)", np.full(n, 64.0))
     report("starting constants", sf_of(rows, c0).astype(float))
-    c = dict(c0); best = loss(rows, sf_of(rows, c).astype(float), a.k, tempo)
+    c = dict(c0); best = loss(rows, sf_of(rows, c).astype(float), a.k, tempo, tr)
     for rnd_ in range(a.rounds):
         changed = False
         for name in model.SC_NAMES:
@@ -206,18 +233,22 @@ def main():
                         v = c[name] + d
                         if not lo <= v <= hi: continue
                         trial = dict(c); trial[name] = v
-                        l = loss(rows, sf_of(rows, trial).astype(float), a.k, tempo)
+                        l = loss(rows, sf_of(rows, trial).astype(float), a.k, tempo, tr)
                         if l < best - 1e-9:
                             best, c, improved, changed = l, trial, True, True
                             break
                     if not improved: break
-        print(f"round {rnd_ + 1}: loss {best:.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
+        print(f"round {rnd_ + 1}: train loss {best:.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
         if not changed: break
     report("fitted constants", sf_of(rows, c).astype(float))
+    for name, m in (("all", np.ones(n, bool)), ("data", src == 0), ("tb", src == 1)):
+        if (m & va).any():
+            d, lo, hi = boot_change(rows, sf_of(rows, c0), sf_of(rows, c), a.k, tempo, m & va)
+            print(f"validation {name:4s}: fitted - starting constants {d:+.6f} [{lo:+.6f}, {hi:+.6f}]", flush=True)
     for i, k in enumerate(KINDS):
-        m = rows["kind"] == i
+        m = (rows["kind"] == i) & va
         if m.any():
-            print(f"  rule {k:3s} n {int(m.sum()):7d}  loss start {loss(rows, sf_of(rows, c0).astype(float), a.k, tempo, m):.6f}"
+            print(f"  rule {k:3s} n {int(m.sum()):7d}  validation loss start {loss(rows, sf_of(rows, c0).astype(float), a.k, tempo, m):.6f}"
                   f"  fitted {loss(rows, sf_of(rows, c).astype(float), a.k, tempo, m):.6f}  v1 {loss(rows, rows['sf1'].astype(float), a.k, tempo, m):.6f}")
     if a.out:
         with open(a.out, "w") as fh: json.dump(c, fh, indent=1)

@@ -342,7 +342,8 @@ one rule. Threat ordering and the search constants of section 1.3 solve mostly t
 
 ```
 mg, eg  = material + PST (incremental) + bishop pair + terms below        (White's view, both sides by the same code on a mirrored board)
-e       = trunc((64 · mg · ph + sf · eg · (24 − ph)) / 1536)              ph = game phase 0 .. 24, sf = endgame scale factor 0 .. 64
+e       = trunc((m · mg · ph + sf · eg · (24 − ph)) / 1536)               ph = game phase 0 .. 24, sf = endgame scale factor 0 .. 64
+m       = sf + (64 − sf) · ph / 24                                         (EV_SCMG, the default; 64 without it)
 eval    = ±e + TEMPO                                                       (special endgames bypass this)
 ```
 
@@ -358,7 +359,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | Passed pawns | Value per rank; own and enemy king distance to the stop square |
 | Rooks | Open file, semi-open file |
 | King shield | Own pawns one and two ranks in front of the king on its three files (replaced by `EV_SHELTER` when on, and by `EV_KS2`, which is on) |
-| King attack | Attack units on the king zone, table indexed by the sum (replaced by `EV_KDANGER`, which is on) |
+| King attack | Attack units on the king zone, table indexed by the sum (replaced by `EV_KDANGER`, which is on; its table in turn by `EV_KS2`, which is on) |
 | Pawn threats | Own pawn attacks an enemy piece |
 | Knight outpost | Ranks 4 .. 6, pawn-supported, safe from enemy pawns |
 
@@ -372,8 +373,8 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | – | `EV_SCALE2` | Second rule set with fitted constants and class rules for drawn single-pawn endings | = `EV_SCALE` | Default | ablation `X3_SCALEV1` |
 | – | `EV_SCALE6` | Rule 6 of the first rule set (few pawns) | 1 | Diagnostic | acts only with `EV_SCALE2` 0 |
 | E4 | `EV_LAZY` | Lazy evaluation: return material + PST beyond `EV_LAZYT` (1000), skip the second pass beyond `EV_LAZYT2` (700) | 0 | Retest | screening only: −15.6 ± 34 (200, 20 ms, untuned tables) |
-| E5 | `EV_THREAT2` | Threats: by minors, rooks and king, hanging pieces, safe pawn and pawn-push threats, restricted squares, threats on the queen; sub-switches `EV_THRMIN`, `EV_THRHANG`, `EV_THRPAWN`, `EV_THRRESTR`, `EV_THRQUEEN` | 1 | Default | +53.6 ± 24.7 (418, 20 ms); ablation `X5_NOTHREATS` |
-| E6 | `EV_PINS` | Pinned pieces and a mobility area without the king, queens, pinned pieces, blocked or low pawns and squares attacked by enemy pawns; own mobility tables | 1 | Default | +27.2 ± 23.8 (500, 20 ms); ablation `X6_NOPINS` |
+| E5 | `EV_THREAT2` | Threats: by minors, rooks and king, hanging pieces, safe pawn and pawn-push threats, restricted squares, threats on the queen; sub-switches `EV_THRMIN`, `EV_THRHANG`, `EV_THRPAWN`, `EV_THRRESTR`, `EV_THRQUEEN` | 1 | Default | +53.6 ± 24.7 (418, 20 ms); ablation `X21_NOTHREATS` |
+| E6 | `EV_PINS` | Pinned pieces and a mobility area without the king, queens, pinned pieces, blocked or low pawns and squares attacked by enemy pawns; own mobility tables | 1 | Default | +27.2 ± 23.8 (500, 20 ms); ablation `X22_NOPINS` |
 | E7 | `EV_KDANGER` | King danger: attacker weights, weak ring squares, safe checks per piece, pins, defending knight → 64-entry table; with `EV_KS2` (on) only its ring and counters (`EV_KS2` defaults to this switch, so `X7_NOKDANGER` turns both off) | 1 | Default | +30.0 ± 24.2 (500, 20 ms); ablation `X7_NOKDANGER` |
 | E8 | `EV_PASSED2` | Passed pawns, second pass: file, king proximity weighted by rank, free and defended path, rook or queen behind | 1 | Default | +25.1 ± 22.7 (500, 20 ms); ablation `X8_NOPASSED2` |
 | E9 | `EV_PAWNS2` | Backward, weak unopposed, weak lever, connected per rank, blocked on rank 5 / 6 | 0 | Closed | −9.0 ± 22.0 (500, 20 ms, tuned) |
@@ -433,8 +434,9 @@ These are not tuned by `tuner/tune.py`:
 | King danger weights (`EV_KDANGER`) | `KD_WEAK` 2, `KD_QCHK` 6, `KD_RCHK` 5, `KD_BCHK` 3, `KD_NCHK` 4, `KD_UNSAFE` 1, `KD_PIN` 2, `KD_KNDEF` 3; attacker weights N 2, B 2, R 3, Q 5 (fixed) | hand-set; an integer search over all of them, with the danger table refitted for every set, found no better set | 20 .. 27 |
 | Lazy thresholds (`EV_LAZY`) | `EV_LAZYT` 1000, `EV_LAZYT2` 700 | hand-set | 28, 29 |
 | Initiative (`EV_INIT`) | `IN_PASSED` .. `IN_MGADD` (9 constants) | `tuner/fit_init.py` | 31 .. 39 |
-| Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`; SPSA did not move them | 40 .. 57 |
+| Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`, with `EV_SCMG` 0 (before it became the default); SPSA did not move them | 40 .. 57 |
 | Special endgames (`EV_ENDG2`) | `EG2_*` (7 constants) | `tuner/fit_special.py` | – |
+| King safety core (`EV_KS2`) | `KS2_*` (28 constants; `KS2_SHCBITS` is the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games); the fit script is not part of the repository | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
 
 ### 2.5 Rules for evaluation work
 
@@ -590,7 +592,7 @@ All of these have only short time control or screening results.
 **Evaluation ideas with a signal in the tuning data but no term or test yet:**
 
 - passed pawns on rank 5 and beyond in the middlegame (+24 cp mg in a data fit);
-- protected, connected and blockaded passers, and a rook behind a passer (8 .. 14 cp, small).
+- protected, connected and blockaded passers (8 .. 14 cp, small; a rook or queen behind a passer is part of `EV_PASSED2`, on).
 
 **Missing endgame knowledge:**
 
@@ -613,6 +615,3 @@ T61 (`CH_PD`), T62, T63 (singular margins), T74, T75 (pruning depth limits), T76
 declared only when `EV_KS2` is on, the default). An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
-
-**King danger terms not in the index yet:** the pawn shelter inside the danger, flank defence, and unsafe checks as a count
-instead of one flag. All three are part of `EV_KS2` (E26).

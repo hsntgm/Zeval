@@ -302,7 +302,7 @@ Some constants are not linear parameters. `tune.py` cannot fit them, so they hav
 uses the tuner's loss and `K`, keeps the tables fixed, and writes the fitted constants as JSON for `src/eval.asm`:
 
 ```sh
-python3 tuner/fit_scale.py   --engine dist/zeval --data a.epd b.epd --n 400000 --tb <syzygy dir> --out scale.json   # SC_*:  endgame scale rules
+python3 tuner/fit_scale.py   --engine dist/zeval --data a.epd b.epd --n 400000 --tb <syzygy dir> --out scale.json   # SC_*:  endgame scale rules (--val: held-out share)
 python3 tuner/fit_special.py --tb <syzygy dir> --out special.json                                               # EG2_*: KQ-KR, KR-KB, KR-KN
 python3 tuner/fit_init.py    --engine dist/zeval --data a.epd b.epd --out init.json                             # IN_*:  initiative
 ```
