@@ -197,7 +197,7 @@ def t_apply(build, workdir, params_json):
     pd = os.path.join(pk, "src", "eval.asm")
     patched = apply_params.patch(open(pd).read(), tab, "; test")
     open(pd, "w").write(patched)
-    parts = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm".split()
+    parts = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm".split()
     asm = os.path.join(pk, "zeval.asm")
     with open(asm, "w") as fh:
         for p in parts: fh.write(open(os.path.join(pk, "src", p)).read())

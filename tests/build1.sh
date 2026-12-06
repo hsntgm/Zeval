@@ -9,5 +9,5 @@ out=$(realpath -m "$1"); shift
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
 cd "$R/src" || { echo "build1.sh: cannot enter $R/src" >&2; exit 1; }
-cat p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm > "$T/x.asm" || { echo "build1.sh: a source part is missing in $R/src" >&2; exit 1; }
+cat p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm > "$T/x.asm" || { echo "build1.sh: a source part is missing in $R/src" >&2; exit 1; }
 nasm -f elf64 -DUNIT=0 -DNUNITS=1 "$@" "$T/x.asm" -o "$T/x.o" && ld "$T/x.o" -o "$out"

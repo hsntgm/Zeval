@@ -833,6 +833,13 @@ section .bss  align=64
 %define MOVEOH   12                 ; default 'Move Overhead', ms
 %define HASHMAX  32768              ; Linux and Windows (zeval.exe is large-address-aware: the table may live above 4 GB)
 %define HASHMAXS "32768"
+; ---- SYZYGY 1: Syzygy endgame tablebases of up to TB_MEN men (src/p8_tb.asm; UCI options SyzygyPath, SyzygyProbeDepth,
+; ---- Syzygy50MoveRule, SyzygyProbeLimit).  0 (default): no tablebase code and no option.
+%ifndef SYZYGY
+%define SYZYGY 0
+%endif
+%define TB_MEN   5                  ; most men (kings included) of the tables looked for
+%define TB_MENS  "5"
 
 %if UNIT == 0
 section .data
@@ -865,6 +872,12 @@ s_uciok:    db "id name Zeval 1.1",10,"id author Hasan CALISIR",10
             db "option name Clear Hash type button",10
             db "option name Threads type spin default 1 min 1 max ", SMPMAX_S, 10
             db "option name Move Overhead type spin default 12 min 0 max 5000",10
+%if SYZYGY
+            db "option name SyzygyPath type string default <empty>",10
+            db "option name SyzygyProbeDepth type spin default 1 min 1 max 100",10
+            db "option name Syzygy50MoveRule type check default true",10
+            db "option name SyzygyProbeLimit type spin default ", TB_MENS, " min 0 max ", TB_MENS, 10
+%endif
 %ifndef TUNE
             db "uciok",10
 %endif

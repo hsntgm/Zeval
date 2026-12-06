@@ -32,6 +32,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- **Syzygy tablebases, part 1** (`SYZYGY`, off by default; in development): the build switch, the UCI options `SyzygyPath`,
+  `SyzygyProbeDepth`, `Syzygy50MoveRule` and `SyzygyProbeLimit`, and the table files of 3 to 5 men: found in the directories of
+  `SyzygyPath`, checked (size, magic number) and mapped read-only when the option is set (new source part `src/p8_tb.asm`, added to
+  every build and test script that joins the parts). The Windows layer gains open, close, fstat, file mapping and madvise on top of
+  kernel32. Console command `tbinfo`; new test `tests/t_syzygy.py`. The default build is unchanged; with no path set the search is
+  unchanged too.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

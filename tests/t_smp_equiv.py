@@ -39,7 +39,7 @@ def sh(cmd, **kw):
 
 def build(tmp, srcdir, name, extra):
     asm_path = os.path.join(tmp, name + ".asm")
-    parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm"]
+    parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
     with open(asm_path, "wb") as o:
         for p in parts: o.write(open(os.path.join(srcdir, p), "rb").read())
     objs = []

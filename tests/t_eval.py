@@ -158,7 +158,7 @@ def run_all(engine, n, seed, quiet=False):
 
 def selftest(engine_unused, n, seed):
     """mutate the eval in a temporary copy of the source (src/ parts concatenated as build/build.sh does), rebuild, and require that the tests fail"""
-    parts = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm".split()
+    parts = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm".split()
     src = "".join(open(os.path.join(HERE, "..", "src", p)).read() for p in parts)
     # the mutations are applied to the full evaluation only: from the bishop-pair macro BPAIR (used by the full evaluation) to the
     # EVAL_FULL = 0 variant behind it, which has its own copies of the bishop pair and the tempo

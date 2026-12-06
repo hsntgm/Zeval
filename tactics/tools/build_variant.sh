@@ -19,7 +19,7 @@ mkdir -p "$OUT"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zeval_variant.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 S="$ROOT/src"
-cat "$S/p1_data.asm" "$S/eval.asm" "$S/p2_core.asm" "$S/p2b_bb_data.inc" "$S/p2b_bb.asm" "$S/p3_cmd.asm" "$S/p4_search.asm" "$S/p5_main.asm" "$S/p6_win.asm" "$S/p7_units.asm" > "$TMP/zeval.asm"
+cat "$S/p1_data.asm" "$S/eval.asm" "$S/p2_core.asm" "$S/p2b_bb_data.inc" "$S/p2b_bb.asm" "$S/p3_cmd.asm" "$S/p4_search.asm" "$S/p5_main.asm" "$S/p6_win.asm" "$S/p7_units.asm" "$S/p8_tb.asm" > "$TMP/zeval.asm"
 # run in the temp directory with the same relative names as build/build.sh (zeval.asm, uK.o): the object files carry the source name, so a plain rebuild is bit-identical to ./zeval
 cd "$TMP"
 LOBJ=""; k=0

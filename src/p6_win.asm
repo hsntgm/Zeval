@@ -17,6 +17,13 @@
 ;     16 ioctl TCGETS   -> "is stdin a console?"  (GetConsoleMode)
 ;     60 exit           -> ExitProcess
 ;    228 clock_gettime  -> QueryPerformanceCounter (monotonic, sub-microsecond)
+; With SYZYGY 1 (the tablebase files, p8_tb.asm) also:
+;      2 open           -> CreateFileW (read only; the UTF-8 path converted with MultiByteToWideChar), returns the handle
+;      3 close          -> CloseHandle
+;      5 fstat          -> GetFileSizeEx (fills st_size only)
+;      9 mmap of a file -> CreateFileMappingW + MapViewOfFile (read only; mmap without MAP_ANONYMOUS)
+;     11 munmap         -> UnmapViewOfFile, and VirtualFree when the address is not a mapped view
+;     28 madvise        -> nothing (the random-access hint is given to CreateFileW)
 ;
 ; Why a reader thread: the engine must notice "stop"/"quit" while it searches.  A blocking
 ; ReadFile in a helper thread works the same for pipes (GUIs), consoles and redirected files and
@@ -33,6 +40,9 @@ extern GetStdHandle, ReadFile, WriteFile, ExitProcess, GetConsoleMode
 extern QueryPerformanceCounter, QueryPerformanceFrequency
 extern CreateEventA, CreateThread, SetEvent, WaitForSingleObject, CloseHandle
 extern VirtualAlloc, VirtualFree
+%if SYZYGY
+extern CreateFileW, GetFileSizeEx, CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, MultiByteToWideChar
+%endif
 global win_entry
 
 section .bss
@@ -51,6 +61,10 @@ w_pfd:      resq 1              ; pollfd pointer of the poll call in progress
 w_evdata:   resq 1              ; auto-reset event: reader -> engine, "w_avail or w_eof was set"
 w_evfree:   resq 1              ; auto-reset event: engine -> reader, "w_stage was consumed"
 w_tmp:      resq 2              ; LARGE_INTEGER scratch
+%if SYZYGY
+w_fsz:      resq 1              ; LARGE_INTEGER: GetFileSizeEx
+w_wpath:    resw LINEMAX+32     ; UTF-16 path for CreateFileW
+%endif
 alignb 16
 w_stage:    resb 65536          ; hand-over buffer between reader thread and engine
 section .text
@@ -177,6 +191,16 @@ os_syscall:
     je .exit
     cmp eax, 16
     je .ioctl
+%if SYZYGY
+    cmp eax, 2
+    je .open
+    cmp eax, 3
+    je .close
+    cmp eax, 5
+    je .fstat
+    cmp eax, 28
+    je .madvise
+%endif
     mov rax, -38                ; ENOSYS
 .ret:
     lea rsp, [rbp-48]
@@ -299,6 +323,10 @@ os_syscall:
 
 ; mmap(0, rsi=len, ...) -> zeroed read/write memory, or -ENOMEM
 .mmap:
+%if SYZYGY
+    test r10d, 0x20             ; no MAP_ANONYMOUS: a read-only view of the file r8 (handle from open)
+    jz .mmapf
+%endif
     xor ecx, ecx                ; lpAddress = NULL
     mov rdx, rsi                ; dwSize
     mov r8d, 0x3000             ; MEM_COMMIT | MEM_RESERVE
@@ -311,12 +339,109 @@ os_syscall:
 
 ; munmap(rdi=addr, rsi=len)
 .munmap:
+%if SYZYGY
+    mov rbx, rdi
+    mov rcx, rdi                ; a view of a file (tablebase)?
+    call UnmapViewOfFile
+    test eax, eax
+    jnz .mu0
+    mov rdi, rbx
+%endif
     mov rcx, rdi
     xor edx, edx                ; dwSize must be 0 with MEM_RELEASE
     mov r8d, 0x8000             ; MEM_RELEASE
     call VirtualFree
     xor eax, eax
     jmp .ret
+%if SYZYGY
+.mu0:
+    mov rdi, rbx
+    xor eax, eax
+    jmp .ret
+
+; open(rdi=path UTF-8, O_RDONLY) -> handle, or -ENOENT
+.open:
+    mov rbx, rdi
+    mov ecx, 65001              ; CP_UTF8
+    xor edx, edx
+    mov r8, rdi
+    mov r9d, -1                 ; NUL terminated
+    mov qword [rsp+32], w_wpath
+    mov qword [rsp+40], LINEMAX+32
+    call MultiByteToWideChar
+    mov rdi, rbx
+    test eax, eax
+    jz .enoent
+    mov rcx, w_wpath
+    mov edx, 0x80000000         ; GENERIC_READ
+    mov r8d, 1                  ; FILE_SHARE_READ
+    xor r9d, r9d
+    mov qword [rsp+32], 3       ; OPEN_EXISTING
+    mov qword [rsp+40], 0x10000080 ; FILE_FLAG_RANDOM_ACCESS | FILE_ATTRIBUTE_NORMAL
+    mov qword [rsp+48], 0
+    call CreateFileW
+    cmp rax, -1                 ; INVALID_HANDLE_VALUE
+    jne .ret
+.enoent:
+    mov rax, -2                 ; ENOENT
+    jmp .ret
+
+; close(rdi=handle)
+.close:
+    mov rcx, rdi
+    call CloseHandle
+    xor eax, eax
+    jmp .ret
+
+; fstat(rdi=handle, rsi=struct stat): st_size (offset 48) only
+.fstat:
+    mov rbx, rsi
+    mov rcx, rdi
+    lea rdx, [w_fsz]
+    call GetFileSizeEx
+    test eax, eax
+    jz .ebadf
+    mov rax, [w_fsz]
+    mov [rbx+48], rax
+    xor eax, eax
+    jmp .ret
+.ebadf:
+    mov rax, -9                 ; EBADF
+    jmp .ret
+
+; madvise: the hint (MADV_RANDOM) was given to CreateFileW
+.madvise:
+    xor eax, eax
+    jmp .ret
+
+; mmap(0, len, PROT_READ, flags without MAP_ANONYMOUS, r8=handle, 0): read-only view of the whole file
+.mmapf:
+    mov rcx, r8
+    xor edx, edx
+    mov r8d, 2                  ; PAGE_READONLY
+    xor r9d, r9d
+    mov qword [rsp+32], 0       ; maximum size 0 = the size of the file
+    mov qword [rsp+40], 0
+    call CreateFileMappingW
+    test rax, rax
+    jz .enomem
+    mov rbx, rax
+    mov rcx, rax
+    mov edx, 4                  ; FILE_MAP_READ
+    xor r8d, r8d
+    xor r9d, r9d
+    mov qword [rsp+32], 0       ; the whole file
+    call MapViewOfFile
+    mov r12, rax
+    mov rcx, rbx                ; the view keeps the mapping alive
+    call CloseHandle
+    mov rax, r12
+    test rax, rax
+    jnz .ret
+.enomem:
+    mov rax, -12                ; ENOMEM
+    jmp .ret
+%endif
 
 ; clock_gettime(CLOCK_MONOTONIC, rsi=timespec{sec, nsec})
 .clock:

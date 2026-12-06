@@ -28,6 +28,7 @@ switch that is off is not offered. In the tables below, the `T` column gives the
 | Closed | Off. Clearly negative, or no signal in the data. Do not retest without a new idea. |
 | Speed | Does not change the search tree; it is measured with `tests/bench_ab.py`, not in games. |
 | Diagnostic | For analysis and test builds only. |
+| In development | Off. Built in stages; each stage is tested on its own, the feature is not usable yet. |
 
 **Results** are self-play Elo against the default build of the time, with Threads 1 unless noted. They are written as
 `Elo ± 95 % interval (games, time control)`, where `20 ms` means 20 ms per move. Results from 200 games at 20 ms are
@@ -162,6 +163,12 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 |---|---|---|---|---|
 | `EV_R50` | 0 | Eval fades towards 0 with the fifty-move counter: eval · (1 − halfmove / `EV_R50C`) (E16) | Retest | screening only: −5.2 ± 39 (200, 20 ms) |
 | `EV_CORR` | 0 | Pawn-structure correction history added to the eval (E17) | Retest | −13.2 ± 16.4 (1000, 20 ms); the table starts empty each game and short searches fill it poorly |
+
+**Endgame tablebases**
+
+| Switch | Default | What it does | Status | Evidence |
+|---|---|---|---|---|
+| `SYZYGY` | 0 | Syzygy tablebases of 3 to 5 men (`src/p8_tb.asm`; UCI options `SyzygyPath`, `SyzygyProbeDepth` 1 .. 100, `Syzygy50MoveRule`, `SyzygyProbeLimit` 0 .. 5, only in this build). Done: the files. `SyzygyPath` lists directories (`:` on Linux, `;` on Windows); for every material class the first valid `.rtbw` file and its `.rtbz` file are mapped read-only when the option is set (never during a search). A file is valid when its size is 16 mod 64 and its magic number is right; an invalid one is reported and skipped. Console command `tbinfo` lists the tables. Next: probing | In development | `tests/t_syzygy.py`; with no path set the search is unchanged (golden identical) |
 
 **Implementation switches** (Speed: the same tree, or for `BB` another move order with the same rules)
 

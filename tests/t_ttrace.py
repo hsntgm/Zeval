@@ -31,7 +31,7 @@ args = sys.argv[1:]
 def opt(name, default):
     return args[args.index(name) + 1] if name in args else default
 N = int(opt("--units", 2)); ITERS = int(opt("--iters", 100))
-PARTS = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm"]
+PARTS = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
 
 bad_count = 0
 def check(ok, msg):

@@ -70,6 +70,12 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | `t_ks2.py` | `EV_KS2`: every value of the king safety core (attackers, checks, blockers, flank, shelter, danger, packed scores) against the python-chess reference `tuner/ks2.py`, each position evaluated twice so that the shelter cache is checked too. Needs a `-DKS2VERIFY` build (see the script). |
 | `t_endgames.py` | *report* Self-play from won and drawn basic endgames (KQK, KRK, KBNK, KPK, KBPK): conversions and holds per build. |
 
+## Endgame tablebases
+
+| Script | What it checks |
+|---|---|
+| `t_syzygy.py` | *build* `-DSYZYGY=1`, and a directory of Syzygy files (`--tb DIR`). The options, the scan of the files (names, sizes, DTZ files, the summary line), the forms of `SyzygyPath` (empty, `<empty>`, missing directories, several directories, blanks and non-ASCII letters in names), invalid files (reported and skipped), unmapping when the option is set again and, on Linux, the material index in the engine's memory. Run it after every change of `src/p8_tb.asm` or of the file calls of the Windows layer, on Linux and on Windows. |
+
 ## Lazy SMP and thread units
 
 | Script | What it checks |

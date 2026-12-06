@@ -64,6 +64,13 @@ c_d:          db "d",0
 c_perft:      db "perft",0
 c_eval:       db "eval",0
 c_evalcfg:    db "evalcfg",0
+%if SYZYGY
+c_tbinfo:     db "tbinfo",0
+o_tbpath:     db "syzygypath",0
+o_tbdepth:    db "syzygyprobedepth",0
+o_tbr50:      db "syzygy50moverule",0
+o_tblim:      db "syzygyprobelimit",0
+%endif
 %ifdef CHSHTEST
 c_chsum:      db "chsum",0
 %endif
@@ -983,6 +990,32 @@ do_setoption:
     call name_is
     test eax, eax
     jnz .moh
+%if SYZYGY
+    mov rdx, r12
+    mov rsi, rbx
+    mov edi, o_tbpath
+    call name_is
+    test eax, eax
+    jnz .tbpath
+    mov rdx, r12
+    mov rsi, rbx
+    mov edi, o_tbdepth
+    call name_is
+    test eax, eax
+    jnz .tbdepth
+    mov rdx, r12
+    mov rsi, rbx
+    mov edi, o_tbr50
+    call name_is
+    test eax, eax
+    jnz .tbr50
+    mov rdx, r12
+    mov rsi, rbx
+    mov edi, o_tblim
+    call name_is
+    test eax, eax
+    jnz .tblim
+%endif
 %if SMP
     mov rdx, r12
     mov rsi, rbx
@@ -1144,6 +1177,52 @@ do_setoption:
     jbe .m1
     mov eax, 5000
 .m1:mov [moveoh], eax
+%if SYZYGY
+    jmp .ret
+.tbpath:                        ; setoption name SyzygyPath value <directories>: maps the tables (src/p8_tb.asm)
+    mov rsi, r13
+    call tb_setpath
+    jmp .ret
+.tbdepth:                       ; SyzygyProbeDepth 1 .. 100
+    mov rsi, r13
+    call opt_num
+    cmp eax, -1
+    je .ret
+    test eax, eax
+    jnz .tbd1
+    mov eax, 1
+.tbd1:
+    cmp eax, 100
+    jbe .tbd2
+    mov eax, 100
+.tbd2:
+    mov [tb_pdepth], eax
+    jmp .ret
+.tbr50:                         ; Syzygy50MoveRule true / false
+    test r13, r13
+    jz .ret
+    movzx eax, byte [r13]
+    or eax, 0x20
+    cmp eax, 't'
+    je .tbr1
+    cmp eax, 'f'
+    jne .ret
+    mov dword [tb_r50], 0
+    jmp .ret
+.tbr1:
+    mov dword [tb_r50], 1
+    jmp .ret
+.tblim:                         ; SyzygyProbeLimit 0 .. TB_MEN
+    mov rsi, r13
+    call opt_num
+    cmp eax, -1
+    je .ret
+    cmp eax, TB_MEN
+    jbe .tbl1
+    mov eax, TB_MEN
+.tbl1:
+    mov [tb_plimit], eax
+%endif
 .ret:
     pop r13
     pop r12
@@ -1600,6 +1679,15 @@ _start:
     call ob_flush
     jmp .loop
 .n7p:
+%if SYZYGY
+    mov edi, c_tbinfo               ; the tablebase files found (src/p8_tb.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7z
+    call tb_info
+    jmp .loop
+.n7z:
+%endif
 %ifdef KS2VERIFY
     mov edi, c_ks2v                 ; (test build) the king safety values of the last evaluation, see KS2VERIFY in eval.asm
     call cmdcmp
