@@ -35,6 +35,7 @@ section .text
 ;   think (unit 0) calls   smp_start  at its .go point (after every early exit: no legal move, single move),
 ;                          smp_stop   at .waitinf and at .done = on EVERY way out of think (idempotent): sets hstop and waits for every helper,
 ;   smp_nodes              total node count over the running threads (go nodes in check_time, nodes / nps in print_info).
+;   smp_tbhits             (SYZYGY) total tablebase hits over the running threads (tbhits in print_info).
 ; The root position is PUSHED into the helper blocks by the main thread before the clone (smp_push): a helper never reads unit 0's block while
 ; unit 0 is already making moves in it.  SMP_POOL 0: helper threads are created for every search and joined at its end; SMP_POOL 1 (default):
 ; they are created once and wait between searches (see the SMP_POOL block below).  Their stacks
@@ -88,6 +89,28 @@ smp_nodes:
     pop rcx
 .r: ret
 
+%if SYZYGY
+; smp_tbhits -> rax = tablebase hits of this thread + those of every running helper thread (as smp_nodes).  Clobbers rax only.
+smp_tbhits:
+    mov rax, [tbhits]
+    cmp dword [smp_run], 0
+    je .r
+    push rcx
+    push rdx
+    push r8
+    mov ecx, [smp_run]
+.l: bsf edx, ecx
+    jz .d
+    mov r8, [unit_tab+rdx*8]
+    add rax, [r8 + tbhits - tlb_0]
+    btr ecx, edx
+    jmp .l
+.d: pop r8
+    pop rdx
+    pop rcx
+.r: ret
+%endif
+
 ; smp_push(edi = k): hand the root position (board .. bbc and ustack[0 .. gply]) to unit k and clear its node counter.  Unit k is not running.
 ; Clobbers rax rcx rdx rsi rdi.
 smp_push:
@@ -105,6 +128,9 @@ smp_push:
     mov esi, ustack
     rep movsb
     mov qword [rdx + nodes - tlb_0], 0  ; the main thread adds the counters up: the value of the last search must not be seen
+%if SYZYGY
+    mov qword [rdx + tbhits - tlb_0], 0
+%endif
 %if SMP_TMBMC && TM_INST
     mov dword [rdx + S_TOTBMC - tlb_0], 0   ; nor its best-move-change count (smp_bmc may read it before the helper has started)
 %endif

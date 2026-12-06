@@ -1201,6 +1201,7 @@ do_setoption:
     mov eax, 100
 .tbd2:
     mov [tb_pdepth], eax
+    call tb_setlim
     jmp .ret
 .tbr50:                         ; Syzygy50MoveRule true / false
     test r13, r13
@@ -1226,7 +1227,7 @@ do_setoption:
     mov eax, TB_MEN
 .tbl1:
     mov [tb_plimit], eax
-    call tb_setdecb
+    call tb_setlim
 %endif
 .ret:
     pop r13

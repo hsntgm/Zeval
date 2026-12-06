@@ -62,6 +62,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   sets byte-identical, golden references identical with the switch on, with and without tables), `tests/t_evbound.py` with the test
   build `EVBOUND` (no evaluation of 28 evaluation flag sets reaches the band; the largest is 19018) and the lint
   `tools/check_decb.py`.
+- **Syzygy tablebases, part 7:** the probe in the search. A position of at most `SyzygyProbeLimit` men (and not more than the
+  largest tables found) right after a capture or a pawn move, without castling rights, not at the root and not in an exclusion
+  search is probed before the internal iterative reduction; with as many men as the limit only from depth `SyzygyProbeDepth` on
+  (at every depth when the limit is above the tables found). A win scores 29799 − ply, a loss the negative, a draw 0; with
+  `Syzygy50MoveRule` a cursed win +2 and a blessed loss −2. Exact scores, wins at or above beta and losses at or below alpha are
+  stored (depth + 6) and returned; at a PV node a win below beta raises alpha, a loss above alpha caps the result. The main thread
+  looks at the clock after every probe; `info ... tbhits` counts the hits of all threads; `tbinfo` prints the probe limits. Without
+  tables and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test
+  `tests/t_tbsearch.py` (python-chess: no false win or loss score, every winning capture into the tables found, cursed wins drawn
+  under the fifty-move rule).
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

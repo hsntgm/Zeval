@@ -462,7 +462,7 @@ def main():
     for o in ("SyzygyPath", "SyzygyProbeDepth", "Syzygy50MoveRule", "SyzygyProbeLimit"):
         check(sum(ln.startswith(f"option name {o} ") for ln in out) == 1, f"options: {o} listed once")
     head, _ = tbinfo(run(eng, ["tbinfo"]))
-    check(head == [0, 0, 0, 1, 1, 5], f"options: defaults (tbinfo {head})")
+    check(head == [0, 0, 0, 1, 1, 5, 0, 0], f"options: defaults, no table probed (tbinfo {head})")
     seq = [("SyzygyProbeDepth", "0", 3, 1), ("SyzygyProbeDepth", "37", 3, 37), ("SyzygyProbeDepth", "500", 3, 100),
            ("SyzygyProbeDepth", "x", 3, 100), ("Syzygy50MoveRule", "false", 4, 0), ("Syzygy50MoveRule", "TRUE", 4, 1),
            ("Syzygy50MoveRule", "nope", 4, 1), ("SyzygyProbeLimit", "0", 5, 0), ("SyzygyProbeLimit", "9", 5, 5),

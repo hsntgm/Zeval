@@ -19,8 +19,8 @@
 ; KBNvKR, KRvKR).  tb_idx[tb_ms[white] * 56 + tb_ms[black]] = entry number + 1 (0 = no table), bit 15 set when White is the
 ; second side of the name (the probe then swaps the colours).
 ;
-; Console command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule 1/0> <SyzygyProbeLimit>",
-; then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0> <DTZ decoder ready 1/0>" per table (tests/t_syzygy.py).
+; Console command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule 1/0> <SyzygyProbeLimit>
+; <men probed in the search, tb_card> <depth for tb_card men, tb_pdx>", then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0> <DTZ decoder ready 1/0>" per table (tests/t_syzygy.py).
 ;
 ; Part 2: the WDL tables.
 ;
@@ -118,8 +118,10 @@ align 4
 tb_pdepth:  dd 1                    ; UCI SyzygyProbeDepth (1 .. 100)
 tb_r50:     dd 1                    ; UCI Syzygy50MoveRule (1 = true)
 tb_plimit:  dd TB_MEN               ; UCI SyzygyProbeLimit (0 .. TB_MEN)
-tb_decb:    dd MATEB                ; DECB of the search (p1_data.asm): MATEB, or TB_DECB while tables can be probed (tb_setdecb)
+tb_decb:    dd MATEB                ; DECB of the search (p1_data.asm): MATEB, or TB_DECB while tables can be probed (tb_setlim)
 tb_decbn:   dd -MATEB               ; -tb_decb (DECB)
+tb_card:    dd 0                    ; the search probes positions of at most tb_card men (0 = none; tb_setlim)
+tb_pdx:     dd 0                    ; ... with exactly tb_card men from this depth on (tb_setlim)
 tbs_found:  db "info string Syzygy: "
 tbs_found_l equ $-tbs_found
 tbs_tabs:   db " tables ("
@@ -352,7 +354,7 @@ tb_scan:
     OBS tbs_men, tbs_men_l
     call ob_flush
 .done:
-    call tb_setdecb
+    call tb_setlim
     pop r15
     pop r14
     pop r13
@@ -361,18 +363,28 @@ tb_scan:
     pop rbx
     ret
 
-; tb_setdecb: tb_decb = TB_DECB while a table can be probed (tables of at least 3 men found and SyzygyProbeLimit >= 3), MATEB
-; otherwise; tb_decbn = -tb_decb.  Called when SyzygyPath or SyzygyProbeLimit is set (never during a search).  clobbers eax ecx
-tb_setdecb:
-    mov eax, MATEB                  ; DECB without tables
+; tb_setlim: the limits of the probe in the search.  tb_card = min(SyzygyProbeLimit, most men of a table found), 0 when that is
+; below 3 (no table can be probed); tb_pdx = SyzygyProbeDepth, 0 when SyzygyProbeLimit is above the tables found (the largest
+; tables are then probed at every depth, as the smaller ones always are); tb_decb = TB_DECB while a table can be probed, MATEB
+; otherwise; tb_decbn = -tb_decb.  Called when SyzygyPath, SyzygyProbeDepth or SyzygyProbeLimit is set (never during a search).
+; clobbers eax ecx
+tb_setlim:
+    mov eax, [tb_pdepth]
     mov ecx, [tb_max]
     cmp ecx, [tb_plimit]
-    jbe .m
+    jb .m                           ; the limit is above the tables found: tb_card = tb_max, depth 0
     mov ecx, [tb_plimit]
-.m: cmp ecx, 3
-    jb .s
-    mov eax, TB_DECB
-.s: mov [tb_decb], eax
+    jmp .d
+.m: xor eax, eax
+.d: mov [tb_pdx], eax
+    mov eax, MATEB                  ; DECB without tables
+    cmp ecx, 3
+    jae .s
+    xor ecx, ecx
+    jmp .c
+.s: mov eax, TB_DECB
+.c: mov [tb_card], ecx
+    mov [tb_decb], eax
     neg eax
     mov [tb_decbn], eax
     ret
@@ -688,6 +700,14 @@ tb_info:
     mov al, ' '
     call ob_ch
     mov eax, [tb_plimit]
+    call ob_num
+    mov al, ' '
+    call ob_ch
+    mov eax, [tb_card]
+    call ob_num
+    mov al, ' '
+    call ob_ch
+    mov eax, [tb_pdx]
     call ob_num
     mov al, 10
     call ob_ch

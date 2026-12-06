@@ -1095,6 +1095,9 @@ smq:        resd 1                  ; QSSEE: 1 while quiescence calls score_move
 itdepth:    resd 1                  ; depth of the current iteration (for "info ... currmove")
 alignb 8
 nodes:      resq 1
+%if SYZYGY
+tbhits:     resq 1                  ; positions the search found in the tablebases (unit 0 adds the helpers' counters: smp_tbhits)
+%endif
 rootbest:   resd 1
 rootscore:  resd 1
 rpvlen:     resd 1
@@ -1160,7 +1163,7 @@ SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mg
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if SYZYGY
-SHARED tb_raw, tb_rawz, tb_decb, tb_decbn
+SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50
 %endif
 %if BB
 SHARED atab, rtab, btab, knight_att, king_att, patt_to, to7, k_nfa, k_nfh, k_r1, k_r3, k_r6, k_r8, k_nr1, k_nr8

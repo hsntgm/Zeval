@@ -1953,6 +1953,13 @@ qsearch:
 %assign L_CAPS   SF_TOP+16         ; CAPHIST: ... the moves
 %assign SF_TOP SF_TOP+80
 %endif
+%if SYZYGY
+%assign L_TBV    SF_TOP            ; SYZYGY: the score the tablebase probe gives this PV node when it is a win below beta (else -INF):
+                                   ; the node's best score starts there
+%assign L_MAXV   SF_TOP+4          ; SYZYGY: the score the probe gives this PV node when it is a loss above alpha (else INF): the
+                                   ; node returns no more
+%assign SF_TOP SF_TOP+16
+%endif
 %assign SFRAME   SF_TOP
 ; scratch in the thread-local array sevals (indices MAXPLY .. MAXPLY+15, never used as a ply index)
 %define S_BASE   sevals+MAXPLY*4
@@ -2313,6 +2320,107 @@ search:
     jmp .retv
 %endif
 .nott:
+%if SYZYGY
+    ; ---- tablebase probe (see p8_tb.asm): a position of at most tb_card men right after a capture or a pawn move, without
+    ; ---- castling rights, not at the root and not in an exclusion search; with exactly tb_card men only from depth tb_pdx on.
+    ; ---- Score: a win TBW - ply, a loss -(TBW - ply), a draw 0; with Syzygy50MoveRule a cursed win +2 and a blessed loss -2 (a
+    ; ---- draw by the rule, but better or worse than a plain one), without it they count as a win and a loss.  An exact score,
+    ; ---- a win at or above beta and a loss at or below alpha are stored (depth + 6, at most MAXPLY - 1, no move) and returned.
+    ; ---- Otherwise, at a PV node, a win raises the best score and alpha (L_TBV) and a loss caps the result (L_MAXV).
+    mov dword [rbp+L_TBV], -INF
+    mov dword [rbp+L_MAXV], INF
+    mov ecx, [tb_card]
+    test ecx, ecx
+    jz .notb                        ; no table can be probed
+    cmp dword [halfm], 0
+    jne .notb
+    cmp dword [castle], 0
+    jne .notb
+    cmp dword [rbp+L_ROOT], 0
+    jne .notb
+%if SING
+    cmp dword [rbp+L_EXCL], 0
+    jne .notb
+%endif
+    mov rax, [cnt]                  ; men on the board, kings included: the sum of the bytes of cnt
+    add rax, [cnt+8]
+    mov rdx, 0x0101010101010101
+    imul rax, rdx
+    shr rax, 56
+    cmp eax, ecx
+    ja .notb
+    jb .tbp
+    mov edx, [tb_pdx]
+    cmp [rbp+L_DEPTH], edx
+    jl .notb
+.tbp:
+    call tbp_wdl                    ; eax = WDL value -2 .. 2, edx = 1: a table is missing
+%if HELPER == 0
+    push rax                        ; (two pushes: the stack stays aligned)
+    push rdx
+    call check_time                 ; a probe may wait for the disk: look at the clock and the input now
+    pop rdx
+    pop rax
+%endif
+    cmp edx, 1
+    je .notb
+    inc qword [tbhits]
+    mov ecx, [tb_r50]               ; ecx = 1 with the fifty-move rule (a cursed win or a blessed loss is a draw), else 0
+    cmp eax, ecx
+    jg .tbw
+    neg ecx
+    cmp eax, ecx
+    jl .tbl
+    add eax, eax                    ; a draw: 2 * WDL (-2 .. 2 with the rule, 0 without)
+    mov ecx, 3                      ; exact
+    jmp .tbs
+.tbw:
+    mov eax, TBW
+    sub eax, [ply]
+    mov ecx, 1                      ; lower bound
+    cmp eax, [rbp+L_BETA]
+    jge .tbs
+    cmp dword [rbp+L_PV], 0
+    je .notb
+    mov [rbp+L_TBV], eax
+    cmp eax, [rbp+L_ALPHA]
+    jle .notb
+    mov [rbp+L_ALPHA], eax
+    jmp .notb
+.tbl:
+    mov eax, -TBW
+    add eax, [ply]
+    mov ecx, 2                      ; upper bound
+    cmp eax, [rbp+L_ALPHA]
+    jle .tbs
+    cmp dword [rbp+L_PV], 0
+    je .notb
+    mov [rbp+L_MAXV], eax
+    jmp .notb
+.tbs:
+    mov [rbp+L_TMP], eax
+    mov edx, eax                    ; the score relative to the node (DECB, as at the end of the node)
+    cmp edx, DECB_P
+    jle .tbs1
+    add edx, [ply]
+    jmp .tbs2
+.tbs1:
+    cmp edx, DECB_N
+    jge .tbs2
+    sub edx, [ply]
+.tbs2:
+    mov esi, [rbp+L_DEPTH]
+    add esi, 6
+    mov eax, MAXPLY-1
+    cmp esi, eax
+    cmovg esi, eax
+    mov rax, [hashk]
+    xor edi, edi                    ; no move, no eval code (an entry of the same position keeps its own)
+    call tt_store
+    mov eax, [rbp+L_TMP]
+    jmp .retv
+.notb:
+%endif
     ; internal iterative reduction
     cmp dword [rbp+L_TTMV], 0
     jne .noiir
@@ -3011,7 +3119,12 @@ search:
     mov dword [rbp+L_OGC], 0
 %endif
 %endif
+%if SYZYGY
+    mov eax, [rbp+L_TBV]            ; -INF, or the tablebase win of a PV node
+    mov [rbp+L_BEST], eax
+%else
     mov dword [rbp+L_BEST], -INF
+%endif
     mov eax, [rbp+L_ALPHA]
     mov [rbp+L_OALPHA], eax
 .mloop:
@@ -4316,6 +4429,14 @@ search:
     jmp .retv
 .sto:
 %endif
+%if SYZYGY
+    mov eax, [rbp+L_BEST]           ; a PV node whose probe gave a loss above alpha returns no more than that loss
+    cmp eax, [rbp+L_MAXV]
+    jle .mxv
+    mov eax, [rbp+L_MAXV]
+    mov [rbp+L_BEST], eax
+.mxv:
+%endif
     mov eax, [rbp+L_BEST]
     mov ecx, 1
     cmp eax, [rbp+L_BETA]
@@ -5039,7 +5160,17 @@ print_info:
     OBS s_hashfull, 10
     call tt_hashfull
     call ob_num
+%if SYZYGY
+    OBS s_tbhits, 8                 ; " tbhits " and the count of all threads
+%if SMP && UNIT == 0
+    call smp_tbhits
+%else
+    mov rax, [tbhits]
+%endif
+    call ob_num
+%else
     OBS s_tbhits, 9
+%endif
     OBS s_time, 6
     mov rax, r12
     call ob_num
@@ -5185,6 +5316,9 @@ think:
     mov dword [stopflag], 0
 %endif
     mov qword [nodes], 0
+%if SYZYGY
+    mov qword [tbhits], 0
+%endif
     mov dword [ply], 0
     mov dword [rpvlen], 0
 %if PV_FINAL
