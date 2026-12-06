@@ -21,6 +21,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **Tuner:** `EV_KS2` enters the model as a fixed offset per position (`tuner/ks2.py`): `model.py` computes it, `extract.py` stores
   it in the feature set and `tune.py` adds it to the linear evaluation. `check_eval.py` is exact with `EV_KS2` on; feature sets
   extracted before this change must be extracted again.
+- **Endgame class rules** (`EV_ENDG3`, off by default; candidate `E31_ENDG3`): scale factors for six 4- and 5-piece endings in the
+  second scale rule set, checked before its class rules: KRP-KR, KBP-KB, KBP-KN, KP-KP, KR-KP and KNN-KP (header of `src/eval.asm`).
+  The ten constants `E3_*` are fitted to tablebase verdicts. Against the tablebases the error of the static evaluation falls by 7 to
+  69 % in these classes and does not change in the others. The switch is bit 30 of `evalcfg`; the default build is unchanged.
+- **Tuner and tests:** `tuner/model.py` evaluates the new rules (`scale_class3`; the scale factor now takes the side to move), and
+  `check_eval.py` is exact with `EV_ENDG3` on. `fit_init.py` and `fit_scale.py` pass the side to move; `fit_scale.py` keeps the `E3_*`
+  factors fixed. `tests/t_eval.py` leaves positions of at most 5 men with at most one pawn per side out of the tempo check when
+  `EV_ENDG3` is on (their factors depend on the side to move).
 
 ### Search
 

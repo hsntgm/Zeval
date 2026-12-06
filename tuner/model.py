@@ -89,7 +89,7 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2", "EV_SCTIE"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE", "EV_ENDG3"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 
@@ -917,6 +917,66 @@ def rel_rank(side, sq):
     return (sq >> 3) if side["white"] else 7 - (sq >> 3)
 
 
+E3_NAMES = ("E3_RPA", "E3_RPB", "E3_RPW", "E3_KPKP", "E3_RKP", "E3_BBO", "E3_BBS", "E3_BN1", "E3_BN2", "E3_NNP")
+E3_DEFAULT = dict(zip(E3_NAMES, (10, 18, 64, 0, 10, 8, 18, 10, 12, 4)))
+
+
+def e3_consts():
+    """EV_ENDG3 constants (%define E3_* of src/eval.asm)"""
+    return {n: asm_define(n, d) for n, d in E3_DEFAULT.items()}
+
+
+def kpk_probe(pawn_white, p, pk, wk, stm_pawn):
+    """the KPK bitbase for a pawn of either colour on any file: 1 = the pawn side wins"""
+    if not pawn_white:
+        p, pk, wk = p ^ 56, pk ^ 56, wk ^ 56
+    if (p & 7) >= 4:
+        p, pk, wk = p ^ 7, pk ^ 7, wk ^ 7
+    return kpk_win(stm_pawn, pk, wk, p)
+
+
+def scale_class3(s, o, wtm):
+    """EV_ENDG3 (src/eval.asm ev_rule2): class rules of 4- and 5-piece endings, fitted to tablebase verdicts; the scale factor or None.
+    Checked after rules 1 and 2, before the EV_SCALE2 class rules.  wtm = White to move"""
+    c = e3_consts()
+    if s["P"] == 1:
+        p = s["pawns"].bit_length() - 1
+        q = (p & 7) + (56 if s["white"] else 0)                                       # the promotion square
+        r = rel_rank(s, p)
+        closer = dist(o["k"], q) - int(wtm == o["white"]) < dist(s["k"], q)             # their king is closer (one move ahead when they move)
+        if o["P"] == 0:
+            if s["npm"] == 5 and s["R"] == 1 and o["npm"] == 5 and o["R"] == 1:         # KRP-KR
+                if closer:
+                    if abs((o["k"] & 7) - (p & 7)) <= 3:
+                        return c["E3_RPA"] if r <= 4 else c["E3_RPB"]
+                elif dist(s["k"], p) <= 3 and dist(o["k"], p) >= 3:
+                    return c["E3_RPW"]
+            if s["npm"] == 3 and s["B"] == 1 and o["npm"] == 3:
+                if o["B"] == 1:                                                         # KBP-KB
+                    if s["dark"] != o["dark"]:
+                        return c["E3_BBO"]
+                    if closer:
+                        return c["E3_BBS"]
+                elif o["N"] == 1:                                                       # KBP-KN
+                    d = dist(o["k"], q)
+                    if r <= 4 and d <= 4:
+                        return c["E3_BN1"]
+                    if r >= 5 and d <= 2:
+                        return c["E3_BN2"]
+        elif o["P"] == 1 and s["npm"] == 0 and o["npm"] == 0:                         # KP-KP: the KPK bitbase without their pawn
+            if not kpk_probe(s["white"], p, s["k"], o["k"], wtm == s["white"]):
+                return c["E3_KPKP"]
+    elif s["P"] == 0 and o["P"] == 1 and o["npm"] == 0:
+        p2 = o["pawns"].bit_length() - 1
+        if s["npm"] == 5 and s["R"] == 1:                                               # KR-KP
+            q2 = (p2 & 7) + (56 if o["white"] else 0)
+            if rel_rank(o, p2) >= 4 and dist(o["k"], p2) <= 2 and dist(s["k"], q2) >= 4:
+                return c["E3_RKP"]
+        if s["npm"] == 6 and s["N"] == 2:                                               # KNN-KP
+            return c["E3_NNP"]
+    return None
+
+
 def scale_class2(s, o):
     """EV_SCALE2 class rules: drawn patterns of single-pawn endings, checked after rules 1 and 2.  None if none applies"""
     if s["P"] == 0 and o["P"] == 1 and o["npm"] == 0 and s["N"] == 0 and s["B"] == 0:
@@ -948,7 +1008,7 @@ def sc_consts():
     return {n: asm_define(n, d) for n, d in SC_DEFAULT.items()}
 
 
-def scale_kind2(s, o):
+def scale_kind2(s, o, wtm=None):
     """EV_SCALE2 (src/eval.asm ev_rule2): the rule that applies to the strong side s and its inputs, independent of the constants:
     (kind, x1, x2, one_flank).  kinds: 'z' 0, 'm1', 'm2', 'ob' (x1 = passed pawns of s), 'oc' (x1 = pieces of s, x2 = pawns of s), 'rk', 'q' (x1 =
     minor pieces of the side without the queen), 'g' (x1 = pawns of s)"""
@@ -960,6 +1020,12 @@ def scale_kind2(s, o):
             covered = s["dark"] if (DARK >> q) & 1 else s["light"]
             if not covered and dist(q, o["k"]) <= 1:
                 return "z", 0, 0, 0
+    if CFG.get("EV_ENDG3"):
+        if wtm is None:
+            raise ValueError("EV_ENDG3 needs the side to move (scale_kind2 / scale_for wtm=)")
+        v = scale_class3(s, o, wtm)
+        if v is not None:
+            return "e3", v, 0, 0
     cr = scale_class2(s, o)
     if cr:
         return cr, 0, 0, 0
@@ -987,6 +1053,7 @@ def scale_value2(kind, x1, x2, one, c):
     if kind == "qp": return c["SC_QKP"]
     if kind == "rpr": return c["SC_RPR"]
     if kind == "mpm": return c["SC_MPM"]
+    if kind == "e3": return max(0, min(64, x1))
     if kind == "ob": v = c["SC_OB0"] + c["SC_OB1"] * x1
     elif kind == "oc": v = c["SC_OC0"] + c["SC_OC1"] * x1 + c["SC_OC2"] * x2
     elif kind == "rk": v = c["SC_RK"]
@@ -997,9 +1064,9 @@ def scale_value2(kind, x1, x2, one, c):
     return max(0, min(64, v))
 
 
-def scale_rule(s, o):
+def scale_rule(s, o, wtm=None):
     if CFG.get("EV_SCALE2"):
-        return scale_value2(*scale_kind2(s, o), sc_consts())
+        return scale_value2(*scale_kind2(s, o, wtm), sc_consts())
     if s["P"] == 0 and s["npm"] - o["npm"] <= 3:
         return 0 if s["npm"] < 5 else (4 if o["npm"] <= 3 else 14)
     if s["B"] == 1 and not (s["N"] or s["R"] or s["Q"]) and s["pawns"]:
@@ -1029,12 +1096,12 @@ def scale_info(bbw, bbb, wk, bk, wpass, bpass):
     return side_info(bbw, True, wk, wpass), side_info(bbb, False, bk, bpass)
 
 
-def scale_for(info, eg, mg=0):
+def scale_for(info, eg, mg=0, wtm=None):
     """EV_SCALE (src/eval.asm ev_scale, called from EVTOTAL): the first applicable rule for the side the eg score favours (eg <= 0: Black;
     EV_SCTIE: eg = 0 goes by the sign of mg).  With EV_INIT, eg is the score before the correction and mg the score after it, as in EVTOTAL"""
     w, b = info
     white = eg > 0 or (eg == 0 and CFG.get("EV_SCTIE") and mg > 0)
-    return scale_rule(w, b) if white else scale_rule(b, w)
+    return scale_rule(w, b, wtm) if white else scale_rule(b, w, wtm)
 
 
 _TABLES = None
@@ -1147,7 +1214,7 @@ def fen_features(fen):
         eg0 = eg                                           # the strong side goes by eg before the EV_INIT correction (EVTOTAL)
         if CFG.get("EV_INIT"):
             mg, eg = initiative(mg, eg, aux)
-        F = F._replace(sf=scale_for(aux["sinfo"], eg0, mg))
+        F = F._replace(sf=scale_for(aux["sinfo"], eg0, mg, F.wtm))
     return F
 
 
@@ -1235,7 +1302,7 @@ def int_eval(fen, t):
         g0 = g                                              # the strong side goes by eg before the EV_INIT correction
         if CFG.get("EV_INIT"):
             m, g = initiative(m, g, F.aux)
-        s = scale_for(F.aux["sinfo"], g0, m) if "sinfo" in F.aux else sf
+        s = scale_for(F.aux["sinfo"], g0, m, wtm) if "sinfo" in F.aux else sf
         num = int(mg_factor(s, ph)) * m * ph + s * g * (24 - ph)
         e = -((-num) // 1536) if num < 0 else num // 1536  # truncation towards zero
         if CFG.get("EV_GRAIN"):

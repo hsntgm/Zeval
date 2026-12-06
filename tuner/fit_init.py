@@ -50,7 +50,7 @@ def reduce_position(args):
     both = int(bool(a["pawns"] & model.QSIDE and a["pawns"] & model.KSIDE))
     infil = int((wk >> 3) > 3 or (bk >> 3) < 4)
     unwin = int(not both and outfl < 0 and not a["npass"])
-    return (mg, eg, min(F.phase, 24), int(F.wtm), model.scale_for(a["sinfo"], 1), model.scale_for(a["sinfo"], 0),
+    return (mg, eg, min(F.phase, 24), int(F.wtm), model.scale_for(a["sinfo"], 1, 0, F.wtm), model.scale_for(a["sinfo"], 0, 0, F.wtm),
             a["npass"], model.popcount(a["pawns"]), outfl, infil, both, int(not a["pieces"]), unwin, label)
 
 

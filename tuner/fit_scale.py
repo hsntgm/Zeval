@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model  # noqa: E402
 
-KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm")
+KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm", "e3")
 LIMITS = {"SC_M1": (0, 40), "SC_M2": (0, 48), "SC_OB0": (0, 64), "SC_OB1": (0, 16), "SC_OC0": (0, 64), "SC_OC1": (0, 12), "SC_OC2": (0, 12),
           "SC_RK": (0, 64), "SC_Q0": (0, 64), "SC_Q1": (0, 12), "SC_G0": (0, 64), "SC_G1": (0, 16), "SC_FL": (0, 16), "SC_G6FL": (0, 16),
           "SC_RKP": (0, 64), "SC_QKP": (0, 64), "SC_RPR": (0, 64), "SC_MPM": (0, 64)}
@@ -60,7 +60,7 @@ def reduce_position(args):
     w, b = F.aux["sinfo"]
     white = eg0 > 0 or (eg0 == 0 and model.CFG.get("EV_SCTIE") and mg > 0)
     s, o = (w, b) if white else (b, w)
-    kind, x1, x2, one = model.scale_kind2(s, o)
+    kind, x1, x2, one = model.scale_kind2(s, o, F.wtm)
     model.CFG["EV_SCALE2"] = 0
     sf1 = model.scale_rule(s, o)                                  # the v1 rules (EV_SCALE2 = 0), for comparison
     model.CFG["EV_SCALE2"] = 1
@@ -143,6 +143,7 @@ def sf_of(rows, c):
     v = np.where(k == KINDS.index("g"), g, v)
     for kind, name in (("rp", "SC_RKP"), ("qp", "SC_QKP"), ("rpr", "SC_RPR"), ("mpm", "SC_MPM")):
         v = np.where(k == KINDS.index(kind), c[name], v)
+    v = np.where(k == KINDS.index("e3"), x1, v)                        # EV_ENDG3: the value of its rule (not fitted here)
     return np.clip(v, 0, 64)
 
 

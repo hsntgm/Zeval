@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E27`. The next free number is `E28`.
+Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number is `E32`.
 
 ---
 
@@ -370,6 +370,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 |---|---|---|---|---|---|
 | E1 | `EV_ENDG` | Specific endgames: bare-king mating (KQK, KRK, KBNK), KPK bitbase, insufficient material and wrong-bishop draws | 1 | Default | with E2, the second rule sets and a joint retune: endgame set +14.3 ± 10.7 (534), normal openings +29.3 ± 16.6 (1000); alone with the old tables +0.7 ± 15.9 (970, 20 ms) |
 | – | `EV_ENDG2` | Special values for pawnless KQ-KR, KR-KB, KR-KN, fitted to tablebase verdicts | = `EV_ENDG` | Default | same test; ablation `X4_NOENDG2` |
+| E31 | `EV_ENDG3` | Class rules of 4- and 5-piece endings in the scale factor (needs `EV_SCALE2`), checked before its class rules ("closer": the defending king nearer to the promotion square than the attacking king, one move ahead when it is to move): KRP-KR (closer and at most 3 files from the pawn; or the attacking king at most 3 squares from the pawn and the defending king at least 3: a won ending, factor 64), KBP-KB (opposite-coloured bishops; same colour and closer), KBP-KN (the defending king at most 4 squares from the promotion square with the pawn on ranks 2 .. 5, at most 2 on ranks 6 .. 7), KP-KP (the KPK bitbase without the defending pawn gives no win), KR-KP (the pawn on its rank 5 or beyond with its king at most 2 squares away, the rook side's king at least 4 from the promotion square), KNN-KP (one factor for the class); constants `E3_*` fitted to tablebase verdicts. Against the tablebases (3,000 quiet positions per class) the error falls by 69 % for KNN-KP, 18 % for KRP-KR and KBP-KN, 9 % for KBP-KB, 7 % for KR-KP and KP-KP; the other classes are unchanged | 0 | Retest | `check_eval.py` exact; `tests/t_mirror.py` and `tests/t_eval.py` pass; no SPRT yet: candidate `E31_ENDG3` |
 | E2 | `EV_SCALE` | Endgame scale factor on the eg part: drawish material, opposite-coloured bishops, rook endings on one flank, lone queen, few pawns | 1 | Default | same test; with the first rule set alone +1.0 ± 15.5 (1000, 20 ms); ablation `X2_NOSCALE` |
 | – | `EV_SCALE2` | Second rule set with fitted constants and class rules for drawn single-pawn endings | = `EV_SCALE` | Default | ablation `X3_SCALEV1` |
 | – | `EV_SCALE6` | Rule 6 of the first rule set (few pawns) | 1 | Diagnostic | acts only with `EV_SCALE2` 0 |
@@ -398,6 +399,9 @@ The other numbers are not evaluation switches:
 - **E18 and E19** are `CAPHIST` 1 and 2 (section 1.2).
 - **E27** is `EV_KS2` with the reference constants of its first version (`KS2_MGS` 52 / `KS2_EGS` 45; `candidates/FLAGS.txt`).
 - **E21** was a joint retune of all tables: −3.8 ± 14.4 (1000, 3+0.03), and +0.3 ± 14.4 when scaled back to the default eval scale. Closed.
+- **E28** was a retune of the evaluation tables. Closed.
+- **E29** was a refit of the `SC_*` constants of `EV_SCALE2` with the exact model: −15.2 ± 14.0 (800, 10+0.1). Closed.
+- **E30** was a package of small evaluation terms: the offline fit found no signal, so it was not built. Closed.
 - **E23** was a separate scale rule for pawn endings and for pieces against pawns: −8.1 ± 14.9 (690, 3+0.03). **E24** was E22 + E23:
   +6.1 ± 9.1 (2000), less than E22 alone, so the gain came from E22. Both closed.
 - **E25** is the retune of all tables on 4.8 million positions, the engine's own self-play games and the external sets (prior 500,
@@ -437,6 +441,7 @@ These are not tuned by `tuner/tune.py`:
 | Initiative (`EV_INIT`) | `IN_PASSED` .. `IN_MGADD` (9 constants) | `tuner/fit_init.py` | 31 .. 39 |
 | Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`, with `EV_SCMG` 0 (before it became the default); SPSA did not move them | 40 .. 57 |
 | Special endgames (`EV_ENDG2`) | `EG2_*` (7 constants) | `tuner/fit_special.py` | – |
+| Endgame class rules (`EV_ENDG3`) | `E3_*` (10 constants) | a least-squares fit of the scale factor to tablebase verdicts of random quiet positions per material class; the fit script is not part of the repository | – |
 | King safety core (`EV_KS2`) | `KS2_*` (28 constants; `KS2_SHCBITS` is the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games); the fit script is not part of the repository | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
 
 ### 2.5 Rules for evaluation work

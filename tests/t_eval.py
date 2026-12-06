@@ -6,7 +6,8 @@ side-to-move view, tempo included) -- no special build needed.
   2. incremental eval after `position startpos moves ...` (incrementally updated mg/eg scores, cnt, phase, bitboards)
                  == eval of the same position set up from its FEN (computed from scratch)
   3. tempo       eval(P, white to move) + eval(P, black to move) == 2 * TEMPO (%define TEMPO of src/eval.asm)   [P without e.p. square; with EV_ENDG
-                 the king + pawn against king positions are left out, their bitbase value depends on the side to move]
+                 the king + pawn against king positions are left out, their bitbase value depends on the side to move; with EV_ENDG3
+                 positions of at most 5 men and at most one pawn per side are left out, for the same reason]
   4. selftest    builds mutants of the eval (needs nasm + ld) and checks that tests 1-3 notice them   (nasm / ld missing = SKIP; a mutant that does not build = FAIL)
 
 usage: python3 tests/t_eval.py [--engine ./zeval] [--n 1500] [--seed 7] [--selftest]
@@ -119,9 +120,19 @@ def is_kpk(b):
     return any(bin(b.occupied_co[c]).count("1") == 1 for c in (chess.WHITE, chess.BLACK))
 
 
+def is_endg3(b):
+    """at most 5 men and at most one pawn per side: with EV_ENDG3 the class rules of these endings depend on the side to move (the KPK bitbase
+    of KP-KP, the race of the defending king to the promotion square), so the tempo identity does not hold there"""
+    return (bin(b.occupied).count("1") <= 5
+            and all(bin(b.pieces_mask(chess.PAWN, c)).count("1") <= 1 for c in (chess.WHITE, chess.BLACK)))
+
+
 def test_tempo(engine, boards):
-    if engine_cfg(engine) & 4:
+    cfg = engine_cfg(engine)
+    if cfg & 4:
         boards = [b for b in boards if not is_kpk(b)]
+    if cfg & (1 << 30):
+        boards = [b for b in boards if not is_endg3(b)]
     fw, fb = [], []
     for b in boards:
         c = b.copy(); c.ep_square = None

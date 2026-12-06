@@ -62,6 +62,17 @@
 ;                KR-KB  EG2_RB + EG2_REDGE * centre distance of the weak king;   KR-KN  EG2_RN + EG2_REDGE * centre distance + EG2_RNFAR * distance
 ;                weak king - knight.  For the strong side, signed for the side to move, plus TEMPO.  Constants fitted to Syzygy WDL verdicts
 ;                (tuner/fit_special.py).
+;   EV_ENDG3   0 (default; needs EV_SCALE2).  1: class rules of 4- and 5-piece endings in ev_rule2 (ev_e3), checked after rules 1 and 2 and
+;              before the class rules of EV_SCALE2; the first that applies gives the scale factor (constants E3_*, fitted to Syzygy verdicts of
+;              random quiet positions; tuner/model.py scale_class3).  s = the strong side, o = the other, q = the promotion square of s's pawn,
+;              "o closer" = dist(o's king, q) - (1 when o is to move) < dist(s's king, q):
+;                KRP-KR  o closer and o's king at most 3 files from the pawn: E3_RPA (pawn on ranks 2..5 of s), E3_RPB (ranks 6..7);
+;                        not o closer, s's king at most 3 from the pawn, o's king at least 3 from it: E3_RPW (64: a won ending)
+;                KBP-KB  opposite-coloured bishops: E3_BBO; same colour and o closer: E3_BBS
+;                KBP-KN  pawn on ranks 2..5 and o's king at most 4 from q: E3_BN1; ranks 6..7 and at most 2: E3_BN2
+;                KP-KP   the KPK bitbase without o's pawn does not give s the win: E3_KPKP
+;                KR-KP   o's pawn on its rank 5 or beyond, o's king at most 2 from it, s's king at least 4 from its promotion square: E3_RKP
+;                KNN-KP  E3_NNP
 ;   EV_SCALE   1 (default; 0 = without).  Endgame scale factor sf (0..64) of the taper's eg part.  The strong side s is the side the eg score favours
 ;              (eg <= 0: Black; with EV_SCTIE eg = 0 goes by the sign of mg; with EV_INIT the eg before its correction counts), as the full score
 ;              of EVTOTAL decides it (o = the other side); sf = the value of the first rule that applies to s (64 if none).  EV_SCALE6=0 leaves out
@@ -231,6 +242,20 @@
 %ifndef EV_ENDG2
 %define EV_ENDG2 EV_ENDG            ; special evaluation of KQ-KR, KR-KB, KR-KN without pawns (ev_spec2, constants EG2_*)
 %endif
+%ifndef EV_ENDG3
+%define EV_ENDG3 0                  ; class rules of 4- and 5-piece endings (ev_e3 in ev_rule2, constants E3_*; header)
+%endif
+; EV_ENDG3 constants (scale factors 0..64, fitted to the Syzygy verdicts of random quiet positions)
+%define E3_RPA   10                 ; KRP-KR, their king closer to the promotion square, pawn on ranks 2..5
+%define E3_RPB   18                 ;   ... pawn on ranks 6..7
+%define E3_RPW   64                 ;   our king at the pawn, theirs away from it
+%define E3_KPKP  0                  ; KP-KP, the KPK bitbase without their pawn does not give us the win
+%define E3_RKP   10                 ; KR-KP, their pawn on its rank 5+ with its king, our king away from the promotion square
+%define E3_BBO   8                  ; KBP-KB, opposite-coloured bishops
+%define E3_BBS   18                 ;   ... same colour, their king closer
+%define E3_BN1   10                 ; KBP-KN, pawn on ranks 2..5, their king at most 4 from the promotion square
+%define E3_BN2   12                 ;   ... ranks 6..7, at most 2
+%define E3_NNP   4                  ; KNN-KP
 ; EV_ENDG2 constants (fitted to the Syzygy verdicts by tuner/fit_special.py)
 %define EG2_QR     391              ; KQ-KR: EG2_QR + EG2_QEDGE * centre distance of the weak king + EG2_QCLOSE * (7 - king distance)
 %define EG2_QEDGE  8
@@ -241,6 +266,9 @@
 %define EG2_RNFAR  12
 %ifndef EV_SCALE2
 %define EV_SCALE2 EV_SCALE          ; EV_SCALE with the second rule set (ev_rule2, constants SC_*)
+%endif
+%if EV_ENDG3 && !EV_SCALE2
+%error "EV_ENDG3 needs EV_SCALE2 (its rules run in ev_rule2)"
 %endif
 ; EV_SCALE2 constants (fitted by tuner/fit_scale.py; SPSA: options T40 .. T57 of a -DTUNE build)
 %define SC_M1    0                  ; 1. no pawns, the other side has at most a minor piece
@@ -2287,7 +2315,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     sub rax, rdx
 %endmacro
 ; ---- EV_CFG: evaluation switches of this build (console command "evalcfg"; tuner/model.py FLAG_BITS has the same bits)
-%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28) | (EV_SCTIE << 29)
+%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28) | (EV_SCTIE << 29) | (EV_ENDG3 << 30)
 
 %if EVAL_FULL
 ; ---- helpers of the full evaluation
@@ -3518,7 +3546,20 @@ ev_rule2:
     ja .r3
     xor eax, eax
     ret
-.r3:cmp dword [rdi], 0               ; class rules: drawn patterns of single-pawn endings
+.r3:
+%if EV_ENDG3
+    mov eax, [rdi]                  ; EV_ENDG3 rules need 1 or 2 pawns on the board
+    add eax, [rsi]
+    dec eax
+    cmp eax, 1
+    ja .r3o
+    call ev_e3                      ; EV_ENDG3: class rules of 4- and 5-piece endings (eax = factor, -1 = none)
+    test eax, eax
+    js .r3o
+    ret
+.r3o:
+%endif
+    cmp dword [rdi], 0              ; class rules: drawn patterns of single-pawn endings
     jne .c3
     cmp dword [rsi], 1              ; s: rook or queen alone, o: one pawn
     jne .r3f
@@ -3741,6 +3782,216 @@ ev_rule2:
     cmovg eax, ecx
 .ret:
     ret
+%if EV_ENDG3
+; ev_e3(rdi = strong side s, rsi = other side o; info blocks of ev_info) -> eax = scale factor of the first EV_ENDG3 rule that applies, -1 if
+; none (header; tuner/model.py scale_class3).  clobbers rcx rdx r8 r9 r10
+ev_e3:
+    push r11
+    cmp dword [rdi], 1
+    jne .nop                        ; s has no pawn or more than one
+    bsf r8, [rdi+48]                ; r8 = s's pawn
+    mov r9d, r8d
+    and r9d, 7
+    cmp dword [rdi+32], 0
+    jne .q1
+    add r9d, 56                     ; r9 = its promotion square
+.q1:mov r10d, r8d
+    shr r10d, 3
+    cmp dword [rdi+32], 0
+    je .q2
+    xor r10d, 7                     ; r10 = its rank counted from s's side
+.q2:cmp dword [rsi], 0
+    jne .kpkp
+    cmp dword [rdi+20], 5           ; KRP-KR
+    jne .bp
+    cmp dword [rdi+12], 1
+    jne .bp
+    cmp dword [rsi+20], 5
+    jne .no
+    cmp dword [rsi+12], 1
+    jne .no
+    call .cl
+    test r11d, r11d
+    jz .rpw
+    mov eax, [rsi+36]               ; o's king at most 3 files from the pawn
+    and eax, 7
+    mov ecx, r8d
+    and ecx, 7
+    sub eax, ecx
+    ABSV eax, edx
+    cmp eax, 3
+    jg .no
+    mov eax, E3_RPA
+    cmp r10d, 4
+    jle .out
+    mov eax, E3_RPB
+    jmp .out
+.rpw:mov ecx, r8d                   ; s's king at most 3 from the pawn, o's king at least 3
+    mov edx, [rdi+36]
+    call ev_dist
+    cmp eax, 3
+    jg .no
+    mov ecx, r8d
+    mov edx, [rsi+36]
+    call ev_dist
+    cmp eax, 3
+    jl .no
+    mov eax, E3_RPW
+    jmp .out
+.bp:cmp dword [rdi+20], 3           ; KBP-KB, KBP-KN
+    jne .no
+    cmp dword [rdi+8], 1
+    jne .no
+    cmp dword [rsi+20], 3
+    jne .no
+    cmp dword [rsi+8], 1
+    jne .bn
+    mov eax, [rdi+40]               ; the colours of the two bishops
+    cmp eax, [rsi+40]
+    mov eax, E3_BBO
+    jne .out
+    call .cl
+    test r11d, r11d
+    jz .no
+    mov eax, E3_BBS
+    jmp .out
+.bn:cmp dword [rsi+4], 1
+    jne .no
+    mov ecx, r9d
+    mov edx, [rsi+36]
+    call ev_dist                    ; o's king to the promotion square
+    cmp r10d, 4
+    jg .bn2
+    cmp eax, 4
+    jg .no
+    mov eax, E3_BN1
+    jmp .out
+.bn2:cmp eax, 2
+    jg .no
+    mov eax, E3_BN2
+    jmp .out
+.kpkp:                              ; KP-KP: the KPK bitbase without o's pawn
+    cmp dword [rsi], 1
+    jne .no
+    cmp dword [rdi+20], 0
+    jne .no
+    cmp dword [rsi+20], 0
+    jne .no
+    push rdi
+    push rsi
+    mov ecx, r8d
+    mov r8d, [rdi+32]
+    xor r9d, r9d
+    mov eax, [stm]
+    cmp eax, r8d
+    sete r9b                        ; 1: s is to move
+    mov edx, [rsi+36]
+    mov edi, [rdi+36]
+    call ev_kpkw
+    pop rsi
+    pop rdi
+    test eax, eax
+    jnz .no
+    mov eax, E3_KPKP
+    jmp .out
+.nop:cmp dword [rdi], 0             ; s without pawns: KR-KP, KNN-KP
+    jne .no
+    cmp dword [rsi], 1
+    jne .no
+    cmp dword [rsi+20], 0
+    jne .no
+    bsf r8, [rsi+48]                ; r8 = o's pawn
+    cmp dword [rdi+20], 5
+    jne .nn
+    cmp dword [rdi+12], 1
+    jne .no
+    mov r10d, r8d                   ; KR-KP: o's pawn on its rank 5 or beyond
+    shr r10d, 3
+    cmp dword [rsi+32], 0
+    je .rk1
+    xor r10d, 7
+.rk1:cmp r10d, 4
+    jl .no
+    mov ecx, r8d                    ; o's king at most 2 from it
+    mov edx, [rsi+36]
+    call ev_dist
+    cmp eax, 2
+    jg .no
+    mov r9d, r8d                    ; s's king at least 4 from o's promotion square
+    and r9d, 7
+    cmp dword [rsi+32], 0
+    jne .rk2
+    add r9d, 56
+.rk2:mov ecx, r9d
+    mov edx, [rdi+36]
+    call ev_dist
+    cmp eax, 4
+    jl .no
+    mov eax, E3_RKP
+    jmp .out
+.nn:cmp dword [rdi+20], 6           ; KNN-KP
+    jne .no
+    cmp dword [rdi+4], 2
+    jne .no
+    mov eax, E3_NNP
+    jmp .out
+.no:mov eax, -1
+.out:pop r11
+    ret
+.cl:mov ecx, r9d                    ; r11d = 1: o's king is closer to the promotion square (one move ahead when o moves)
+    mov edx, [rsi+36]
+    call ev_dist
+    mov edx, [stm]
+    cmp edx, [rsi+32]
+    jne .c1
+    dec eax
+.c1:mov r11d, eax
+    mov ecx, r9d
+    mov edx, [rdi+36]
+    call ev_dist
+    cmp r11d, eax
+    setl r11b
+    movzx r11d, r11b
+    ret
+
+; ev_kpkw(ecx = pawn, edi = the pawn side's king, edx = the other king (squares 0..63), r8d = colour 0 / 8 of the pawn side, r9d = 1 when the
+; pawn side is to move) -> eax = 1 when the KPK bitbase kpk_bb gives the pawn side the win.  clobbers rcx rdx rdi rsi
+ev_kpkw:
+    xor eax, eax                    ; stm index: 0 = the pawn side to move
+    test r9d, r9d
+    jnz .k0
+    mov eax, 1
+.k0:test r8d, r8d
+    jz .k1
+    xor ecx, 56                     ; Black has the pawn: mirror the board vertically
+    xor edi, 56
+    xor edx, 56
+.k1:mov esi, ecx
+    and esi, 7
+    cmp esi, 4
+    jb .k2
+    xor ecx, 7                      ; pawn on files e..h: mirror horizontally
+    xor edi, 7
+    xor edx, 7
+.k2:shl eax, 6
+    add eax, edi
+    shl eax, 6
+    add eax, edx
+    imul eax, eax, 24
+    mov esi, ecx
+    shr esi, 3                      ; pawn rank 1..6
+    lea eax, [rax+rsi*4-4]
+    mov edx, ecx
+    and edx, 3
+    add eax, edx                    ; bit index
+    mov edx, eax
+    shr edx, 6
+    mov rdx, [kpk_bb+rdx*8]
+    bt rdx, rax
+    setc al
+    movzx eax, al
+    ret
+%endif
 %endif
 %endif
 
