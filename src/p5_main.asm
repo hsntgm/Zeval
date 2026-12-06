@@ -23,9 +23,9 @@ o_moh:        db "move overhead",0
 align 4
 ; ---- -DTUNE test build: T0 .. T88.  index: 0 RFP margin per ply (RFP_M), 1 RFP improving credit (RFP_IMP), 2 NMP base R (3), 3 NMP eval divisor (NMP_EDIV),
 ; ---- 4 futility base (FUT_B), 5 futility per ply (FUT_M), 6 LMR_CUT extra R (1), 7 LMR_HIST threshold (LMR_HT), 8 RAZOR base (RAZOR_B), 9 RAZOR per ply^2 (RAZOR_M; per ply with -DRAZOR_SQ=0), 10 LMR_RES deeper margin (60),
-; ---- 11 LMR_RES shallower margin (8), 12 TM_FALL per cp vs previous search (24), 13 TM_FALL per cp vs previous iteration (12), 14 TM_STAB factor /1024 (780),
+; ---- 11 LMR_RES shallower margin (8), 12 TM_FALL per cp vs previous search (TM_FALLS), 13 TM_FALL per cp vs previous iteration (TM_FALLI), 14 TM_STAB factor /1024 (780),
 ; ---- 15 TM_EFFORT factor /1024 (780), 16 TM_INST per change /1024 (1100), 17 EVALDIFF_HIST scale (4), 18 NMP_VER min depth (14), 19 IIR_CUT min depth (6)
-tune_def:     dd RFP_M, RFP_IMP, NMP_RB, NMP_EDIV, FUT_B, FUT_M, LMR_CUTP, LMR_HT, RAZOR_B, RAZOR_M, LMR_DEEPM, LMR_SHALM, 24, 12, 780, 780, 1100, EDH_M, NMP_VERD, IIR_MIND
+tune_def:     dd RFP_M, RFP_IMP, NMP_RB, NMP_EDIV, FUT_B, FUT_M, LMR_CUTP, LMR_HT, RAZOR_B, RAZOR_M, LMR_DEEPM, LMR_SHALM, TM_FALLS, TM_FALLI, 780, 780, 1100, EDH_M, NMP_VERD, IIR_MIND
               ; 20 .. 39: evaluation constants (src/eval.asm, p1_data.asm EV_R50C) for SPSA
               dd KD_WEAK, KD_QCHK, KD_RCHK, KD_BCHK, KD_NCHK, KD_UNSAFE, KD_PIN, KD_KNDEF, EV_LAZYT, EV_LAZYT2, EV_R50C
               dd IN_PASSED, IN_PAWNS, IN_OUTFL, IN_BOTH, IN_INFIL, IN_NONPM, IN_UNWIN, IN_BIAS, IN_MGADD

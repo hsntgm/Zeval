@@ -11,7 +11,7 @@ halfmove / fullmove fields (game ply = the moves only, whatever the position bef
 (TM_CURVE builds) and softlim and hardlim exactly as the model computes them, hardlim <= clock (never a move longer than the clock), softlim >= 1, hardlim >= 1.
 The model is the specification: a change of the formula in src/p5_main.asm must come with the same change here.
 
-usage:  t_tmcurve.py ENGINE [--curve 1|0] [--n 1500] [--f0 140 --f1 260 --pm 60 --h 40 --cap 10]   (the TMC_* values the build was made with)
+usage:  t_tmcurve.py ENGINE [--curve 1|0] [--n 1500] [--f0 132 --f1 288 --pm 60 --h 40 --cap 10]   (the TMC_* values the build was made with)
 exit codes: 0 every case matched, 1 a mismatch, 2 engine / harness (also: not a TMCDBG build)."""
 import argparse, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,8 +21,8 @@ ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument("engine")
 ap.add_argument("--curve", type=int, default=1, choices=(0, 1))
 ap.add_argument("--n", type=int, default=1500)
-ap.add_argument("--f0", type=int, default=140)
-ap.add_argument("--f1", type=int, default=260)
+ap.add_argument("--f0", type=int, default=132)
+ap.add_argument("--f1", type=int, default=288)
 ap.add_argument("--pm", type=int, default=60)
 ap.add_argument("--h", type=int, default=40)
 ap.add_argument("--cap", type=int, default=10)

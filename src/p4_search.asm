@@ -5070,13 +5070,13 @@ tm_iter:
     je .nops
     mov edx, [S_PS]
     sub edx, ebp                        ; previous search's score - this score (positive = it got worse)
-    LOADT ecx, 12, 24
+    LOADT ecx, 12, TM_FALLS
     imul edx, ecx
     add eax, edx
 .nops:
     mov edx, [S_PREVIT]
     sub edx, ebp
-    LOADT ecx, 13, 12
+    LOADT ecx, 13, TM_FALLI
     imul edx, ecx
     add eax, edx
     cmp eax, 590

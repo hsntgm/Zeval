@@ -419,10 +419,10 @@ section .bss  align=64
 %define TM_CURVE 1
 %endif
 %ifndef TMC_F0
-%define TMC_F0 140
+%define TMC_F0 132
 %endif
 %ifndef TMC_F1
-%define TMC_F1 260
+%define TMC_F1 288
 %endif
 %ifndef TMC_PM
 %define TMC_PM 60
@@ -693,6 +693,12 @@ section .bss  align=64
 %endif
 %ifndef TM_STABN
 %define TM_STABN 8
+%endif
+%ifndef TM_FALLS
+%define TM_FALLS 24                 ; TM_FALL: time per cp the score fell against the previous search (T12)
+%endif
+%ifndef TM_FALLI
+%define TM_FALLI 10                 ; TM_FALL: ... against the previous iteration (T13)
 %endif
 %assign TM_ANY (TM_STAB | TM_FALL | TM_INST | TM_EFFORT)
 %assign NMP_ANYCUT (NMP_CUT | NMP_VER)

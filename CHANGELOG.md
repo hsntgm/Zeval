@@ -33,6 +33,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   older searches (`golden_depth8_zeval10.json`, `golden_depth8_sem2.json`, `golden_depth8_nosing.json`, `golden_depth8_evalfull0.json`)
   keep their files and take `-DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0` in their build flags. New candidate `X19_NOB2` (the three off).
 - **Tunable:** `B2_TTM` and `B2_PRMS` are the options `T85` and `T86` of a `-DTUNE` build (`tools/spsa.py`).
+- **Time management** (`X23_TMSPSA`; SPRT [0, 4] accepted at 10+0.1): from an SPSA of the eight time constants T12 .. T16 and
+  T80 .. T82 at 10+0.1, the share of the game curve goes from 140 to 132 at the start (`TMC_F0`) and from 260 to 288 from ply 60 on
+  (`TMC_F1`): less time in the opening, more in the middlegame and the ending, where most of the moves that lose a game are played.
+  The weight of a score drop against the previous iteration goes from 12 to 10 per cp (`TM_FALLI`, new name of the constant T13;
+  `TM_FALLS` names T12). New candidate `X24_TMOLD` (the old values). The other five constants stayed within the noise of the run.
 
 ### Fixes
 

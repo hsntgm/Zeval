@@ -187,7 +187,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E27`. The next free number i
 | `LMR_HT` | 7490 | 7 | `LMR_HIST` threshold |
 | `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 127 / 256 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
 | `LMR_DEEPM` / `LMR_SHALM` | 60 / 8 | 10 / 11 | `LMR_RES` margins |
-| TM fall per cp (search / iteration) | 24 / 12 | 12 / 13 | `TM_FALL` |
+| `TM_FALLS` / `TM_FALLI` (TM fall per cp: search / iteration) | 24 / 10 | 12 / 13 | `TM_FALL` |
 | TM stable / effort factor (/1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
 | TM per best-move change (/1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
@@ -206,7 +206,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E27`. The next free number i
 | `LMP_B` | 5 | 76 | late move count |
 | `IIR_D` | 4 | 77 | IIR depth |
 | `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
-| `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 140 / 260 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
+| `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 132 / 288 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
 | `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` |
@@ -240,7 +240,8 @@ Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 
 | `SE_M` 6 | −17.0 ± 14.6 (900) | Closed |
 | `SE_MIND` 8 (`X11_MIND8`) | −10.8 ± 18.5 (450) | Closed |
 | `SE_TTD` 3 (`X10_TTD3`) | 2 was chosen over 3: +10.8 ± 21.3 (450) | Retest at a longer time control |
-| `TMC_F0` / `TMC_F1` 160 / 280 (`X13_TMCMORE`, 10 % more time) | +7.9 ± 18.2 (530) | Borderline |
+| `TMC_F0` / `TMC_F1` 160 / 280 (`X13_TMCMORE`, 10 % more time) | +7.9 ± 18.2 (530) | Superseded by `X23_TMSPSA` |
+| `TMC_F0` / `TMC_F1` / `TM_FALLI` 132 / 288 / 10 (`X23_TMSPSA`, from an SPSA of the eight time constants T12 .. T16, T80 .. T82) | SPRT [0, 4] accepted at 10+0.1 | Default (ablation `X24_TMOLD`) |
 | Global eval scale × 1.10 / × 0.90 | −29.6 ± 22.4 / −32.2 ± 20.6 (400 each) | Rule: see 2.5 |
 
 The search margins were tuned for the current eval scale; see the rule in section 2.5.
@@ -587,7 +588,6 @@ All of these have only short time control or screening results.
 - E11 `EV_PIECES2`: a faster implementation, or its cheapest sub-switch alone.
 - E14 `EV_INIT`.
 - `LMP_SF`, together with wider pruning depths.
-- `X13_TMCMORE`.
 
 **Evaluation ideas with a signal in the tuning data but no term or test yet:**
 
@@ -609,9 +609,10 @@ All of these have only short time control or screening results.
 - counting a repetition before the root as a draw only at the third occurrence.
 
 **Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.
-Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T12 .. T16 (time factors),
-T61 (`CH_PD`), T62, T63 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79
-(capture ordering split), T80 .. T84 (time curve), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`,
-declared only when `EV_KS2` is on, the default). An SPSA result becomes a default only after an SPRT.
+Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T61 (`CH_PD`), T62, T63
+(singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79 (capture ordering split), T83,
+T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`, declared only when
+`EV_KS2` is on, the default). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
+1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
