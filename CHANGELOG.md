@@ -72,6 +72,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   tables and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test
   `tests/t_tbsearch.py` (python-chess: no false win or loss score, every winning capture into the tables found, cursed wins drawn
   under the fifty-move rule).
+- **Syzygy tablebases, part 8:** the root. A root of at most `SyzygyProbeLimit` men (and not more than the largest tables found)
+  without castling rights has its legal moves ranked by DTZ (by WDL when a DTZ table is missing): sure wins rank equal, a win that
+  the fifty-move rule or a repetition nears ranks by its distance, a loss that the rule may still save ranks above a sure loss.
+  Only the moves of the best rank are searched, by every thread; the score printed while no mate is found is the rank's (29799 for
+  a win, 1 .. 49 for a win the rule nears, 0, and the negatives); after a ranking by DTZ the search probes nothing. Without tables
+  and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test `tests/t_tbroot.py` (the
+  ranking against python-chess's DTZ, and games from won positions that all end in a mate).
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

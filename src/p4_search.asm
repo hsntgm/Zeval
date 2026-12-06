@@ -2321,7 +2321,7 @@ search:
 %endif
 .nott:
 %if SYZYGY
-    ; ---- tablebase probe (see p8_tb.asm): a position of at most tb_card men right after a capture or a pawn move, without
+    ; ---- tablebase probe (see p8_tb.asm): a position of at most tb_scard men right after a capture or a pawn move, without
     ; ---- castling rights, not at the root and not in an exclusion search; with exactly tb_card men only from depth tb_pdx on.
     ; ---- Score: a win TBW - ply, a loss -(TBW - ply), a draw 0; with Syzygy50MoveRule a cursed win +2 and a blessed loss -2 (a
     ; ---- draw by the rule, but better or worse than a plain one), without it they count as a win and a loss.  An exact score,
@@ -2329,9 +2329,9 @@ search:
     ; ---- Otherwise, at a PV node, a win raises the best score and alpha (L_TBV) and a loss caps the result (L_MAXV).
     mov dword [rbp+L_TBV], -INF
     mov dword [rbp+L_MAXV], INF
-    mov ecx, [tb_card]
+    mov ecx, [tb_scard]
     test ecx, ecx
-    jz .notb                        ; no table can be probed
+    jz .notb                        ; no table can be probed (or the root moves were ranked: tb_root)
     cmp dword [halfm], 0
     jne .notb
     cmp dword [castle], 0
@@ -5120,6 +5120,12 @@ print_info:
     jl .mated
     OBS s_score_cp, 10
     movsxd rax, ebp
+%if SYZYGY
+    cmp dword [tb_rin], 0           ; a root in the tables: the score of its ranking (p8_tb.asm, Part 5) while no mate is found
+    je .cp
+    movsxd rax, dword [tb_rsc]
+.cp:
+%endif
     call ob_num
     jmp .rest
 .mate:
@@ -5370,6 +5376,10 @@ think:
     call legal_info
 %endif
 .lok:
+%if SYZYGY && HELPER == 0
+    call tb_root                    ; a root in the tables: only the moves of the best rank are searched (p8_tb.asm, Part 5)
+    call legal_info
+%endif
     mov [rootbest], eax
 %if TM_ANY && HELPER == 0
     mov [S_ITBEST0], eax

@@ -11,8 +11,9 @@ can only come from a child (ply 1) that the tables call lost for its side to mov
   tbhits    "info ... tbhits n": 0 without tables and with SyzygyProbeLimit 0, > 0 with tables, also with Threads 2 (the
             counters of the helper threads are added)
   sound     N random positions per class of 3 .. 5 men (fifty-move counter 0), "go depth D": a score in the tablebase band
-            (29672 .. 29798) or a mate must agree with python-chess's probe_wdl of the root (a win: WDL 2, or >= 1 without the
-            fifty-move rule; a loss: -2 / <= -1)
+            (29672 .. 29799) or a mate must agree with python-chess's probe_wdl of the root (a win: WDL 2, or >= 1 without the
+            fifty-move rule; a loss: -2 / <= -1).  Such a root is ranked by DTZ (tests/t_tbroot.py) and prints the score of the
+            ranking (29799 for a win); its search then probes nothing: the probe in the search is checked by the positions of 6 men
   complete  the same positions and random positions of 6 men with a capture into the tables: when a capture or pawn move leads to
             a position that python-chess calls lost for the side to move there (-2; <= -1 without the fifty-move rule), the score
             is at least 29798 or a mate; a score of exactly 29798 has a best move that leads to such a position
@@ -128,8 +129,8 @@ def analyse(tbdir, rows, r50, lim=5, check_root=True):
                 return None
         for fen, kind, val, bm, _ in rows:
             b = chess.Board(fen)
-            win = (kind == "mate" and val > 0) or (kind == "cp" and TBW - 127 <= val <= TBW - 1)
-            loss = (kind == "mate" and val < 0) or (kind == "cp" and -(TBW - 1) <= val <= -(TBW - 127))
+            win = (kind == "mate" and val > 0) or (kind == "cp" and TBW - 127 <= val <= TBW)
+            loss = (kind == "mate" and val < 0) or (kind == "cp" and -TBW <= val <= -(TBW - 127))
             n = chess.popcount(b.occupied)
             if check_root and n <= 5 and (win or loss):
                 claims += 1
@@ -232,7 +233,7 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
 
     # ---- tbhits
-    kq = ["4k3/8/8/3r4/3Q4/8/8/4K3 w - - 0 1"]
+    kq = ["4k3/7p/8/3r4/3Q4/8/P7/4K3 w - - 0 1"]       # 6 men: the root is not ranked (tests/t_tbroot.py), Qxd5 wins
     for opts, want, what in ((["setoption name Threads value 1"], False, "no tables"),
                              ([setpath(tbdir), "setoption name SyzygyProbeLimit value 0"], False, "SyzygyProbeLimit 0"),
                              ([setpath(tbdir)], True, "tables"),

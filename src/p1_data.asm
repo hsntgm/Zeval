@@ -1011,7 +1011,11 @@ moveoh:     resd 1              ; option 'Move Overhead' (ms)
 ttmb:       resd 1              ; current table size in MB (power of two)
 nodelim:    resq 1              ; go nodes (all ones = no limit)
 ttbytes:    resq 1
+%if SYZYGY
+smoves:     resd 256            ; go searchmoves list (move codes as produced by gen; up to 64 from go, every legal move from tb_root)
+%else
 smoves:     resd 64             ; go searchmoves list (move codes as produced by gen)
+%endif
 infflag:    resd 1              ; go infinite: do not report bestmove before stop
 polltmo:    resd 1              ; poll() timeout in ms (0 while searching)
 tmon:       resd 1              ; time management: 1 = this go uses a real clock (wtime / btime): the TM_* switches may act
@@ -1163,7 +1167,7 @@ SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mg
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if SYZYGY
-SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50
+SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50, tb_scard, tb_rin, tb_rsc, tb_root
 %endif
 %if BB
 SHARED atab, rtab, btab, knight_att, king_att, patt_to, to7, k_nfa, k_nfh, k_r1, k_r3, k_r6, k_r8, k_nr1, k_nr8

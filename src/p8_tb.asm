@@ -122,6 +122,11 @@ tb_decb:    dd MATEB                ; DECB of the search (p1_data.asm): MATEB, o
 tb_decbn:   dd -MATEB               ; -tb_decb (DECB)
 tb_card:    dd 0                    ; the search probes positions of at most tb_card men (0 = none; tb_setlim)
 tb_pdx:     dd 0                    ; ... with exactly tb_card men from this depth on (tb_setlim)
+tb_scard:   dd 0                    ; tb_card of the current search: 0 when the root moves were ranked by DTZ, or by WDL with no
+                                    ; win (tb_root)
+tb_rin:     dd 0                    ; 1: the root moves of the current search were ranked by the tables (tb_root)
+tb_rsc:     dd 0                    ; ... and this is the score printed for the root while the search finds no mate
+tb_wrank:   dw -1000, -899, 0, 899, 1000 ; rank of a root move by its WDL value + 2 (no DTZ table)
 tbs_found:  db "info string Syzygy: "
 tbs_found_l equ $-tbs_found
 tbs_tabs:   db " tables ("
@@ -2359,6 +2364,283 @@ tb_cmdrawz:
 .f2:OBS tbs_fail, tbs_fail_l
 .e: call ob_flush
     add rsp, 32
+    pop rbx
+    ret
+
+; ============================================================================================
+; Part 5: the root.  tb_root runs before every search (think of unit 0) when the root position has at most tb_card men and no
+; castling rights.  Each legal root move (of the go searchmoves list, if any) is ranked by DTZ: a move that resets the fifty-move
+; counter by its WDL value (1, 101, 0, -101, -1 for a win .. a loss), any other by the DTZ of the position after it, one ply
+; further away; a mating move 1.  With the fifty-move counter c of the root and dtz the distance after the move:
+;   dtz > 0: rank 1000 when dtz + c <= 99 and no position since the last capture or pawn move occurred twice, else 1000 - (dtz + c)
+;   dtz < 0: rank -1000 when -2 dtz + c < 100, else -1000 + (-dtz + c);   dtz = 0: rank 0
+; (all sure wins rank equal, the search picks among them; when the fifty-move rule or a repetition comes near, the shorter way to
+; the next capture or pawn move ranks higher; a loss that the rule may still save ranks above a sure loss).  Without a DTZ table
+; for some move the WDL values rank: 1000, 899, 0, -899, -1000 for a win, a cursed win, a draw, a blessed loss, a loss.
+; Only the moves of the best rank are searched: they become the go searchmoves list of the search (smoves / nsm; the next go sets
+; its own list).  The score printed for the root while the search finds no mate (tb_rsc): with b = 900 under the fifty-move rule,
+; else 1: rank >= b: TBW; 0 < rank < b: max(3, rank - 800) / 2 (1 .. 49: a cursed win that the rule nears); 0: 0; and the
+; negatives for losses; by WDL: TBW, 1 (cursed win; TBW without the rule), 0, -1, -TBW.  The search probes no position (tb_scard
+; 0) after a ranking by DTZ (the ranking alone keeps the result) or when no move wins; after a ranking by WDL with a win it
+; probes as usual.  Every ranked move counts as a tablebase hit.
+; ============================================================================================
+
+; tb_hasrep -> eax = 1 if a position since the last capture or pawn move occurred twice (the game history held by ustack).
+; clobbers rax rcx rdx rsi rdi r8 r9
+tb_hasrep:
+    mov ecx, [gply]
+    mov edx, [halfm]
+    cmp edx, ecx
+    cmovg edx, ecx                  ; edx = plies back that can repeat (n)
+    xor esi, esi                    ; a = 0 .. n - 4: the position a plies back ...
+.a: lea eax, [rsi+4]
+    cmp eax, edx
+    jg .no
+    mov r8, [hashk]
+    test esi, esi
+    jz .k
+    mov eax, ecx
+    sub eax, esi
+    shl eax, 5
+    mov r8, [ustack+rax]
+.k: lea edi, [rsi+4]                ; ... against b = a + 4, a + 6 .. n plies back
+.b: cmp edi, edx
+    jg .na
+    mov eax, ecx
+    sub eax, edi
+    shl eax, 5
+    cmp [ustack+rax], r8
+    je .yes
+    add edi, 2
+    jmp .b
+.na:inc esi
+    jmp .a
+.yes:
+    mov eax, 1
+    ret
+.no:xor eax, eax
+    ret
+
+; tb_rank(eax = dtz of a root move, r14d = fifty-move counter of the root, r15d = 1 after a repetition) -> eax = its rank (Part 5).
+; clobbers ecx edx
+tb_rank:
+    test eax, eax
+    jz .r
+    js .l
+    lea ecx, [rax+r14]              ; a win: dtz + c
+    mov eax, 1000
+    cmp ecx, 99
+    jg .w
+    test r15d, r15d
+    jz .r
+.w: sub eax, ecx
+.r: ret
+.l: neg eax                         ; a loss: -dtz
+    lea edx, [rax*2+r14]
+    lea ecx, [rax+r14-1000]
+    mov eax, -1000
+    cmp edx, 100
+    cmovge eax, ecx
+    ret
+
+; tb_root: rank the root moves (Part 5).  Sets tb_scard, tb_rin, tb_rsc, and (ranked) smoves / nsm and tbhits.  Called by think
+; (never by a helper) after the go searchmoves list was checked.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+tb_root:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 2*MOVEBUF+8            ; [rsp]: the root moves, [rsp+MOVEBUF]: their ranks
+    mov eax, [tb_card]
+    mov [tb_scard], eax
+    mov dword [tb_rin], 0
+    test eax, eax
+    jz .out
+    cmp dword [castle], 0
+    jne .out
+    mov rcx, [cnt]                  ; men on the board
+    add rcx, [cnt+8]
+    mov rdx, 0x0101010101010101
+    imul rcx, rdx
+    shr rcx, 56
+    cmp ecx, eax
+    ja .out
+    mov rdi, rsp
+    xor esi, esi
+    call gen
+    mov r12, rax
+    mov rbx, rsp                    ; keep the legal moves of the list
+    mov rbp, rsp
+.c: cmp rbx, r12
+    jae .cd
+    mov edi, [rbx]
+    add rbx, 4
+    call in_smoves
+    test eax, eax
+    jz .c
+    mov edi, [rbx-4]
+    call domove
+    push rax
+    call undomove
+    pop rax
+    test eax, eax
+    jz .c
+    mov eax, [rbx-4]
+    mov [rbp], eax
+    add rbp, 4
+    jmp .c
+.cd:mov r12, rbp                    ; r12 = end of the root moves
+    cmp r12, rsp
+    je .out
+    mov r14d, [halfm]
+    call tb_hasrep
+    mov r15d, eax
+    xor r13d, r13d                  ; r13 = 0: rank by DTZ, 1: by WDL
+.rk:xor ebx, ebx
+.m: lea rax, [rsp+rbx*4]
+    cmp rax, r12
+    jae .ranked
+    mov edi, [rax]
+    call tbp_cls
+    mov ebp, eax                    ; ebp = 0: the move does not reset the counter
+    mov edi, [rsp+rbx*4]
+    call domove
+    test r13d, r13d
+    jnz .w
+    test ebp, ebp
+    jz .dz
+    call tbp_wdl                    ; a resetting move: by its WDL value
+    cmp edx, 1
+    je .fail
+    mov edi, eax
+    neg edi
+    call tbp_dbz
+    jmp .d2
+.dz:call tbp_dtz                    ; else the DTZ after it, one ply further away
+    cmp edx, 1
+    je .fail
+    neg eax
+    test eax, eax
+    jz .d2
+    mov ecx, eax
+    sar ecx, 31
+    or ecx, 1
+    add eax, ecx
+.d2:mov ebp, eax
+    cmp eax, 2                      ; a mating move: 1
+    jne .d3
+    call in_check
+    test eax, eax
+    jz .d3
+    call tbp_any
+    test eax, eax
+    jnz .d3
+    mov ebp, 1
+.d3:call undomove
+    mov eax, ebp
+    call tb_rank
+    jmp .st
+.w: call tbp_wdl                    ; no DTZ table: by WDL
+    cmp edx, 1
+    je .fail
+    neg eax
+    movsxd rax, eax
+    movsx ebp, word [tb_wrank+rax*2+4]
+    call undomove
+    mov eax, ebp
+.st:mov [rsp+MOVEBUF+rbx*4], eax
+    inc ebx
+    jmp .m
+.fail:
+    call undomove
+    test r13d, r13d
+    jnz .out                        ; neither DTZ nor WDL: no ranking
+    mov r13d, 1
+    jmp .rk
+.ranked:
+    mov ecx, -1001                  ; ecx = best rank
+    xor edx, edx
+.b1:cmp edx, ebx
+    jae .b2
+    mov eax, [rsp+MOVEBUF+rdx*4]
+    cmp eax, ecx
+    cmovg ecx, eax
+    inc edx
+    jmp .b1
+.b2:xor edx, edx                    ; the moves of the best rank become the root list
+    xor esi, esi
+.b3:cmp edx, ebx
+    jae .b4
+    cmp [rsp+MOVEBUF+rdx*4], ecx
+    jne .b5
+    mov eax, [rsp+rdx*4]
+    mov [smoves+rsi*4], eax
+    inc esi
+.b5:inc edx
+    jmp .b3
+.b4:mov [nsm], esi
+    add [tbhits], rbx
+    mov dword [tb_rin], 1
+    mov r8d, [tb_r50]               ; the printed score
+    test r13d, r13d
+    jnz .sw
+    mov edx, 1                      ; b = 900 with the fifty-move rule, else 1
+    test r8d, r8d
+    mov eax, 900
+    cmovnz edx, eax
+    mov eax, TBW
+    cmp ecx, edx
+    jge .sc
+    mov eax, -TBW
+    neg edx
+    cmp ecx, edx
+    jle .sc
+    xor eax, eax
+    test ecx, ecx
+    jz .sc
+    mov eax, ecx                    ; 0 < |rank| < 900: max(3, |rank| - 800) / 2 with the sign of the rank
+    neg eax
+    cmovs eax, ecx
+    sub eax, 800
+    mov edx, 3
+    cmp eax, edx
+    cmovl eax, edx
+    shr eax, 1
+    test ecx, ecx
+    jns .sc
+    neg eax
+    jmp .sc
+.sw:mov eax, TBW                    ; by WDL
+    cmp ecx, 1000
+    je .sc
+    mov eax, -TBW
+    cmp ecx, -1000
+    je .sc
+    xor eax, eax
+    test ecx, ecx
+    jz .sc
+    mov eax, 1                      ; cursed win / blessed loss: 1 / -1 with the rule, a win / a loss without
+    test r8d, r8d
+    jnz .s1
+    mov eax, TBW
+.s1:test ecx, ecx
+    jns .sc
+    neg eax
+.sc:mov [tb_rsc], eax
+    test r13d, r13d                 ; the search probes only after a WDL ranking with a win
+    jz .nc
+    test eax, eax
+    jg .out
+.nc:mov dword [tb_scard], 0
+.out:
+    add rsp, 2*MOVEBUF+8
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
     pop rbx
     ret
 
