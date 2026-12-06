@@ -22,7 +22,7 @@
 ; Console command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule 1/0> <SyzygyProbeLimit>",
 ; then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0>" per table (tests/t_syzygy.py).
 ;
-; Part 2: the WDL tables without pawns.
+; Part 2: the WDL tables.
 ;
 ; File layout (all numbers little endian unless stated).  4 bytes magic number; a flag byte (bit 0: the two sides differ, so a
 ; WDL file holds a table for each side to move; bit 1: the class has pawns); then per table the order byte (low nibble: table of
@@ -37,6 +37,10 @@
 ; group off the diagonal decides).  The leading group is three different men (31332 codes; with a piece of which a side has only
 ; one) or the two kings (462 codes, tb_kk); every further group of equal men is a combination of free squares (tb_bin).  The
 ; table's order byte decides which group is the most significant.
+; With pawns, the leading colour is the side with fewer pawns (at least one); its pawns form the leading group and the pawn with
+; the highest tb_mapp (nearest the edge, then the lowest rank) selects one of four tables by its file mirrored to a .. d.  The board
+; is mirrored horizontally only (the leading pawn on files a .. d), the leading group is coded with tb_lpi / tb_lps, the pawns of the
+; other colour (if any) form the second group on the 48 squares of ranks 2 .. 7, then the pieces follow as above.
 ;
 ; Decompression (tb_dec).  The index selects a block through the sparse index (one entry per 2^span values, pointing at the value
 ; in the middle of its range) and the block lengths.  A block is a stream of canonical Huffman codes, most significant bit first;
@@ -61,6 +65,8 @@
 %define TBE_PAWN 53                 ;   byte: 1 = the class has pawns
 %define TBE_UNIQ 54                 ;   byte: 1 = a side has exactly one piece of some type (three-man leading group)
 %define TBE_SYM  55                 ;   byte: 1 = both sides have the same men (one table per file, White to move)
+%define TBE_PC0  56                 ;   byte: pawns of the leading colour (the side with fewer pawns, but at least one)
+%define TBE_PC1  57                 ;   byte: pawns of the other colour
 %define TBE_WOK  58                 ;   byte: 1 = the WDL decoder data of this class are ready (tb_parse_w)
 %define TB_NPD   12                 ; decoder records per class: WDL side s, file f at s * 4 + f; DTZ file f at 8 + f
 %define TB_PDSZ  384                ; one decoder record (tb_pd):
@@ -144,6 +150,10 @@ tb_kk:      resw 10*64              ; leading group of the two kings: [code of t
 tb_bin:     resd 6*64               ; tb_bin[k][n] = n choose k
 tb_a1d4:    resb 64                 ; code of the squares of the triangle a1-d1-d4: below the diagonal 0 .. 5, on it 6 .. 9
 tb_b1h7:    resb 64                 ; code of the squares below the a1-h8 diagonal: 0 .. 27
+tb_mapp:    resb 64                 ; pawn squares a2 .. h7 -> 47 .. 0: a2 h2 a3 h3 .. a7 h7 b2 g2 .. d7 e7 (the leading pawn has the most)
+alignb 4
+tb_lpi:     resd 6*64               ; tb_lpi[n][s]: first index of n leading pawns with the leading one on s (files a .. d)
+tb_lps:     resd 6*4                ; tb_lps[n][f]: positions of n leading pawns with the leading one on file f
 tb_kkd:     resw 32                 ; (scratch of tb_tabinit) king pairs on the diagonal
 tb_dfst:    resb 4096               ; (scratch of tb_symlen) 0 = not seen, 1 = being expanded, 2 = done
 tb_dfstk:   resw 4100               ; (scratch of tb_symlen) stack of symbols
@@ -384,6 +394,19 @@ tb_add:
     cmp r12d, r13d
     sete cl
     mov [rbp+TBE_SYM], cl
+    mov eax, r12d                   ; pawns: the leading colour has fewer pawns, but at least one
+    and eax, 3                      ; eax = pawns of the first side, edx = of the second
+    mov edx, r13d
+    and edx, 3
+    test edx, edx
+    jz .la
+    test eax, eax
+    jz .lb
+    cmp edx, eax
+    jae .la
+.lb:xchg eax, edx
+.la:mov [rbp+TBE_PC0], al
+    mov [rbp+TBE_PC1], dl
     mov rax, rbp
     sub rax, tb_ent
     shr eax, 7                      ; entry number (TB_ESZ = 128)
@@ -813,12 +836,58 @@ tb_tabinit:
     inc esi
     cmp esi, 64
     jb .bn1
+    mov edx, 47                     ; tb_mapp: files a .. d from rank 2 up, every square followed by its mirror on files h .. e
+    xor ecx, ecx                    ; file
+.mf:mov esi, 1                      ; rank
+.mr:mov eax, esi
+    shl eax, 3
+    add eax, ecx
+    mov [tb_mapp+rax], dl
+    dec edx
+    xor eax, 7
+    mov [tb_mapp+rax], dl
+    dec edx
+    inc esi
+    cmp esi, 7
+    jb .mr
+    inc ecx
+    cmp ecx, 4
+    jb .mf
+    mov r8d, 1                      ; tb_lpi, tb_lps: n = 1 .. 5 leading pawns
+.ln:xor ecx, ecx                    ; file
+.lf:xor r9d, r9d                    ; running index
+    mov esi, 1                      ; rank
+.lr:mov eax, esi
+    shl eax, 3
+    add eax, ecx                    ; square
+    mov edx, r8d
+    shl edx, 6
+    add edx, eax
+    mov [tb_lpi+rdx*4], r9d
+    movzx eax, byte [tb_mapp+rax]
+    lea edx, [r8-1]
+    shl edx, 6
+    add edx, eax
+    add r9d, [tb_bin+rdx*4]         ; the other n - 1 pawns on the squares with a lower tb_mapp
+    inc esi
+    cmp esi, 7
+    jb .lr
+    lea edx, [r8*4]
+    add edx, ecx
+    mov [tb_lps+rdx*4], r9d
+    inc ecx
+    cmp ecx, 4
+    jb .lf
+    inc r8d
+    cmp r8d, 6
+    jb .ln
     pop rbx
     ret
 
 ; tb_parse_w(rbp = tb_ent entry of a class whose WDL file is mapped, r8 = its tb_pd records): reads the decoder data of the WDL
 ; file (see the header) and sets TBE_WOK; an inconsistent file is reported ("info string Syzygy: invalid table <name>.rtbw").
-; Classes with pawns are left for later (TBE_WOK 0, no message).  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+; A class with pawns has a table per file of the leading pawn (a .. d), the tables of one file next to each other.
+; clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tb_parse_w:
     push rbx
     push rbp
@@ -826,8 +895,9 @@ tb_parse_w:
     push r13
     push r14
     push r15
+    sub rsp, 8                      ; [rsp] = 1: pawns on both sides (two pawn groups), [rsp+4] = tables in the file
     mov byte [rbp+TBE_WOK], 0
-    mov r14, r8                     ; r14 = record of side 0 (file a)
+    mov r14, r8                     ; r14 = records of the class
     mov rbx, [rbp+TBE_WB]
     mov r15, [rbp+TBE_WS]
     lea r15, [rbx+r15-16]           ; r15 = end of the data (the checksum follows)
@@ -841,76 +911,115 @@ tb_parse_w:
     mov ecx, eax
     and ecx, 1
     xor ecx, 1
-    cmp cl, [rbp+TBE_SYM]           ; two tables exactly when the sides differ
+    cmp cl, [rbp+TBE_SYM]           ; two tables per file exactly when the sides differ
     jne .bad
+    inc rbx
+    xor eax, eax
     cmp byte [rbp+TBE_PAWN], 0
-    jne .out                        ; pawns: not yet
+    je .pp
+    cmp byte [rbp+TBE_PC1], 0
+    setne al
+.pp:mov [rsp], eax
+    movzx r12d, byte [rbp+TBE_SYM]
+    xor r12d, 1
+    inc r12d                        ; r12 = sides: 1 or 2
+    mov eax, 1
+    cmp byte [rbp+TBE_PAWN], 0
+    je .nf
+    mov eax, 4
+.nf:imul eax, r12d
+    mov [rsp+4], eax                ; tables in the file
+    xor r13d, r13d                  ; r13 = file
+.fl:movzx eax, byte [rbx]           ; order bytes: per side the group order of the leading group (and of the second pawn group)
+    mov r9d, 0xFF
+    cmp dword [rsp], 0
+    je .o1
+    movzx r9d, byte [rbx+1]
+.o1:mov r10d, eax                   ; side 0: low nibbles
+    and r10d, 15
+    mov ecx, r9d
+    and ecx, 15
+    shl ecx, 4
+    or r10d, ecx
+    mov r11d, eax                   ; side 1: high nibbles
+    shr r11d, 4
+    mov ecx, r9d
+    and ecx, 0xF0
+    or r11d, ecx
     inc rbx
-    movzx r12d, byte [rbx]          ; r12 = order byte
-    inc rbx
-    movzx r13d, byte [rbp+TBE_MEN]
+    mov eax, [rsp]                  ; one order byte more with two pawn groups
+    add rbx, rax
+    movzx r8d, byte [rbp+TBE_MEN]
+    imul edi, r13d, TB_PDSZ
+    add rdi, r14                    ; record of side 0, file r13
     xor ecx, ecx
 .pc:movzx eax, byte [rbx+rcx]       ; piece codes: side 0 low nibble, side 1 high nibble
     mov edx, eax
     and eax, 15
-    mov [r14+TBP_PCS+rcx], al
+    mov [rdi+TBP_PCS+rcx], al
     shr edx, 4
-    mov [r14+4*TB_PDSZ+TBP_PCS+rcx], dl
+    mov [rdi+4*TB_PDSZ+TBP_PCS+rcx], dl
     inc ecx
-    cmp ecx, r13d
+    cmp ecx, r8d
     jb .pc
-    add rbx, r13
-    mov rdi, r14
-    mov esi, r12d
-    and esi, 15
+    add rbx, r8
+    push r11
+    push rdi
+    mov esi, r10d
+    mov edx, r13d
+    call tb_groups
+    pop rdi
+    pop r11
+    test eax, eax
+    jz .bad
+    cmp r12d, 1
+    je .fn
+    add rdi, 4*TB_PDSZ
+    mov esi, r11d
+    mov edx, r13d
     call tb_groups
     test eax, eax
     jz .bad
-    cmp byte [rbp+TBE_SYM], 0
-    jne .g1
-    lea rdi, [r14+4*TB_PDSZ]
-    mov esi, r12d
-    shr esi, 4
-    call tb_groups
-    test eax, eax
-    jz .bad
-.g1:test bl, 1
+.fn:inc r13d
+    mov eax, [rsp+4]
+    xor edx, edx
+    div r12d                        ; files
+    cmp r13d, eax
+    jb .fl
+    test bl, 1
     jz .g2
     inc rbx                         ; even address
-.g2:movzx r12d, byte [rbp+TBE_SYM]
-    xor r12d, 1
-    inc r12d                        ; r12 = tables (sides) in the file: 1 or 2
-    xor r13d, r13d
-.sz:imul edi, r13d, 4*TB_PDSZ
-    add rdi, r14
+.g2:xor r13d, r13d                  ; r13 = table number t, file-major: file t / sides, side t mod sides
+.sz:mov eax, r13d
+    call .rec
     call tb_sizes
     test eax, eax
     jz .bad
     inc r13d
-    cmp r13d, r12d
+    cmp r13d, [rsp+4]
     jb .sz
     xor r13d, r13d
-.sp:imul edi, r13d, 4*TB_PDSZ       ; sparse indexes
-    add rdi, r14
+.sp:mov eax, r13d                   ; sparse indexes
+    call .rec
     mov [rdi+TBP_SPAR], rbx
     mov eax, [rdi+TBP_NSPR]
     lea rax, [rax+rax*2]
     lea rbx, [rbx+rax*2]
     inc r13d
-    cmp r13d, r12d
+    cmp r13d, [rsp+4]
     jb .sp
     xor r13d, r13d
-.bl:imul edi, r13d, 4*TB_PDSZ       ; block lengths
-    add rdi, r14
+.bl:mov eax, r13d                   ; block lengths
+    call .rec
     mov [rdi+TBP_BLEN], rbx
     mov eax, [rdi+TBP_NBL]
     lea rbx, [rbx+rax*2]
     inc r13d
-    cmp r13d, r12d
+    cmp r13d, [rsp+4]
     jb .bl
     xor r13d, r13d
-.dt:imul edi, r13d, 4*TB_PDSZ       ; blocks, each table from a 64-byte boundary
-    add rdi, r14
+.dt:mov eax, r13d                   ; blocks, each table from a 64-byte boundary
+    call .rec
     add rbx, 63
     and rbx, -64
     mov [rdi+TBP_DATA], rbx
@@ -921,18 +1030,30 @@ tb_parse_w:
     shl rax, cl
     add rbx, rax
     inc r13d
-    cmp r13d, r12d
+    cmp r13d, [rsp+4]
     jb .dt
     cmp rbx, r15
     ja .bad
     mov byte [rbp+TBE_WOK], 1
 .out:
+    add rsp, 8
     pop r15
     pop r14
     pop r13
     pop r12
     pop rbp
     pop rbx
+    ret
+.rec:                               ; eax = table number -> rdi = its record (side * 4 + file).  clobbers ecx edx
+    xor edx, edx
+    cmp r12d, 1
+    je .r1
+    mov edx, eax
+    and edx, 1                      ; side
+    shr eax, 1                      ; file
+.r1:lea eax, [rax+rdx*4]
+    imul edi, eax, TB_PDSZ
+    add rdi, r14
     ret
 .bad:
     OBS tbs_badt, tbs_badt_l        ; info string Syzygy: invalid table <name>.rtbw
@@ -950,12 +1071,19 @@ tb_parse_w:
     call ob_flush
     jmp .out
 
-; tb_groups(rdi = decoder record with TBP_PCS, esi = order nibble, rbp = tb_ent entry): men per group (TBP_GL) and the factor of
-; every group (TBP_GI), classes without pawns.  The leading group is three men (TBE_UNIQ) or the two kings, every further group
-; the men of one piece code.  The group whose position in the order nibble comes first is the least significant.
+; tb_groups(rdi = decoder record with TBP_PCS, esi = order byte (low nibble: rank of the leading group in the order, high nibble:
+; that of the second pawn group, 15 = none), edx = file of the leading pawn (0 .. 3; 0 without pawns), rbp = tb_ent entry): men
+; per group (TBP_GL) and the factor of every group (TBP_GI).  Without pawns the leading group is three men (TBE_UNIQ) or the two
+; kings; with pawns it is the pawns of the leading colour, then (pawns on both sides) the other colour's pawns; every further
+; group is the men of one piece code.  The group of order rank 0 is the least significant.
 ; -> eax = 1, or 0 for an inconsistent order.  clobbers rax rcx rdx r8 r9 r10 r11
 tb_groups:
     push rbx
+    push r12
+    push r13
+    push r14
+    mov r13d, esi                   ; r13 = order byte
+    mov r14d, edx                   ; r14 = file
     xor eax, eax
     mov ecx, 8
 .z: mov qword [rdi+TBP_GI+rcx*8-8], rax
@@ -963,9 +1091,12 @@ tb_groups:
     jnz .z
     mov [rdi+TBP_GL], rax
     movzx r8d, byte [rbp+TBE_MEN]
+    xor r9d, r9d                    ; r9 = men of the leading group still to join it whatever their code (counted down)
+    cmp byte [rbp+TBE_PAWN], 0
+    jne .p0
     movzx r9d, byte [rbp+TBE_UNIQ]
-    add r9d, 2                      ; r9 = men of the leading group, counted down
-    mov byte [rdi+TBP_GL], 1
+    add r9d, 2
+.p0:mov byte [rdi+TBP_GL], 1
     xor r10d, r10d                  ; r10 = current group
     mov ecx, 1
 .l: cmp ecx, r8d
@@ -983,26 +1114,69 @@ tb_groups:
 .nx:inc ecx
     jmp .l
 .le:inc r10d                        ; r10 = number of groups (TBP_GL is 0-terminated)
-    mov r11d, 1                     ; r11 = next group after the leading one
+    xor r12d, r12d                  ; r12 = 1: a second pawn group
+    cmp byte [rbp+TBE_PAWN], 0
+    je .q0
+    cmp byte [rbp+TBE_PC1], 0
+    setne r12b
+.q0:lea r11d, [r12+1]               ; r11 = next group after the pawn / leading groups
     movzx r8d, byte [rdi+TBP_GL]
     neg r8d
     add r8d, 64                     ; r8 = free squares
-    mov ebx, 1                      ; rbx = factor
-    xor ecx, ecx                    ; k
+    test r12d, r12d
+    jz .q1
+    movzx eax, byte [rdi+TBP_GL+1]
+    sub r8d, eax
+.q1:mov ebx, 1                      ; rbx = factor
+    mov esi, r13d
+    and esi, 15                     ; esi = order rank of the leading group
+    mov r9d, r13d
+    shr r9d, 4                      ; r9 = order rank of the second pawn group
+    test r12d, r12d
+    jnz .q2
+    mov r9d, 15
+.q2:xor ecx, ecx                    ; k
 .k: cmp r11d, r10d
     jb .kb
     cmp ecx, esi
+    je .kb
+    cmp ecx, r9d
     jne .kd
 .kb:cmp ecx, 16
     jae .bad
     cmp ecx, esi
-    jne .rest
+    jne .k2
     mov [rdi+TBP_GI], rbx           ; the leading group
-    mov eax, 462
+    movzx eax, byte [rdi+TBP_GL]
+    cmp byte [rbp+TBE_PAWN], 0
+    je .k3
+    cmp eax, 5
+    ja .bad
+    shl eax, 2
+    add eax, r14d
+    mov eax, [tb_lps+rax*4]         ; leading pawns: positions per file
+    jmp .k4
+.k3:mov eax, 462
     cmp byte [rbp+TBE_UNIQ], 0
     je .k4
     mov eax, 31332
 .k4:imul rbx, rax
+    jmp .kn
+.k2:cmp ecx, r9d
+    jne .rest
+    mov [rdi+TBP_GI+8], rbx         ; the second pawn group: squares of ranks 2 .. 7 left by the leading pawns
+    movzx eax, byte [rdi+TBP_GL+1]
+    movzx edx, byte [rdi+TBP_GL]
+    neg edx
+    add edx, 48
+    cmp eax, 5
+    ja .bad
+    cmp eax, edx
+    ja .bad
+    shl eax, 6
+    add eax, edx
+    mov eax, [tb_bin+rax*4]
+    imul rbx, rax
     jmp .kn
 .rest:
     cmp r11d, r10d
@@ -1026,13 +1200,19 @@ tb_groups:
     xor eax, eax
     cmp qword [rdi+TBP_GI], 0
     je .r
-    mov eax, 1
-.r: pop rbx
+    test r12d, r12d
+    jz .ok
+    cmp qword [rdi+TBP_GI+8], 0
+    je .r
+.ok:mov eax, 1
+.r: pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret
 .bad:
     xor eax, eax
-    pop rbx
-    ret
+    jmp .r
 
 ; tb_sizes(rdi = decoder record with TBP_GL / TBP_GI, rbx = Huffman parameters in the file, r15 = end of the data): reads the
 ; parameters, computes TBP_BASE and the symlen of every symbol (tb_symlen).  -> rbx after the parameters, eax = 1 (0 = invalid)
@@ -1312,8 +1492,6 @@ tb_raw:
     add rbp, tb_ent
     cmp byte [rbp+TBE_WOK], 0
     je .fail
-    cmp byte [rbp+TBE_PAWN], 0
-    jne .fail
     movzx eax, byte [rsi+1]         ; side to move
     movzx ecx, byte [rbp+TBE_SYM]
     and ecx, eax
@@ -1321,8 +1499,13 @@ tb_raw:
     xor eax, r12d
     mov r13d, eax                   ; r13 = side to move of the table
     mov edx, r12d
-    shl edx, 3
-    imul r14d, r12d, 56
+    shl edx, 3                      ; edx = colour swap of the piece codes (0 / 8)
+    imul r14d, r12d, 56             ; r14 = vertical flip of the squares (0 / 56)
+    mov dword [rsp+16], 0           ; [rsp+18] = leading pawns, [rsp+19] = 1: a second pawn group
+    imul eax, ebx, TB_NPD*TB_PDSZ
+    lea rdi, [tb_pd+rax]            ; rdi = records of the class
+    cmp byte [rbp+TBE_PAWN], 0
+    jne .pw
     xor ecx, ecx
 .cp:movzx eax, byte [rsi+2+rcx]
     xor eax, edx
@@ -1333,14 +1516,82 @@ tb_raw:
     inc ecx
     cmp ecx, r15d
     jb .cp
-    imul eax, ebx, TB_NPD*TB_PDSZ
-    lea rdi, [tb_pd+rax]            ; rdi = record of the table
-    cmp byte [rbp+TBE_SYM], 0
-    jne .p0
+    cmp byte [rbp+TBE_SYM], 0       ; record of the side to move
+    jne .p1
     test r13d, r13d
-    jz .p0
+    jz .p1
     add rdi, 4*TB_PDSZ
-.p0:xor ecx, ecx                    ; the men in the order of the table
+.p1:xor ecx, ecx
+    jmp .p0
+.pw:movzx r9d, byte [rdi+TBP_PCS]   ; pawns: the leading pawns first (their code is the first of the table)
+    xor r9d, edx                    ; r9 = their code on the board
+    xor r8d, r8d
+    xor ecx, ecx
+.l1:movzx eax, byte [rsi+2+rcx]
+    cmp eax, r9d
+    jne .l1n
+    xor eax, edx
+    mov [rsp+r8], al
+    movzx eax, byte [rsi+10+rcx]
+    xor eax, r14d
+    mov [rsp+8+r8], al
+    inc r8d
+.l1n:
+    inc ecx
+    cmp ecx, r15d
+    jb .l1
+    test r8d, r8d
+    jz .fail
+    mov [rsp+18], r8b
+    xor ecx, ecx
+.l2:movzx eax, byte [rsi+2+rcx]     ; then the other men
+    cmp eax, r9d
+    je .l2n
+    xor eax, edx
+    mov [rsp+r8], al
+    movzx eax, byte [rsi+10+rcx]
+    xor eax, r14d
+    mov [rsp+8+r8], al
+    inc r8d
+.l2n:
+    inc ecx
+    cmp ecx, r15d
+    jb .l2
+    movzx r8d, byte [rsp+18]        ; the leading pawn: the one with the highest tb_mapp (nearest the edge, then lowest)
+    xor ecx, ecx
+    mov edx, 1
+.mx:cmp edx, r8d
+    jae .mxd
+    movzx eax, byte [rsp+8+rdx]
+    movzx eax, byte [tb_mapp+rax]
+    movzx r10d, byte [rsp+8+rcx]
+    movzx r10d, byte [tb_mapp+r10]
+    cmp eax, r10d
+    jbe .mxn
+    mov ecx, edx
+.mxn:
+    inc edx
+    jmp .mx
+.mxd:movzx eax, byte [rsp+8]
+    movzx edx, byte [rsp+8+rcx]
+    mov [rsp+8], dl
+    mov [rsp+8+rcx], al
+    movzx eax, byte [rsp+8]         ; its file, mirrored to a .. d, selects the table
+    and eax, 7
+    cmp eax, 3
+    jbe .f0
+    xor eax, 7
+.f0:xor ecx, ecx
+    cmp byte [rbp+TBE_SYM], 0
+    jne .s0
+    mov ecx, r13d
+.s0:lea eax, [rax+rcx*4]
+    imul eax, eax, TB_PDSZ
+    add rdi, rax
+    cmp byte [rbp+TBE_PC1], 0
+    setne byte [rsp+19]
+    movzx ecx, byte [rsp+18]        ; the other men from here
+.p0:                                ; the men in the order of the table
 .ri:lea eax, [r15-1]
     cmp ecx, eax
     jae .rd
@@ -1371,7 +1622,9 @@ tb_raw:
     jbe .h1
     mov eax, 7
     call .flip
-.h1:movzx eax, byte [rsp+8]         ; and ranks 1 .. 4
+.h1:cmp byte [rbp+TBE_PAWN], 0
+    jne .pl
+    movzx eax, byte [rsp+8]         ; and ranks 1 .. 4
     cmp eax, 31
     jbe .h2
     mov eax, 56
@@ -1482,6 +1735,42 @@ tb_raw:
     shl eax, 6
     add eax, r9d
     movzx eax, word [tb_kk+rax*2]
+    jmp .lead
+.pl:movzx r8d, byte [rsp+18]        ; leading pawns: the others sorted by tb_mapp
+    mov ecx, 2
+.ps:cmp ecx, r8d
+    jae .pd
+    movzx r10d, byte [rsp+8+rcx]
+    movzx r11d, byte [tb_mapp+r10]
+    mov edx, ecx
+.pi:cmp edx, 1
+    jbe .pp
+    movzx eax, byte [rsp+7+rdx]
+    movzx r9d, byte [tb_mapp+rax]
+    cmp r9d, r11d
+    jbe .pp
+    mov [rsp+8+rdx], al
+    dec edx
+    jmp .pi
+.pp:mov [rsp+8+rdx], r10b
+    inc ecx
+    jmp .ps
+.pd:movzx eax, byte [rsp+8]
+    mov edx, r8d
+    shl edx, 6
+    add edx, eax
+    mov eax, [tb_lpi+rdx*4]         ; index = tb_lpi[n][leading] + sum tb_bin[i][tb_mapp of the i-th other]
+    mov ecx, 1
+.pb:cmp ecx, r8d
+    jae .lead
+    movzx edx, byte [rsp+8+rcx]
+    movzx edx, byte [tb_mapp+rdx]
+    mov r9d, ecx
+    shl r9d, 6
+    add r9d, edx
+    add eax, [tb_bin+r9*4]
+    inc ecx
+    jmp .pb
 .lead:
     imul rax, [rdi+TBP_GI]
     mov r14, rax                    ; r14 = index
@@ -1526,7 +1815,12 @@ tb_raw:
 .gn:inc eax
     jmp .ga
 .gb:sub r11d, edx
-    lea eax, [rcx+1]
+    cmp r13d, 1                     ; the second pawn group: ranks 2 .. 7 only
+    jne .gc
+    cmp byte [rsp+19], 0
+    je .gc
+    sub r11d, 8
+.gc:lea eax, [rcx+1]
     shl eax, 6
     add eax, r11d
     mov eax, [tb_bin+rax*4]

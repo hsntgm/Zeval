@@ -167,7 +167,8 @@ def check_raw(eng, tbdir, n, workers, seed, expect):
 def check_fuzz(eng, tbdir, n, seed, tmp, names):
     """damaged copies of small WDL files: no crash, no hang, an answer to every probe"""
     rnd = random.Random(seed)
-    small = sorted(names, key=lambda x: os.path.getsize(os.path.join(tbdir, x + ".rtbw")))[:8]
+    by_size = sorted(names, key=lambda x: os.path.getsize(os.path.join(tbdir, x + ".rtbw")))
+    small = [x for x in by_size if "P" not in x][:6] + [x for x in by_size if "P" in x][:6]
     crashes = 0
     runs = 0
     for name in small:
@@ -226,7 +227,7 @@ def main():
         if a.fuzz:
             tmp = tempfile.mkdtemp(prefix="t_syzygy_")
             try:
-                check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, [k for k in W if "P" not in k])
+                check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, sorted(W))
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
         print("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED")
@@ -373,7 +374,7 @@ def main():
         if a.raw:
             check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
         if a.fuzz:
-            check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, [k for k in W if "P" not in k])
+            check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, sorted(W))
     finally:
         if not a.keep:
             shutil.rmtree(tmp, ignore_errors=True)

@@ -42,6 +42,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   the file is mapped (checked against the file size; a damaged table is reported and gives no value), the index of a position, the
   Huffman blocks and the symbol pairs. Console command `tbraw`. `tests/t_syzygy.py --raw` compares it with python-chess (1.68 million
   positions, no difference); `--fuzz` reads damaged files (2,000 files, no crash).
+- **Syzygy tablebases, part 3:** the WDL tables with pawns (a table per file of the leading pawn, the leading pawns and the second
+  pawn group coded on their own). All 145 classes of 3 to 5 men are decoded: `tbraw` equals python-chess on 2.9 million positions;
+  `--fuzz` now damages pawn tables too.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain
