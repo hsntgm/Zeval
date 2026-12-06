@@ -45,6 +45,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **Syzygy tablebases, part 3:** the WDL tables with pawns (a table per file of the leading pawn, the leading pawns and the second
   pawn group coded on their own). All 145 classes of 3 to 5 men are decoded: `tbraw` equals python-chess on 2.9 million positions;
   `--fuzz` now damages pawn tables too.
+- **Syzygy tablebases, part 4:** the DTZ decoder: one side to move per table, the value maps (8 or 16 bits), distances stored in
+  moves or plies. Console command `tbrawz <wdl>`; `tests/t_syzygy.py --dtz` compares it with python-chess (1.16 million probes, no
+  difference), `--fuzz` damages DTZ files too. The reference states that `SYZYGY` needs `BB` 1 and that the files stay mapped
+  until `SyzygyPath` changes.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

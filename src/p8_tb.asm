@@ -20,7 +20,7 @@
 ; second side of the name (the probe then swaps the colours).
 ;
 ; Console command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule 1/0> <SyzygyProbeLimit>",
-; then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0>" per table (tests/t_syzygy.py).
+; then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0> <DTZ decoder ready 1/0>" per table (tests/t_syzygy.py).
 ;
 ; Part 2: the WDL tables.
 ;
@@ -41,6 +41,12 @@
 ; the highest tb_mapp (nearest the edge, then the lowest rank) selects one of four tables by its file mirrored to a .. d.  The board
 ; is mirrored horizontally only (the leading pawn on files a .. d), the leading group is coded with tb_lpi / tb_lps, the pawns of the
 ; other colour (if any) form the second group on the 48 squares of ranks 2 .. 7, then the pieces follow as above.
+;
+; DTZ files (part 3).  One table per file of the leading pawn (one in all without pawns) for one side to move (flag bit 0; equal
+; sides without pawns: White, the colours swapped as above); the value maps (flag bit 1) follow the Huffman parameters: for a win,
+; a loss, a cursed win and a blessed loss a length and the values (8-bit, or 16-bit with flag bit 4), the stored symbol indexing
+; the map; a win (flag bit 2 clear) or a loss (bit 3 clear) stored in moves and every cursed win or blessed loss are doubled to
+; plies (tb_rawz).
 ;
 ; Decompression (tb_dec).  The index selects a block through the sparse index (one entry per 2^span values, pointing at the value
 ; in the middle of its range) and the block lengths.  A block is a stream of canonical Huffman codes, most significant bit first;
@@ -67,7 +73,8 @@
 %define TBE_SYM  55                 ;   byte: 1 = both sides have the same men (one table per file, White to move)
 %define TBE_PC0  56                 ;   byte: pawns of the leading colour (the side with fewer pawns, but at least one)
 %define TBE_PC1  57                 ;   byte: pawns of the other colour
-%define TBE_WOK  58                 ;   byte: 1 = the WDL decoder data of this class are ready (tb_parse_w)
+%define TBE_WOK  58                 ;   byte: 1 = the WDL decoder data of this class are ready (tb_parse)
+%define TBE_ZOK  59                 ;   byte: 1 = the DTZ decoder data are ready (must follow TBE_WOK)
 %define TB_NPD   12                 ; decoder records per class: WDL side s, file f at s * 4 + f; DTZ file f at 8 + f
 %define TB_PDSZ  384                ; one decoder record (tb_pd):
 %define TBP_FL   0                  ;   byte: table flags (bit 7: one value for every position)
@@ -90,7 +97,10 @@
 %define TBP_NSPR 144                ;   dword: sparse index entries
 %define TBP_NBL  148                ;   dword: block length entries (blocks + padding)
 %define TBP_BASE 152                ;   TB_MAXNL qwords: lowest code of every length, left-aligned in 64 bits
+%define TBP_MAPI 344                ;   4 words (DTZ, flag bit 1): start of the value map of a win, a loss, a cursed win, a blessed
+                                    ;   loss, counted from TBP_MAP in bytes (16-bit values with flag bit 4: in words), plus one
 %define TBP_END  352                ;   qword: end of the file (reads of a damaged table stay inside it)
+%define TBP_MAP  360                ;   qword: (DTZ) the value maps
 %define TB_MAXNL 24
 %define TB_SLPOOL 4194304           ; bytes for the symlen arrays of all tables (3 .. 5 men need 2.4 MB)
 %define TB_MAGW  0x5D23E871         ; first 4 bytes of a WDL file (little endian)
@@ -132,6 +142,11 @@ tbs_tb:     db "tb "
 tbs_tb_l    equ $-tbs_tb
 tbs_empty:  db "<empty>",0
 tbs_dot:    db "."
+tbs_wmap:   db 1, 3, 0, 2, 0        ; WDL value + 2 -> value map: 0 win, 1 loss, 2 cursed win, 3 blessed loss
+tbs_rawz:   db "tbrawz "
+tbs_rawz_l  equ $-tbs_rawz
+tbs_other:  db "other",10
+tbs_other_l equ $-tbs_other
 tbs_ext:    db "rtbw", "rtbz"
 tbs_pc:     db "QRBNP"              ; piece letters in name order, with the shift of their count in a side code
 tbs_pcsh:   db 8, 6, 4, 2, 0
@@ -412,7 +427,8 @@ tb_add:
     shr eax, 7                      ; entry number (TB_ESZ = 128)
     imul eax, eax, TB_NPD*TB_PDSZ
     lea r8, [tb_pd+rax]
-    call tb_parse_w
+    xor esi, esi
+    call tb_parse
     movzx eax, byte [tb_ms+r12]     ; tb_idx: White = second side (colours swapped) first, then White = first side, so that
     imul eax, eax, 56               ; a class with equal sides keeps the unswapped entry
     movzx ecx, byte [tb_ms+r13]
@@ -436,6 +452,10 @@ tb_add:
     mov [rbp+TBE_ZB], rax
     mov [rbp+TBE_ZS], rdx
     inc dword [tb_nz]
+    imul eax, ebx, TB_NPD*TB_PDSZ   ; (rbx = entry number + 1 here)
+    lea r8, [tb_pd+rax-TB_NPD*TB_PDSZ+8*TB_PDSZ]
+    mov esi, 1
+    call tb_parse
 .r: ret
 .full:
     OBS tbs_full, tbs_full_l
@@ -676,6 +696,11 @@ tb_info:
     imul eax, ebx, TB_ESZ
     movzx eax, byte [tb_ent+rax+TBE_WOK]
     call ob_num
+    mov al, ' '
+    call ob_ch
+    imul eax, ebx, TB_ESZ
+    movzx eax, byte [tb_ent+rax+TBE_ZOK]
+    call ob_num
     mov al, 10
     call ob_ch
     call ob_flush
@@ -884,22 +909,26 @@ tb_tabinit:
     pop rbx
     ret
 
-; tb_parse_w(rbp = tb_ent entry of a class whose WDL file is mapped, r8 = its tb_pd records): reads the decoder data of the WDL
-; file (see the header) and sets TBE_WOK; an inconsistent file is reported ("info string Syzygy: invalid table <name>.rtbw").
-; A class with pawns has a table per file of the leading pawn (a .. d), the tables of one file next to each other.
+; tb_parse(rbp = tb_ent entry of a class whose file is mapped, r8 = the decoder record of its first table (WDL: side 0, file a;
+; DTZ: file a = record 8), esi = 0 for the WDL file, 1 for the DTZ file): reads the decoder data of the file (see the header) and
+; sets TBE_WOK / TBE_ZOK; an inconsistent file is reported ("info string Syzygy: invalid table <name>.rtbw / .rtbz").  A class with
+; pawns has a table per file of the leading pawn (a .. d), the tables of one file next to each other.  A DTZ file holds one side
+; to move per table (flag bit 0) and, after the Huffman parameters, the value maps of the tables with flag bit 1.
 ; clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
-tb_parse_w:
+tb_parse:
     push rbx
     push rbp
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 8                      ; [rsp] = 1: pawns on both sides (two pawn groups), [rsp+4] = tables in the file
-    mov byte [rbp+TBE_WOK], 0
-    mov r14, r8                     ; r14 = records of the class
-    mov rbx, [rbp+TBE_WB]
-    mov r15, [rbp+TBE_WS]
+    sub rsp, 16                     ; [rsp] = 1: pawns on both sides (two pawn groups), [rsp+4] = tables in the file, [rsp+8] = file kind
+    mov [rsp+8], esi
+    mov byte [rbp+TBE_WOK+rsi], 0
+    mov r14, r8                     ; r14 = record of the first table
+    shl esi, 4                      ; TBE_ZB / TBE_ZS follow TBE_WB / TBE_WS at +16
+    mov rbx, [rbp+TBE_WB+rsi]
+    mov r15, [rbp+TBE_WS+rsi]
     lea r15, [rbx+r15-16]           ; r15 = end of the data (the checksum follows)
     add rbx, 4
     movzx eax, byte [rbx]           ; flags of the file
@@ -922,8 +951,11 @@ tb_parse_w:
 .pp:mov [rsp], eax
     movzx r12d, byte [rbp+TBE_SYM]
     xor r12d, 1
-    inc r12d                        ; r12 = sides: 1 or 2
-    mov eax, 1
+    inc r12d                        ; r12 = sides: 1 or 2 (a DTZ file: 1)
+    cmp dword [rsp+8], 0
+    je .sd
+    mov r12d, 1
+.sd:mov eax, 1
     cmp byte [rbp+TBE_PAWN], 0
     je .nf
     mov eax, 4
@@ -957,8 +989,11 @@ tb_parse_w:
     mov edx, eax
     and eax, 15
     mov [rdi+TBP_PCS+rcx], al
+    cmp r12d, 1
+    je .pc1                         ; one side: the high nibbles are not used (and record + 4 is not this file's)
     shr edx, 4
     mov [rdi+4*TB_PDSZ+TBP_PCS+rcx], dl
+.pc1:
     inc ecx
     cmp ecx, r8d
     jb .pc
@@ -998,6 +1033,64 @@ tb_parse_w:
     inc r13d
     cmp r13d, [rsp+4]
     jb .sz
+    cmp dword [rsp+8], 0
+    je .nomap
+    mov r9, rbx                     ; DTZ: the value maps
+    xor r13d, r13d
+.mp:mov eax, r13d
+    call .rec
+    mov [rdi+TBP_MAP], r9
+    movzx eax, byte [rdi+TBP_FL]
+    test al, 2
+    jz .mpn
+    test al, 16
+    jz .mn
+    test bl, 1                      ; 16-bit values: from an even address
+    jz .mw
+    inc rbx
+.mw:xor ecx, ecx
+.mw1:
+    mov rax, rbx
+    sub rax, r9
+    shr rax, 1
+    inc rax
+    cmp rax, 0xFFFF
+    ja .bad
+    mov [rdi+TBP_MAPI+rcx*2], ax
+    lea rax, [rbx+2]
+    cmp rax, r15
+    ja .bad
+    movzx eax, word [rbx]
+    lea rbx, [rbx+rax*2+2]
+    inc ecx
+    cmp ecx, 4
+    jb .mw1
+    jmp .mpn
+.mn:xor ecx, ecx
+.mn1:
+    mov rax, rbx
+    sub rax, r9
+    inc rax
+    cmp rax, 0xFFFF
+    ja .bad
+    mov [rdi+TBP_MAPI+rcx*2], ax
+    cmp rbx, r15
+    jae .bad
+    movzx eax, byte [rbx]
+    lea rbx, [rbx+rax+1]
+    inc ecx
+    cmp ecx, 4
+    jb .mn1
+.mpn:
+    cmp rbx, r15
+    ja .bad
+    inc r13d
+    cmp r13d, [rsp+4]
+    jb .mp
+    test bl, 1
+    jz .nomap
+    inc rbx
+.nomap:
     xor r13d, r13d
 .sp:mov eax, r13d                   ; sparse indexes
     call .rec
@@ -1034,9 +1127,10 @@ tb_parse_w:
     jb .dt
     cmp rbx, r15
     ja .bad
-    mov byte [rbp+TBE_WOK], 1
+    mov eax, [rsp+8]
+    mov byte [rbp+TBE_WOK+rax], 1
 .out:
-    add rsp, 8
+    add rsp, 16
     pop r15
     pop r14
     pop r13
@@ -1065,7 +1159,10 @@ tb_parse_w:
     jmp .bn
 .bp:call ob_str
     OBS tbs_dot, 1
-    OBS tbs_ext, 4
+    mov esi, [rsp+8]
+    lea rsi, [tbs_ext+rsi*4]
+    mov ecx, 4
+    call ob_str
     mov al, 10
     call ob_ch
     call ob_flush
@@ -1428,18 +1525,96 @@ tb_symlen:
     pop rbx
     ret
 
-; tb_raw(rsi = position: byte men n, byte side to move 0 / 1, n piece codes (+2), n squares 0 .. 63 a1 = 0 (+10)): the value the
-; WDL table stores for the position, side-to-move view -2 .. 2 (no capture resolution: positions whose best move is a capture or
-; en passant may hold any value).  -> eax = value, edx = 0, or edx = 1 when there is no table (or no decoder yet).
-; Read-only on the shared data: callable from any thread.  clobbers rax rcx rdx rdi r8 r9 r10 r11
+; A position for the decoder (tb_raw, tb_rawz, tb_locate): byte men n, byte side to move 0 / 1, n piece codes (+2), n squares
+; 0 .. 63, a1 = 0 (+10); the men in any order.
+
+; tb_raw(rsi = position): the value the WDL table stores for the position, side-to-move view -2 .. 2 (no capture resolution:
+; positions whose best move is a capture or en passant may hold any value).  -> eax = value, edx = 0, or edx = 1 when there is no
+; table (or no decoder).  Read-only on the shared data: callable from any thread.  clobbers rax rcx rdx rdi r8 r9 r10 r11
 tb_raw:
+    xor edi, edi
+    call tb_locate
+    test edx, edx
+    jnz .f
+    call tb_dec
+    test edx, edx
+    jnz .f
+    cmp eax, 4                      ; a WDL value is 0 .. 4 before the shift
+    ja .f
+    sub eax, 2
+    ret
+.f: xor eax, eax
+    mov edx, 1
+    ret
+
+; tb_rawz(rsi = position, ecx = WDL value of the position -2, -1, 1, 2): the distance the DTZ table stores for it, in plies (a
+; win or loss stored in moves is doubled, a cursed win or blessed loss always is), before the correction of +1 of a probe.
+; -> eax = distance, edx = 0; edx = 2 when the table holds the other side to move; edx = 1 when there is no table (or no
+; decoder), for a WDL value 0 and for inconsistent data.  Read-only on the shared data.  clobbers rax rcx rdx rdi r8 r9 r10 r11
+tb_rawz:
+    push rbx
+    lea ebx, [rcx+2]                ; rbx = WDL value + 2
+    cmp ebx, 4
+    ja .f
+    cmp ebx, 2
+    je .f
+    mov edi, 1
+    call tb_locate
+    test edx, edx
+    jnz .r
+    call tb_dec
+    test edx, edx
+    jnz .f
+    movzx ecx, byte [rdi+TBP_FL]
+    test cl, 2
+    jz .pl
+    movzx edx, byte [tbs_wmap+rbx]  ; the value map of this WDL value
+    movzx edx, word [rdi+TBP_MAPI+rdx*2]
+    add edx, eax
+    mov r8, [rdi+TBP_MAP]
+    test cl, 16
+    jz .mn
+    lea r9, [r8+rdx*2]              ; 16-bit values
+    lea r10, [r9+2]
+    cmp r10, [rdi+TBP_END]
+    ja .f
+    movzx eax, word [r9]
+    jmp .pl
+.mn:lea r9, [r8+rdx]                ; 8-bit values
+    cmp r9, [rdi+TBP_END]
+    jae .f
+    movzx eax, byte [r9]
+.pl:cmp ebx, 4                      ; plies: a win stored in moves (flag bit 2 clear), a loss in moves (bit 3 clear), and every
+    jne .p2                         ; cursed win or blessed loss are doubled
+    test cl, 4
+    jnz .ok
+    jmp .dbl
+.p2:test ebx, ebx
+    jne .dbl
+    test cl, 8
+    jnz .ok
+.dbl:
+    add eax, eax
+.ok:xor edx, edx
+.r: pop rbx
+    ret
+.f: xor eax, eax
+    mov edx, 1
+    pop rbx
+    ret
+
+; tb_locate(rsi = position, edi = 0 WDL / 1 DTZ) -> rdi = decoder record of the table and rax = index of the position, edx = 0;
+; edx = 1: no table or no decoder; edx = 2 (DTZ): the table holds the other side to move.  Read-only on the shared data.
+; clobbers rax rcx rdx rdi r8 r9 r10 r11
+tb_locate:
     push rbx
     push rbp
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 32                     ; [rsp] piece codes, [rsp+8] squares, both in index order
+    sub rsp, 32                     ; [rsp] piece codes, [rsp+8] squares, both in index order, [rsp+20] = file kind
+    mov [rsp+20], edi
     movzx r15d, byte [rsi]          ; r15 = men
     cmp r15d, 3
     jb .fail
@@ -1490,7 +1665,8 @@ tb_raw:
     mov ebx, eax                    ; rbx = entry number
     imul ebp, eax, TB_ESZ
     add rbp, tb_ent
-    cmp byte [rbp+TBE_WOK], 0
+    movzx eax, byte [rsp+20]
+    cmp byte [rbp+TBE_WOK+rax], 0
     je .fail
     movzx eax, byte [rsi+1]         ; side to move
     movzx ecx, byte [rbp+TBE_SYM]
@@ -1504,7 +1680,10 @@ tb_raw:
     mov dword [rsp+16], 0           ; [rsp+18] = leading pawns, [rsp+19] = 1: a second pawn group
     imul eax, ebx, TB_NPD*TB_PDSZ
     lea rdi, [tb_pd+rax]            ; rdi = records of the class
-    cmp byte [rbp+TBE_PAWN], 0
+    cmp byte [rsp+20], 0
+    je .wd
+    add rdi, 8*TB_PDSZ              ; DTZ: records 8 .. 11
+.wd:cmp byte [rbp+TBE_PAWN], 0
     jne .pw
     xor ecx, ecx
 .cp:movzx eax, byte [rsi+2+rcx]
@@ -1516,13 +1695,22 @@ tb_raw:
     inc ecx
     cmp ecx, r15d
     jb .cp
-    cmp byte [rbp+TBE_SYM], 0       ; record of the side to move
+    cmp byte [rsp+20], 0            ; record of the side to move (WDL with two sides)
+    jne .p2
+    cmp byte [rbp+TBE_SYM], 0
     jne .p1
     test r13d, r13d
     jz .p1
     add rdi, 4*TB_PDSZ
 .p1:xor ecx, ecx
     jmp .p0
+.p2:cmp byte [rbp+TBE_SYM], 0       ; DTZ without pawns: equal sides store either side to move (colours swapped above)
+    jne .p1
+    movzx eax, byte [rdi+TBP_FL]
+    and eax, 1
+    cmp eax, r13d
+    jne .oth
+    jmp .p1
 .pw:movzx r9d, byte [rdi+TBP_PCS]   ; pawns: the leading pawns first (their code is the first of the table)
     xor r9d, edx                    ; r9 = their code on the board
     xor r8d, r8d
@@ -1582,12 +1770,21 @@ tb_raw:
     jbe .f0
     xor eax, 7
 .f0:xor ecx, ecx
+    cmp byte [rsp+20], 0
+    jne .s0
     cmp byte [rbp+TBE_SYM], 0
     jne .s0
     mov ecx, r13d
 .s0:lea eax, [rax+rcx*4]
     imul eax, eax, TB_PDSZ
     add rdi, rax
+    cmp byte [rsp+20], 0            ; DTZ with pawns: the table of this file holds one side to move (flag bit 0)
+    je .s1
+    movzx eax, byte [rdi+TBP_FL]
+    and eax, 1
+    cmp eax, r13d
+    jne .oth
+.s1:
     cmp byte [rbp+TBE_PC1], 0
     setne byte [rsp+19]
     movzx ecx, byte [rsp+18]        ; the other men from here
@@ -1834,15 +2031,12 @@ tb_raw:
     cmp r13d, 8
     jb .gr
 .gd:mov rax, r14
-    call tb_dec
-    test edx, edx
-    jnz .fail
-    cmp eax, 4                      ; a WDL value is 0 .. 4 before the shift
-    ja .fail
-    sub eax, 2
+    xor edx, edx
+    jmp .out
+.oth:
+    mov edx, 2
     jmp .out
 .fail:
-    xor eax, eax
     mov edx, 1
 .out:
     add rsp, 32
@@ -2002,13 +2196,13 @@ tb_dec:
     mov edx, 1
     jmp .out
 
-; tb_cmdraw: console command "tbraw": "tbraw <value>" of the WDL table for the current position (tb_raw), or "tbraw fail".
-tb_cmdraw:
-    sub rsp, 24
-    mov byte [rsp], 0
+; tb_curpos(rdi = position buffer, 18 bytes): the current position of the console (unit 0) in decoder form.  -> eax = 1, or 0 when
+; it has more than TB_MEN men.  clobbers rax rcx rdx r8 r9
+tb_curpos:
+    mov byte [rdi], 0
     mov eax, [stm]
     shr eax, 3
-    mov [rsp+1], al
+    mov [rdi+1], al
     mov ecx, 1                      ; piece codes 1 .. 14
 .p: mov rdx, [bbp+rcx*8]
 .b: test rdx, rdx
@@ -2016,16 +2210,28 @@ tb_cmdraw:
     bsf rax, rdx
     lea r8, [rdx-1]
     and rdx, r8
-    movzx r9d, byte [rsp]
+    movzx r9d, byte [rdi]
     cmp r9d, TB_MEN
-    jae .fl
-    mov [rsp+2+r9], cl
-    mov [rsp+10+r9], al
-    inc byte [rsp]
+    jae .no
+    mov [rdi+2+r9], cl
+    mov [rdi+10+r9], al
+    inc byte [rdi]
     jmp .b
 .pn:inc ecx
     cmp ecx, 15
     jb .p
+    mov eax, 1
+    ret
+.no:xor eax, eax
+    ret
+
+; tb_cmdraw: console command "tbraw": "tbraw <value>" of the WDL table for the current position (tb_raw), or "tbraw fail".
+tb_cmdraw:
+    sub rsp, 24
+    mov rdi, rsp
+    call tb_curpos
+    test eax, eax
+    jz .fl
     mov rsi, rsp
     call tb_raw
     push rax
@@ -2044,6 +2250,59 @@ tb_cmdraw:
 .f2:OBS tbs_fail, tbs_fail_l
 .e: call ob_flush
     add rsp, 24
+    ret
+
+; tb_cmdrawz: console command "tbrawz <wdl>" (wdl = -2, -1, 1 or 2): "tbrawz <distance>" of the DTZ table for the current position
+; (tb_rawz), "tbrawz other" when the table holds the other side to move, or "tbrawz fail".
+tb_cmdrawz:
+    push rbx
+    sub rsp, 32
+    mov rsi, linebuf+6              ; the argument
+    xor ebx, ebx
+.s: cmp byte [rsi], ' '
+    jne .sg
+    inc rsi
+    jmp .s
+.sg:xor edx, edx
+    cmp byte [rsi], '-'
+    jne .d
+    inc edx
+    inc rsi
+.d: movzx eax, byte [rsi]
+    sub eax, '0'
+    cmp eax, 9
+    ja .fl
+    test edx, edx
+    jz .d1
+    neg eax
+.d1:mov ebx, eax                    ; rbx = WDL value
+    mov rdi, rsp
+    call tb_curpos
+    test eax, eax
+    jz .fl
+    mov rsi, rsp
+    mov ecx, ebx
+    call tb_rawz
+    push rax
+    push rdx
+    OBS tbs_rawz, tbs_rawz_l
+    pop rdx
+    pop rax
+    cmp edx, 2
+    je .ot
+    test edx, edx
+    jnz .f2
+    call ob_num
+    mov al, 10
+    call ob_ch
+    jmp .e
+.ot:OBS tbs_other, tbs_other_l
+    jmp .e
+.fl:OBS tbs_rawz, tbs_rawz_l
+.f2:OBS tbs_fail, tbs_fail_l
+.e: call ob_flush
+    add rsp, 32
+    pop rbx
     ret
 
 %endif                              ; UNIT == 0

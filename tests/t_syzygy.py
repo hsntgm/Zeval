@@ -22,15 +22,21 @@ Part 2 (the WDL tables), --raw N:
             side to move: the console command "tbraw" (the value the WDL table stores, no capture resolution) must equal
             python-chess's probe_wdl_table on every position; every class with a WDL file must be ready (--expect-ready)
 
-  damaged   (--fuzz N) N copies of small WDL files with random bytes changed after the magic number (the size stays valid): the
-            engine must neither crash nor hang while it reads them and answers 300 "tbraw" probes per copy (a value or "fail")
+  dtz       (--dtz N) N random legal positions of every class, each probed with the WDL values -2, -1, 1, 2: the console command
+            "tbrawz <wdl>" (the distance the DTZ table stores, in plies) must equal python-chess's probe_dtz_table, "other" where
+            the table holds the other side to move
+  damaged   (--fuzz N) N copies of small WDL files and of small DTZ files with random bytes changed after the magic number (the
+            size stays valid): the engine must neither crash nor hang while it reads them and answers 300 "tbraw" / "tbrawz"
+            probes per copy (a value, "other" or "fail")
 
-usage: python3 tests/t_syzygy.py --tb DIR [--engine ./zeval] [--keep] [--raw N] [--fuzz N] [--workers W] [--seed S] [--skip-files]
+usage: python3 tests/t_syzygy.py --tb DIR [--engine ./zeval] [--keep] [--raw N] [--dtz N] [--fuzz N] [--workers W] [--seed S]
+                                [--skip-files]
   --tb DIR   directory with the Syzygy files of 3 .. 5 men (.rtbw; .rtbz optional), e.g. 145 WDL files
   --raw N    positions per class for the raw table check (0 = skip; needs python-chess)
   --expect-ready all | nopawns   the classes whose decoder must be ready (default all)
+  --dtz N    positions per class for the DTZ table check (0 = skip; needs the .rtbz files and python-chess)
   --fuzz N   damaged copies per file for the robustness check (0 = skip)
-  --skip-files  only the raw and fuzz checks
+  --skip-files  only the raw, dtz and fuzz checks
 Exit code 0 = all passed, 1 = a check failed, 2 = engine error / not a SYZYGY build."""
 import argparse, os, random, re, shutil, subprocess, sys, tempfile
 from multiprocessing import Pool
@@ -149,6 +155,43 @@ def raw_class(args):
     return name, len(fens), bad
 
 
+def dtz_class(args):
+    """worker: (engine, tbdir, class, n, seed) -> (class, probes, mismatches)"""
+    import chess, chess.syzygy
+    eng, tbdir, name, n, seed = args
+    fens = random_positions(name, n, seed)
+    tb = chess.syzygy.open_tablebase(tbdir)
+    ref = []
+    cmds = ["setoption name SyzygyPath value " + tbdir]
+    for f in fens:
+        bd = chess.Board(f)
+        cmds.append("position fen " + f)
+        for w in (-2, -1, 1, 2):
+            v, ok = tb.probe_dtz_table(bd, w)
+            ref.append((f, w, "other" if ok == -1 else str(v)))
+            cmds.append(f"tbrawz {w}")
+    got = [ln.split()[1] for ln in run(eng, cmds, timeout=3600) if ln.startswith("tbrawz ")]
+    bad = [(f, w, g, r) for (f, w, r), g in zip(ref, got) if g != r]
+    if len(got) != len(ref):
+        bad.append(("(count)", len(got), len(ref)))
+    return name, len(ref), bad
+
+
+def check_dtz(eng, tbdir, n, workers, seed):
+    head, tabs = tbinfo(run(eng, [setpath(tbdir), "tbinfo"]))
+    ready = sorted(k for k, v in tabs.items() if len(v) > 3 and v[3] == 1)
+    withz = sorted(k for k, v in tabs.items() if v[1] > 0)
+    check(ready == withz, f"dtz: decoder ready for {len(ready)} of the {len(withz)} classes with a DTZ file")
+    tot = nbad = 0
+    with Pool(workers) as pool:
+        for name, cnt, bad in pool.imap_unordered(dtz_class, [(eng, tbdir, c, n, seed) for c in ready]):
+            tot += cnt
+            nbad += len(bad)
+            if bad:
+                print(f"FAIL dtz {name}: {len(bad)} of {cnt}, e.g. {bad[:3]}")
+    check(nbad == 0, f"dtz: {tot} probes of {len(ready)} classes, {nbad} differ from probe_dtz_table")
+
+
 def check_raw(eng, tbdir, n, workers, seed, expect):
     head, tabs = tbinfo(run(eng, [setpath(tbdir), "tbinfo"]))
     ready = sorted(k for k, v in tabs.items() if v[2] == 1)
@@ -171,8 +214,13 @@ def check_fuzz(eng, tbdir, n, seed, tmp, names):
     small = [x for x in by_size if "P" not in x][:6] + [x for x in by_size if "P" in x][:6]
     crashes = 0
     runs = 0
-    for name in small:
-        data = open(os.path.join(tbdir, name + ".rtbw"), "rb").read()
+    jobs = [(name, "rtbw") for name in small]
+    zsmall = [x for x in sorted(names, key=lambda x: os.path.getsize(os.path.join(tbdir, x + ".rtbz")))
+              if os.path.exists(os.path.join(tbdir, x + ".rtbz"))] if all(
+        os.path.exists(os.path.join(tbdir, x + ".rtbz")) for x in names[:1]) else []
+    jobs += [(name, "rtbz") for name in ([x for x in zsmall if "P" not in x][:6] + [x for x in zsmall if "P" in x][:6])]
+    for name, ext in jobs:
+        data = open(os.path.join(tbdir, name + "." + ext), "rb").read()
         fens = random_positions(name, 300, seed)
         for k in range(n):
             d = os.path.join(tmp, f"fuzz_{name}_{k}")
@@ -182,21 +230,27 @@ def check_fuzz(eng, tbdir, n, seed, tmp, names):
             for _ in range(rnd.randint(1, 6)):
                 pos = rnd.randrange(4, hdr) if rnd.random() < 0.7 else rnd.randrange(4, len(b) - 16)
                 b[pos] = rnd.randrange(256)
-            open(os.path.join(d, name + ".rtbw"), "wb").write(bytes(b))
+            open(os.path.join(d, name + "." + ext), "wb").write(bytes(b))
+            if ext == "rtbz":                                  # a DTZ file needs its WDL file
+                place(os.path.join(tbdir, name + ".rtbw"), os.path.join(d, name + ".rtbw"))
             cmds = [setpath(d)]
             for f in fens:
-                cmds += ["position fen " + f, "tbraw"]
+                cmds += ["position fen " + f] + (["tbraw"] if ext == "rtbw" else ["tbrawz 2", "tbrawz -1"])
             try:
                 out = run(eng, cmds, timeout=120)
-                ans = [ln for ln in out if ln.startswith("tbraw ")]
-                ok = len(ans) == len(fens) and all(re.fullmatch(r"tbraw (fail|-?[0-2])", x) for x in ans)
+                if ext == "rtbw":
+                    ans = [ln for ln in out if ln.startswith("tbraw ")]
+                    ok = len(ans) == len(fens) and all(re.fullmatch(r"tbraw (fail|-?[0-2])", x) for x in ans)
+                else:
+                    ans = [ln for ln in out if ln.startswith("tbrawz ")]
+                    ok = len(ans) == 2 * len(fens) and all(re.fullmatch(r"tbrawz (fail|other|\d+)", x) for x in ans)
             except subprocess.TimeoutExpired:
                 ok = False
             runs += 1
             if not ok:
                 crashes += 1
                 if crashes <= 3:
-                    keep = os.path.join(tmp, "..", f"t_syzygy_fuzz_{name}_{k}.rtbw")
+                    keep = os.path.join(tmp, "..", f"t_syzygy_fuzz_{name}_{k}.{ext}")
                     open(keep, "wb").write(bytes(b))
                     print(f"FAIL damaged {name} copy {k}: no complete answer (file kept: {os.path.abspath(keep)})")
             shutil.rmtree(d, ignore_errors=True)
@@ -210,6 +264,7 @@ def main():
     ap.add_argument("--keep", action="store_true", help="keep the temporary directories")
     ap.add_argument("--raw", type=int, default=0)
     ap.add_argument("--fuzz", type=int, default=0)
+    ap.add_argument("--dtz", type=int, default=0)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--expect-ready", default="all", choices=["all", "nopawns"])
@@ -224,6 +279,8 @@ def main():
     if a.skip_files:
         if a.raw:
             check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
+        if a.dtz:
+            check_dtz(eng, tbdir, a.dtz, a.workers, a.seed)
         if a.fuzz:
             tmp = tempfile.mkdtemp(prefix="t_syzygy_")
             try:
@@ -373,6 +430,8 @@ def main():
             p.stdin.write("quit\n"); p.stdin.flush(); p.wait(timeout=60)
         if a.raw:
             check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
+        if a.dtz:
+            check_dtz(eng, tbdir, a.dtz, a.workers, a.seed)
         if a.fuzz:
             check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, sorted(W))
     finally:
