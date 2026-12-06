@@ -13,6 +13,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |
 | `gen_kpk.py` | Generates or checks the king + pawn vs king bitbase in `src/eval.asm`. | `python3` |
 | `spsa.py` | SPSA tuning of the search and evaluation constants of a `-DTUNE` build. | `python3`, `python-chess` |
+| `check_decb.py` | Checks that every comparison with `MATEB` in the sources is marked: `; DECB` (the decided bound, `TB_DECB` in the tablebase build) or `; MATEB:mate` (a true mate). | `python3` |
 | `tb_calibrate.py` | Measures the static evaluation against Syzygy tablebase verdicts, class by class. | `python3`, `python-chess`, Syzygy WDL files |
 
 "The build toolchain" is what `build/build.sh` needs: Linux with `nasm`, `ld`, `lld-link`, `llvm-dlltool` and `llvm-rc`.

@@ -625,9 +625,10 @@ smp_stop:
 ; a fixed-depth search stays the main thread's own result.
 ;   vote(move) = sum over the candidates that chose that move of (rootscore - lowest rootscore + 14)
 ;   best = the first candidate (the main thread when it has a result), then for every other candidate t:
-;     best has a mate score (|score| > MATEB):  t replaces it only with a higher mate score (a shorter mate, or a longer way to be mated)
-;     otherwise:  t replaces it when t has a winning mate score, or when t's score is not a losing mate score and vote(t) > vote(best), or the votes
-;                 are equal and t's root line is longer.  (A losing mate score never replaces a normal score: at the root it can be a fail-high
+;     best has a decided score (|score| > DECB: a mate, or with tables a tablebase result):  t replaces it only with a higher decided score
+;     (a shorter mate, or a longer way to be mated)
+;     otherwise:  t replaces it when t has a winning decided score, or when t's score is not a losing decided score and vote(t) > vote(best), or the votes
+;                 are equal and t's root line is longer.  (A losing decided score never replaces a normal score: at the root it can be a fail-high
 ;                 bound.)
 ; When a helper wins, its rootbest / rootscore / root line / seldepth are copied into unit 0 (bestmove, ponder move and the last info line agree), and
 ; tm_prev takes its score.  Keeps rbx, rbp, r12 .. r15.  Clears smp_last.
@@ -685,22 +686,22 @@ smp_vote:
     mov rsi, [unit_tab+r14*8]       ; rsi = block of best
     mov eax, [rbp + rootscore - tlb_0]   ; eax = score(t)
     mov edx, [rsi + rootscore - tlb_0]   ; edx = score(best)
-    mov edi, edx                    ; |score(best)| > MATEB ?
+    mov edi, edx                    ; |score(best)| > DECB ?
     neg edi
     cmovl edi, edx
-    cmp edi, MATEB
+    cmp edi, DECB_P
     jle .nd
-    cmp eax, edx                    ; best is decided by a mate score: only a higher score replaces it
+    cmp eax, edx                    ; best has a decided score: only a higher score replaces it
     jle .keep
-    mov edi, eax                    ; ... and only another mate score
+    mov edi, eax                    ; ... and only another decided score
     neg edi
     cmovl edi, eax
-    cmp edi, MATEB
+    cmp edi, DECB_P
     jle .keep
     jmp .take
-.nd:cmp eax, MATEB                  ; t has a winning mate score
+.nd:cmp eax, DECB_P                 ; t has a winning decided score
     jg .take
-    cmp eax, -MATEB                 ; t has a losing mate score: never over a normal score
+    cmp eax, DECB_N                 ; t has a losing decided score: never over a normal score
     jl .keep
     mov edi, [rbp + rootbest - tlb_0]
     call .votes

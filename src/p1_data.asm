@@ -839,8 +839,41 @@ section .bss  align=64
 %define SYZYGY 0
 %endif
 %define TB_MEN   5                  ; most men (kings included) of the tables looked for
+%ifdef EVBOUND
+%ifndef EVBOUND_LIM
+%define EVBOUND_LIM (MATEB - MAXPLY - 1)  ; DECB: test build EVBOUND (src/eval.asm), the lowest decided score of the tablebase build
+%endif
+%ifdef EVALPROF
+%error "EVBOUND and EVALPROF both wrap eval: build them apart"
+%endif
+%endif
 %if SYZYGY && !BB
 %error "SYZYGY needs BB=1 (the tablebase code reads the bitboards)"
+%endif
+; ---- DECB: from this score on a result is decided (a mate; with tables also a tablebase win or loss, TBW - ply).  The search compares
+; ---- scores with DECB where it asks "decided?" (the TT stores such scores relative to the node; no pruning, static cutoff or eval
+; ---- estimate from them) and with MATEB where it means a mate (mate distance, the "mate" output, the stop on a proven mate).  Every
+; ---- MATEB in the search carries a comment "MATEB:mate" or "DECB" (tools/check_decb.py).
+; ----   SYZYGY 0: DECB = MATEB, the code is that of the build before DECB.
+; ----   SYZYGY 1: the shared variables tb_decb / tb_decbn (= -tb_decb, src/p8_tb.asm): MATEB while no table can be probed, so that the
+; ----   search without tables compares with the same numbers as the SYZYGY 0 build; TB_DECB = MATEB - MAXPLY - 1 with tables (the band
+; ----   TBW - ply, TBW = MATEB - 1, lies between TB_DECB and MATEB).
+;   DECB_P / DECB_N        the operand +DECB / -DECB of a cmp with a register
+;   DECB_CMPM mem, var     cmp dword mem, [var] (var = tb_decb or tb_decbn) through eax, saved (pop keeps the flags); SYZYGY 1 only
+%if SYZYGY
+%define TB_DECB  (MATEB - MAXPLY - 1)
+%define TBW      (MATEB - 1)
+%define DECB_P   [tb_decb]
+%define DECB_N   [tb_decbn]
+%macro DECB_CMPM 2
+    push rax
+    mov eax, %1
+    cmp eax, [%2]
+    pop rax
+%endmacro
+%else
+%define DECB_P   MATEB
+%define DECB_N   -MATEB
 %endif
 %define TB_MENS  "5"
 
@@ -1127,7 +1160,7 @@ SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mg
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if SYZYGY
-SHARED tb_raw, tb_rawz
+SHARED tb_raw, tb_rawz, tb_decb, tb_decbn
 %endif
 %if BB
 SHARED atab, rtab, btab, knight_att, king_att, patt_to, to7, k_nfa, k_nfh, k_r1, k_r3, k_r6, k_r8, k_nr1, k_nr8

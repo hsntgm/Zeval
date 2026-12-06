@@ -1615,11 +1615,11 @@ qsearch:
     mov rax, rdx                    ; score = bits 32-47 (i16)
     shr rax, 32
     movsx eax, ax
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB: a decided score is stored relative to the node
     jle .qm1
     sub eax, [ply]
     jmp .qm2
-.qm1:cmp eax, -MATEB
+.qm1:cmp eax, DECB_N
     jge .qm2
     add eax, [ply]
 .qm2:mov rcx, rdx                    ; flag = bits 56-63, bound = its low 2 bits
@@ -1833,11 +1833,11 @@ qsearch:
     jg .qfl
     mov ecx, 2
 .qfl:mov edx, eax
-    cmp edx, MATEB
+    cmp edx, DECB_P                 ; DECB
     jle .qs1
     add edx, [ply]
     jmp .qs2
-.qs1:cmp edx, -MATEB
+.qs1:cmp edx, DECB_N
     jge .qs2
     sub edx, [ply]
 .qs2:mov rax, [hashk]
@@ -2192,11 +2192,11 @@ search:
     mov rax, r12                    ; keep bound / score / depth of the hit for EVAL_TT, NMP_TTG, TTCUT_COND
     shr rax, 32
     movsx eax, ax
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB
     jle .tq1
     sub eax, [ply]
     jmp .tq2
-.tq1:cmp eax, -MATEB
+.tq1:cmp eax, DECB_N
     jge .tq2
     add eax, [ply]
 .tq2:mov [rbp+L_TTSC], eax
@@ -2236,11 +2236,11 @@ search:
     mov rax, r12
     shr rax, 32
     movsx eax, ax                   ; score
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB
     jle .m1
     sub eax, [ply]
     jmp .m2
-.m1:cmp eax, -MATEB
+.m1:cmp eax, DECB_N
     jge .m2
     add eax, [ply]
 .m2:mov rcx, r12
@@ -2428,9 +2428,9 @@ search:
     cmp dword [rbp+L_TTB], 0
     je .evtt0
     mov eax, [rbp+L_TTSC]
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB: a decided score is no estimate of the eval
     jge .evtt0
-    cmp eax, -MATEB
+    cmp eax, DECB_N
     jle .evtt0
     cmp eax, [rbp+L_SEVAL]
     jle .evtt1
@@ -2451,7 +2451,11 @@ search:
     cmp ecx, RAZOR_MAXD
     jg .nrazor
 %if RAZOR_MATE
-    cmp dword [rbp+L_ALPHA], MATEB  ; alpha is a mate score: eval + margin is always below it and qsearch cannot reach it
+%if SYZYGY
+    DECB_CMPM [rbp+L_ALPHA], tb_decb ; alpha is a decided score: eval + margin is always below it and qsearch cannot reach it
+%else
+    cmp dword [rbp+L_ALPHA], MATEB  ; DECB (SYZYGY 0): alpha is a mate score: eval + margin is always below it and qsearch cannot reach it
+%endif
     jge .nrazor
 %endif
     LOADT edx, 9, RAZOR_M
@@ -2502,10 +2506,17 @@ search:
     sub eax, edx
     cmp eax, [rbp+L_BETA]
     jl .rfpx
-    cmp dword [rbp+L_BETA], -MATEB
+%if SYZYGY
+    DECB_CMPM [rbp+L_BETA], tb_decbn ; beta a decided score: no static cutoff
     jle .rfpx
-    cmp dword [rbp+L_BETA], MATEB
+    DECB_CMPM [rbp+L_BETA], tb_decb
     jge .rfpx
+%else
+    cmp dword [rbp+L_BETA], -MATEB  ; DECB (SYZYGY 0)
+    jle .rfpx
+    cmp dword [rbp+L_BETA], MATEB   ; DECB (SYZYGY 0)
+    jge .rfpx
+%endif
 %if RFP_EXT
     mov eax, [rbp+L_BETA]           ; (661 * beta + 363 * eval) / 1024: never below beta here (eval >= beta + margin)
     imul eax, eax, 661
@@ -2521,6 +2532,13 @@ search:
     je .gen
     cmp dword [rbp+L_DEPTH], 3
     jl .gen
+%if SYZYGY
+    DECB_CMPM [rbp+L_BETA], tb_decbn ; beta in the band of tablebase losses (-MATEB < beta <= -DECB): no null move (a fail high
+    jg .nmpb                        ; there would be an unproven bound against a known loss); empty without tables
+    cmp dword [rbp+L_BETA], -MATEB  ; MATEB:mate (the mate band keeps the rule of the SYZYGY 0 build)
+    jg .gen
+.nmpb:
+%endif
 %if NMP_CUT
     cmp dword [rbp+L_CUT], 0        ; null move only at cut nodes
     je .gen
@@ -2615,7 +2633,7 @@ search:
     mov eax, [rbp+L_TMP]
     cmp eax, [rbp+L_BETA]
     jl .gen
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB: an unproven decided score from the null move: beta instead
     jl .nmpv
     mov eax, [rbp+L_BETA]
     mov [rbp+L_TMP], eax
@@ -2673,9 +2691,17 @@ search:
     cmp dword [rbp+L_DEPTH], PC_MIND
     jl .gen2
     mov eax, [rbp+L_BETA]
-    cmp eax, -MATEB
+    cmp eax, DECB_N                 ; DECB
     jle .gen2
-    cmp eax, MATEB - PC_M
+%if SYZYGY
+    push rcx
+    mov ecx, [tb_decb]
+    sub ecx, PC_M
+    cmp eax, ecx                    ; DECB - PC_M
+    pop rcx
+%else
+    cmp eax, MATEB - PC_M           ; DECB (SYZYGY 0)
+%endif
     jge .gen2
     add eax, PC_M
     mov [rbp+L_OALPHA], eax         ; pcBeta (L_OALPHA is set again after the move generation)
@@ -2772,7 +2798,7 @@ search:
     mov eax, [rbp+L_TMP]
     cmp eax, [rbp+L_OALPHA]
     jl .pcl
-    cmp eax, MATEB                  ; a mate score from a reduced search: no cut, the normal search decides
+    cmp eax, DECB_P                 ; DECB: a decided score from a reduced search: no cut, the normal search decides
     jge .pcl
     PCCNT 3
     PCDCNT 8
@@ -3091,7 +3117,11 @@ search:
     jne .nosee
     cmp dword [rbp+L_MCNT], 1
     jl .nosee                   ; never before one legal move has been searched
-    cmp dword [rbp+L_BEST], -MATEB
+%if SYZYGY
+    DECB_CMPM [rbp+L_BEST], tb_decbn ; every move so far loses a decided result: no pruning
+%else
+    cmp dword [rbp+L_BEST], -MATEB  ; DECB (SYZYGY 0)
+%endif
     jle .nosee
     mov ecx, [rbp+L_DEPTH]
     cmp ecx, SEE_MAXD
@@ -3155,7 +3185,11 @@ search:
 %endif
     cmp dword [rbp+L_MCNT], 0
     jle .nopp                   ; the move would be the first legal one (MCNT 1 after the make): never pruned
-    cmp dword [rbp+L_BEST], -MATEB
+%if SYZYGY
+    DECB_CMPM [rbp+L_BEST], tb_decbn ; every move so far loses a decided result: no pruning
+%else
+    cmp dword [rbp+L_BEST], -MATEB  ; DECB (SYZYGY 0)
+%endif
     jle .nopp
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 74, PR_MAXD           ; the same depth limit and count as the pruning after the make
@@ -3213,9 +3247,9 @@ search:
     jl .sex
     SECNT 3
     mov eax, [rbp+L_TTSC]
-    cmp eax, MATEB
+    cmp eax, DECB_P                 ; DECB
     jge .sex
-    cmp eax, -MATEB
+    cmp eax, DECB_N
     jle .sex
     mov eax, [itdepth]              ; no extension from ply 2 * (iteration depth) on
     add eax, eax
@@ -3389,7 +3423,11 @@ search:
     jne .nopr
     cmp dword [rbp+L_MCNT], 1
     jle .nopr
-    cmp dword [rbp+L_BEST], -MATEB
+%if SYZYGY
+    DECB_CMPM [rbp+L_BEST], tb_decbn ; every move so far loses a decided result: no pruning
+%else
+    cmp dword [rbp+L_BEST], -MATEB  ; DECB (SYZYGY 0)
+%endif
     jle .nopr
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 74, PR_MAXD
@@ -4397,7 +4435,7 @@ search:
 .cu0:mov edx, eax
     neg edx
     cmovs edx, eax
-    cmp edx, MATEB-MAXPLY
+    cmp edx, MATEB-MAXPLY           ; MATEB:mate (also excludes the tablebase band, which lies at or above MATEB - MAXPLY)
     jge .cun
     mov edx, eax
     sub edx, esi                    ; best - eval
@@ -4445,11 +4483,11 @@ search:
     pop rax
 %endif
     mov edx, eax
-    cmp edx, MATEB
+    cmp edx, DECB_P                 ; DECB
     jle .s1
     add edx, [ply]
     jmp .s2
-.s1:cmp edx, -MATEB
+.s1:cmp edx, DECB_N
     jge .s2
     sub edx, [ply]
 .s2:mov rax, [hashk]
@@ -4955,9 +4993,9 @@ print_info:
     OBS s_seldepth, 10
     mov eax, [seldep]
     call ob_num
-    cmp ebp, MATEB
+    cmp ebp, MATEB                  ; MATEB:mate (a tablebase score is printed as cp)
     jg .mate
-    cmp ebp, -MATEB
+    cmp ebp, -MATEB                 ; MATEB:mate (a tablebase score is printed as cp)
     jl .mated
     OBS s_score_cp, 10
     movsxd rax, ebp
@@ -5361,7 +5399,7 @@ think:
     cdq
     xor eax, edx
     sub eax, edx
-    cmp eax, MATEB
+    cmp eax, MATEB                  ; MATEB:mate (a mate distance; not a tablebase score)
     jle .nomate
     mov ecx, MATE
     sub ecx, eax

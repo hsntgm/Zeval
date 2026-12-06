@@ -1226,6 +1226,7 @@ do_setoption:
     mov eax, TB_MEN
 .tbl1:
     mov [tb_plimit], eax
+    call tb_setdecb
 %endif
 .ret:
     pop r13

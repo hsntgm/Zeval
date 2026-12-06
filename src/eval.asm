@@ -195,6 +195,9 @@
 ;   -DTUNE: KD_*, EV_LAZYT, EV_LAZYT2, IN_* (and EV_R50C of the search) are read from the option table T20 .. T39, SC_* from T40 .. T57,
 ;   instead of immediates.
 ;   EVALPROF   test builds only (-DEVALPROF): the main thread counts eval calls and their rdtsc cycles; console command "evalprof" prints them.
+;   EVBOUND    test builds only (-DEVBOUND): every evaluation checks |eval| < MATEB - MAXPLY - 1 (the lowest decided score of the tablebase
+;              build, TB_DECB in p1_data.asm; -DEVBOUND_LIM=n another limit, for the self-test) and ends the process with exit code 19 if
+;              not (tests/t_evbound.py)
 ; Console command "evalcfg" prints the evaluation switches of the build (bit mask EV_CFG below; tuner/check_eval.py reads it).
 ;   BP_MG / BP_EG / TEMPO  bishop pair (mg, eg; per side with >= 2 bishops, before the taper) and side-to-move bonus (after the taper).
 ; tuner/apply_params.py writes tuned values into pst_mg / pst_eg, evp and the BP_MG / BP_EG / TEMPO defaults below.
@@ -5933,6 +5936,15 @@ eval:
     mov eax, esi
     ret
 eval_core:
+%elifdef EVBOUND
+    call eval_core                  ; test build: |eval| must stay below the decided band of the tablebase build (exit code 19)
+    mov ecx, eax
+    neg ecx
+    cmovs ecx, eax
+    cmp ecx, EVBOUND_LIM
+    jge evbound_fail
+    ret
+eval_core:
 %endif
 %ifdef KS2VERIFY
 %if UNIT == 0
@@ -5982,6 +5994,15 @@ EVCODE 1
 eval:
 %ifdef EVALPROF
 eval_core:
+%elifdef EVBOUND
+    call eval_core                  ; test build: see the full evaluation above
+    mov ecx, eax
+    neg ecx
+    cmovs ecx, eax
+    cmp ecx, EVBOUND_LIM
+    jge evbound_fail
+    ret
+eval_core:
 %endif
     mov eax, [mgsc]
     mov ecx, [egsc]
@@ -6001,4 +6022,16 @@ eval_core:
     neg eax
 .w: add eax, TEMPO
     ret
+%endif
+
+%ifdef EVBOUND
+section .text
+evbound_fail:                       ; (test build) an evaluation reached the decided band: exit code 19
+%ifdef WIN
+    mov eax, 60                     ; exit -> ExitProcess
+%else
+    mov eax, 231                    ; exit_group
+%endif
+    mov edi, 19
+    syscall
 %endif

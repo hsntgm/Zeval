@@ -15,6 +15,8 @@ Part 1 (the table files):
   remap     setting the option 100 times does not leak mappings (Linux: /proc/<pid>/maps)
   index     (Linux, engine with symbols) tb_idx and tb_ms in the engine's memory (/proc/<pid>/mem) map every class and its colour
             swap to the right table
+  decb      (Linux, engine with symbols) the decided bound tb_decb / tb_decbn follows SyzygyPath and SyzygyProbeLimit: MATEB - MAXPLY - 1
+            when a table can be probed (tables found, limit at least 3), MATEB otherwise
 The test directories are made of hard links (copies where links are not possible) under a temporary directory.
 
 Part 2 (the WDL tables), --raw N:
@@ -587,6 +589,23 @@ def main():
                 used = sum(1 for k in range(56 * 56) if idx[2 * k] | idx[2 * k + 1])
                 check(ok and nent == len(W), f"index: tb_idx of the {nent} classes and their colour swaps")
                 check(used == sum(1 if n.split("v")[0] == n.split("v")[1] else 2 for n in W), f"index: no other tb_idx entry ({used})")
+
+                # the decided bound (src/p1_data.asm): TB_DECB = MATEB - MAXPLY - 1 when a table can be probed, else MATEB
+                def decb():
+                    sync()
+                    with open(f"/proc/{p.pid}/mem", "rb") as mem:
+                        mem.seek(adr["tb_decb"]); v = int.from_bytes(mem.read(4), "little", signed=True)
+                        mem.seek(adr["tb_decbn"]); n = int.from_bytes(mem.read(4), "little", signed=True)
+                    return v if n == -v else None
+                states = []
+                for cmd, want in ((None, 29671), ("setoption name SyzygyProbeLimit value 2", 29800),
+                                  ("setoption name SyzygyProbeLimit value 3", 29671), ("setoption name SyzygyProbeLimit value 0", 29800),
+                                  (setpath(""), 29800), ("setoption name SyzygyProbeLimit value 5", 29800), (setpath(tbdir), 29671),
+                                  (setpath(""), 29800)):
+                    if cmd:
+                        p.stdin.write(cmd + "\n")
+                    states.append(decb() == want)
+                check(all(states), f"decb: the decided bound follows SyzygyPath and SyzygyProbeLimit ({states})")
             except (KeyError, OSError) as e:
                 print(f"SKIP index: {e}")
             p.stdin.write("quit\n"); p.stdin.flush(); p.wait(timeout=60)

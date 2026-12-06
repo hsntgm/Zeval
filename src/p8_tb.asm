@@ -118,6 +118,8 @@ align 4
 tb_pdepth:  dd 1                    ; UCI SyzygyProbeDepth (1 .. 100)
 tb_r50:     dd 1                    ; UCI Syzygy50MoveRule (1 = true)
 tb_plimit:  dd TB_MEN               ; UCI SyzygyProbeLimit (0 .. TB_MEN)
+tb_decb:    dd MATEB                ; DECB of the search (p1_data.asm): MATEB, or TB_DECB while tables can be probed (tb_setdecb)
+tb_decbn:   dd -MATEB               ; -tb_decb (DECB)
 tbs_found:  db "info string Syzygy: "
 tbs_found_l equ $-tbs_found
 tbs_tabs:   db " tables ("
@@ -350,12 +352,29 @@ tb_scan:
     OBS tbs_men, tbs_men_l
     call ob_flush
 .done:
+    call tb_setdecb
     pop r15
     pop r14
     pop r13
     pop r12
     pop rbp
     pop rbx
+    ret
+
+; tb_setdecb: tb_decb = TB_DECB while a table can be probed (tables of at least 3 men found and SyzygyProbeLimit >= 3), MATEB
+; otherwise; tb_decbn = -tb_decb.  Called when SyzygyPath or SyzygyProbeLimit is set (never during a search).  clobbers eax ecx
+tb_setdecb:
+    mov eax, MATEB                  ; DECB without tables
+    mov ecx, [tb_max]
+    cmp ecx, [tb_plimit]
+    jbe .m
+    mov ecx, [tb_plimit]
+.m: cmp ecx, 3
+    jb .s
+    mov eax, TB_DECB
+.s: mov [tb_decb], eax
+    neg eax
+    mov [tb_decbn], eax
     ret
 
 ; tb_add(r12d = code of the first side, r13d = code of the second side, r14d / r15d = their piece counts): looks for the files of

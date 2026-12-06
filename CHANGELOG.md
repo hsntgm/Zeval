@@ -54,6 +54,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   reset the fifty-move counter and a one-ply search where the table holds the other side to move. Console commands `tbprobe`
   and `tbdtz`; `tests/t_syzygy.py --probe` compares them with python-chess's `probe_wdl` / `probe_dtz` (1.0 million positions
   and the special cases: no difference). The search does not probe yet.
+- **Syzygy tablebases, part 6:** the decided bound. The tablebase build will score a tablebase win just below the mates
+  (`MATEB` − 1 − ply), so the transposition table (scores stored relative to the node), the null move, ProbCut, razoring, reverse
+  futility, the pruning guards and the vote of the thread units now treat every \|score\| ≥ `MATEB` − `MAXPLY` − 1 as decided when
+  a table can be probed; the null move is not tried against a decided beta. Without a table the bound stays `MATEB`, so the search
+  is the same. The default build is byte-identical. New tests: `tests/t_syzygy_off.py` (the switch changes nothing else: 54 flag
+  sets byte-identical, golden references identical with the switch on, with and without tables), `tests/t_evbound.py` with the test
+  build `EVBOUND` (no evaluation of 28 evaluation flag sets reaches the band; the largest is 19018) and the lint
+  `tools/check_decb.py`.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain
