@@ -839,6 +839,9 @@ section .bss  align=64
 %define SYZYGY 0
 %endif
 %define TB_MEN   5                  ; most men (kings included) of the tables looked for
+%if SYZYGY && !BB
+%error "SYZYGY needs BB=1 (the tablebase code reads the bitboards)"
+%endif
 %define TB_MENS  "5"
 
 %if UNIT == 0

@@ -66,6 +66,7 @@ c_eval:       db "eval",0
 c_evalcfg:    db "evalcfg",0
 %if SYZYGY
 c_tbinfo:     db "tbinfo",0
+c_tbraw:      db "tbraw",0
 o_tbpath:     db "syzygypath",0
 o_tbdepth:    db "syzygyprobedepth",0
 o_tbr50:      db "syzygy50moverule",0
@@ -1686,7 +1687,13 @@ _start:
     jz .n7z
     call tb_info
     jmp .loop
-.n7z:
+.n7z:mov edi, c_tbraw                ; the WDL table value of the current position (src/p8_tb.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7y
+    call tb_cmdraw
+    jmp .loop
+.n7y:
 %endif
 %ifdef KS2VERIFY
     mov edi, c_ks2v                 ; (test build) the king safety values of the last evaluation, see KS2VERIFY in eval.asm

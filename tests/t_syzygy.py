@@ -17,10 +17,23 @@ Part 1 (the table files):
             swap to the right table
 The test directories are made of hard links (copies where links are not possible) under a temporary directory.
 
-usage: python3 tests/t_syzygy.py --tb DIR [--engine ./zeval] [--keep]
+Part 2 (the WDL tables), --raw N:
+  raw       N random legal positions of every class whose decoder is ready (tbinfo), both colours as the stronger side, either
+            side to move: the console command "tbraw" (the value the WDL table stores, no capture resolution) must equal
+            python-chess's probe_wdl_table on every position; every class with a WDL file must be ready (--expect-ready)
+
+  damaged   (--fuzz N) N copies of small WDL files with random bytes changed after the magic number (the size stays valid): the
+            engine must neither crash nor hang while it reads them and answers 300 "tbraw" probes per copy (a value or "fail")
+
+usage: python3 tests/t_syzygy.py --tb DIR [--engine ./zeval] [--keep] [--raw N] [--fuzz N] [--workers W] [--seed S] [--skip-files]
   --tb DIR   directory with the Syzygy files of 3 .. 5 men (.rtbw; .rtbz optional), e.g. 145 WDL files
+  --raw N    positions per class for the raw table check (0 = skip; needs python-chess)
+  --expect-ready all | nopawns   the classes whose decoder must be ready (default all)
+  --fuzz N   damaged copies per file for the robustness check (0 = skip)
+  --skip-files  only the raw and fuzz checks
 Exit code 0 = all passed, 1 = a check failed, 2 = engine error / not a SYZYGY build."""
-import argparse, os, re, shutil, subprocess, sys, tempfile
+import argparse, os, random, re, shutil, subprocess, sys, tempfile
+from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _eng import ENGINE, resolve
 
@@ -50,8 +63,8 @@ def tbinfo(lines):
         if ln.startswith("tbinfo "):
             head, tabs = [int(x) for x in ln.split()[1:]], {}
         elif ln.startswith("tb ") and head is not None:
-            _, n, w, z = ln.split()
-            tabs[n] = (int(w), int(z))
+            f = ln.split()
+            tabs[f[1]] = tuple(int(x) for x in f[2:])
     return head, tabs
 
 
@@ -83,17 +96,141 @@ def code(side):
     return sum(side.count(c) << s for c, s in (("P", 0), ("N", 2), ("B", 4), ("R", 6), ("Q", 8)))
 
 
+PT = {"K": 6, "Q": 5, "R": 4, "B": 3, "N": 2, "P": 1}
+
+
+def random_positions(name, n, seed):
+    """n random legal positions of the class: either side as the first side of the name, either side to move, no castling;
+    pawns on ranks 2 .. 7; a random en passant square where a double step could have been made (python-chess keeps it only
+    when a capture is possible)"""
+    import chess
+    rnd = random.Random(f"{seed}-{name}")
+    a, b = name.split("v")
+    out = []
+    while len(out) < n:
+        wa = rnd.random() < 0.5
+        bd = chess.Board(None)
+        sqs = rnd.sample(range(64), len(a) + len(b))
+        ok = True
+        for i, (ch, sq) in enumerate(zip(a + b, sqs)):
+            if ch == "P" and not 8 <= sq < 56:
+                ok = False
+                break
+            bd.set_piece_at(sq, chess.Piece(PT[ch], (i < len(a)) == wa))
+        if not ok:
+            continue
+        bd.turn = rnd.random() < 0.5
+        if "P" in name and rnd.random() < 0.3:
+            cand = [s for s in (range(32, 40) if bd.turn else range(24, 32))
+                    if bd.piece_at(s) == chess.Piece(chess.PAWN, not bd.turn)
+                    and bd.piece_at(s + (8 if bd.turn else -8)) is None and bd.piece_at(s + (16 if bd.turn else -16)) is None]
+            if cand:
+                bd.ep_square = rnd.choice(cand) + (8 if bd.turn else -8)
+        if not bd.is_valid():
+            continue
+        out.append(bd.fen())
+    return out
+
+
+def raw_class(args):
+    """worker: (engine, tbdir, class, n, seed) -> (class, positions, mismatches [(fen, engine, reference)])"""
+    import chess, chess.syzygy
+    eng, tbdir, name, n, seed = args
+    fens = random_positions(name, n, seed)
+    tb = chess.syzygy.open_tablebase(tbdir)
+    ref = [tb.probe_wdl_table(chess.Board(f)) for f in fens]
+    cmds = ["setoption name SyzygyPath value " + tbdir]
+    for f in fens:
+        cmds += ["position fen " + f, "tbraw"]
+    got = [ln.split()[1] for ln in run(eng, cmds, timeout=3600) if ln.startswith("tbraw ")]
+    bad = [(f, g, r) for f, g, r in zip(fens, got, ref) if g != str(r)]
+    if len(got) != len(fens):
+        bad.append(("(count)", len(got), len(fens)))
+    return name, len(fens), bad
+
+
+def check_raw(eng, tbdir, n, workers, seed, expect):
+    head, tabs = tbinfo(run(eng, [setpath(tbdir), "tbinfo"]))
+    ready = sorted(k for k, v in tabs.items() if v[2] == 1)
+    want = sorted(k for k in tabs if expect == "all" or "P" not in k)
+    check(set(want) <= set(ready), f"raw: decoder ready for {len(ready)} of {len(tabs)} classes (expected {len(want)})")
+    tot = nbad = 0
+    with Pool(workers) as pool:
+        for name, cnt, bad in pool.imap_unordered(raw_class, [(eng, tbdir, c, n, seed) for c in ready]):
+            tot += cnt
+            nbad += len(bad)
+            if bad:
+                print(f"FAIL raw {name}: {len(bad)} of {cnt}, e.g. {bad[:3]}")
+    check(nbad == 0, f"raw: {tot} positions of {len(ready)} classes, {nbad} differ from probe_wdl_table")
+
+
+def check_fuzz(eng, tbdir, n, seed, tmp, names):
+    """damaged copies of small WDL files: no crash, no hang, an answer to every probe"""
+    rnd = random.Random(seed)
+    small = sorted(names, key=lambda x: os.path.getsize(os.path.join(tbdir, x + ".rtbw")))[:8]
+    crashes = 0
+    runs = 0
+    for name in small:
+        data = open(os.path.join(tbdir, name + ".rtbw"), "rb").read()
+        fens = random_positions(name, 300, seed)
+        for k in range(n):
+            d = os.path.join(tmp, f"fuzz_{name}_{k}")
+            os.makedirs(d, exist_ok=True)
+            b = bytearray(data)
+            hdr = min(len(b) - 16, 256)
+            for _ in range(rnd.randint(1, 6)):
+                pos = rnd.randrange(4, hdr) if rnd.random() < 0.7 else rnd.randrange(4, len(b) - 16)
+                b[pos] = rnd.randrange(256)
+            open(os.path.join(d, name + ".rtbw"), "wb").write(bytes(b))
+            cmds = [setpath(d)]
+            for f in fens:
+                cmds += ["position fen " + f, "tbraw"]
+            try:
+                out = run(eng, cmds, timeout=120)
+                ans = [ln for ln in out if ln.startswith("tbraw ")]
+                ok = len(ans) == len(fens) and all(re.fullmatch(r"tbraw (fail|-?[0-2])", x) for x in ans)
+            except subprocess.TimeoutExpired:
+                ok = False
+            runs += 1
+            if not ok:
+                crashes += 1
+                if crashes <= 3:
+                    keep = os.path.join(tmp, "..", f"t_syzygy_fuzz_{name}_{k}.rtbw")
+                    open(keep, "wb").write(bytes(b))
+                    print(f"FAIL damaged {name} copy {k}: no complete answer (file kept: {os.path.abspath(keep)})")
+            shutil.rmtree(d, ignore_errors=True)
+    check(crashes == 0, f"damaged: {runs} damaged files, the engine answered every probe")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tb", required=True)
     ap.add_argument("--engine", default="")
     ap.add_argument("--keep", action="store_true", help="keep the temporary directories")
+    ap.add_argument("--raw", type=int, default=0)
+    ap.add_argument("--fuzz", type=int, default=0)
+    ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--expect-ready", default="all", choices=["all", "nopawns"])
+    ap.add_argument("--skip-files", action="store_true")
     a = ap.parse_args()
     eng = resolve(a.engine) if a.engine else ENGINE
     tbdir = os.path.abspath(a.tb)
     W, Z = disk_tables(tbdir)
     if not W:
         sys.exit(f"no .rtbw files in {tbdir}")
+
+    if a.skip_files:
+        if a.raw:
+            check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
+        if a.fuzz:
+            tmp = tempfile.mkdtemp(prefix="t_syzygy_")
+            try:
+                check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, [k for k in W if "P" not in k])
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        print("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED")
+        sys.exit(1 if FAILS else 0)
 
     # ---- options
     out = run(eng, ["uci"])
@@ -122,6 +259,7 @@ def main():
     check(set(tabs) == set(W), f"scan: the {len(W)} WDL files found (engine: {len(tabs)})")
     check(all(tabs[n][0] == W[n] for n in tabs if n in W), "scan: WDL sizes as on disk")
     check(all(tabs[n][1] == Z.get(n, 0) for n in tabs), "scan: DTZ sizes as on disk")
+    check(not any("invalid" in ln for ln in out), "scan: no file or table reported invalid")
     check(head[:3] == [len(W), zn, max(men(n) for n in W)], f"scan: tbinfo {head[:3]}")
     msg = f"info string Syzygy: {len(W)} tables ({zn} with DTZ), up to {max(men(n) for n in W)} men"
     check(msg in out, "scan: summary line")
@@ -178,7 +316,7 @@ def main():
         open(os.path.join(d3, three + ".rtbw"), "wb").write(MAGIC_Z + bytes(76))   # DTZ magic in a WDL file
         out = run(eng, [setpath(d3), "tbinfo"])
         h, t = tbinfo(out)
-        check(t.get(one) == (W[one], 80) and h[:2] == [1, 1], "invalid: a DTZ file is counted with its WDL file only")
+        check(t.get(one, (0, 0))[:2] == (W[one], 80) and h[:2] == [1, 1], "invalid: a DTZ file is counted with its WDL file only")
         check(f"info string Syzygy: invalid file {os.path.join(d3, three + '.rtbw')}" in out, "invalid: DTZ magic in a WDL file")
 
         # ---- remapping (Linux): no mapping is left behind
@@ -210,12 +348,12 @@ def main():
                 with open(f"/proc/{p.pid}/mem", "rb") as mem:
                     mem.seek(adr["tb_ms"]); ms = mem.read(1024)
                     mem.seek(adr["tb_idx"]); idx = mem.read(56 * 56 * 2)
-                    mem.seek(adr["tb_ent"]); ent = mem.read(64 * 160)
+                    mem.seek(adr["tb_ent"]); ent = mem.read(128 * 160)
                 order = [c for c in range(1024) if sum((c >> s) & 3 for s in (0, 2, 4, 6, 8)) <= 3]
                 check(all(ms[c] == (order.index(c) if c in order else 255) for c in range(1024)), "index: tb_ms")
                 ok, nent = True, 0
                 for i in range(160):
-                    nm = ent[64 * i + 32: 64 * i + 48].split(b"\0")[0].decode()
+                    nm = ent[128 * i + 32: 128 * i + 48].split(b"\0")[0].decode()
                     if not nm: continue
                     nent += 1
                     s1, s2 = nm.split("v")
@@ -223,13 +361,19 @@ def main():
                     v1 = int.from_bytes(idx[2 * (ms[c1] * 56 + ms[c2]): 2 * (ms[c1] * 56 + ms[c2]) + 2], "little")
                     v2 = int.from_bytes(idx[2 * (ms[c2] * 56 + ms[c1]): 2 * (ms[c2] * 56 + ms[c1]) + 2], "little")
                     ok &= v1 == i + 1 and v2 == (i + 1 if c1 == c2 else (i + 1) | 0x8000)
-                    ok &= int.from_bytes(ent[64 * i + 48: 64 * i + 50], "little") == c1 and ent[64 * i + 52] == men(nm)
+                    e = ent[128 * i: 128 * i + 128]
+                    ok &= int.from_bytes(e[48:50], "little") == c1 and e[52] == men(nm) and e[53] == ("P" in nm)
+                    ok &= e[54] == any(sd.count(p) == 1 for sd in (s1[1:], s2[1:]) for p in "PNBRQ") and e[55] == (s1 == s2)
                 used = sum(1 for k in range(56 * 56) if idx[2 * k] | idx[2 * k + 1])
                 check(ok and nent == len(W), f"index: tb_idx of the {nent} classes and their colour swaps")
                 check(used == sum(1 if n.split("v")[0] == n.split("v")[1] else 2 for n in W), f"index: no other tb_idx entry ({used})")
             except (KeyError, OSError) as e:
                 print(f"SKIP index: {e}")
             p.stdin.write("quit\n"); p.stdin.flush(); p.wait(timeout=60)
+        if a.raw:
+            check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
+        if a.fuzz:
+            check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, [k for k in W if "P" not in k])
     finally:
         if not a.keep:
             shutil.rmtree(tmp, ignore_errors=True)

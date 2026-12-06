@@ -74,7 +74,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 
 | Script | What it checks |
 |---|---|
-| `t_syzygy.py` | *build* `-DSYZYGY=1`, and a directory of Syzygy files (`--tb DIR`). The options, the scan of the files (names, sizes, DTZ files, the summary line), the forms of `SyzygyPath` (empty, `<empty>`, missing directories, several directories, blanks and non-ASCII letters in names), invalid files (reported and skipped), unmapping when the option is set again and, on Linux, the material index in the engine's memory. Run it after every change of `src/p8_tb.asm` or of the file calls of the Windows layer, on Linux and on Windows. |
+| `t_syzygy.py` | *build* `-DSYZYGY=1`, and a directory of Syzygy files (`--tb DIR`). The options, the scan of the files (names, sizes, DTZ files, the summary line), the forms of `SyzygyPath` (empty, `<empty>`, missing directories, several directories, blanks and non-ASCII letters in names), invalid files (reported and skipped), unmapping when the option is set again and, on Linux, the material index in the engine's memory. `--raw N`: N random positions per class, the value the WDL table stores (console command `tbraw`) against python-chess. `--fuzz N`: damaged copies of small files, the engine must answer every probe. Run it after every change of `src/p8_tb.asm` or of the file calls of the Windows layer, on Linux and on Windows. |
 
 ## Lazy SMP and thread units
 
