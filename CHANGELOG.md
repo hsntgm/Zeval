@@ -49,6 +49,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   moves or plies. Console command `tbrawz <wdl>`; `tests/t_syzygy.py --dtz` compares it with python-chess (1.16 million probes, no
   difference), `--fuzz` damages DTZ files too. The reference states that `SYZYGY` needs `BB` 1 and that the files stay mapped
   until `SyzygyPath` changes.
+- **Syzygy tablebases, part 5:** the probes of a position, in every thread unit (the decoder is shared): WDL with the captures and
+  en passant resolved first (a winning capture decides; with only captures legal the table is not read), DTZ with the moves that
+  reset the fifty-move counter and a one-ply search where the table holds the other side to move. Console commands `tbprobe`
+  and `tbdtz`; `tests/t_syzygy.py --probe` compares them with python-chess's `probe_wdl` / `probe_dtz` (1.0 million positions
+  and the special cases: no difference). The search does not probe yet.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

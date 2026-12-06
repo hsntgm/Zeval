@@ -25,6 +25,10 @@ Part 2 (the WDL tables), --raw N:
   dtz       (--dtz N) N random legal positions of every class, each probed with the WDL values -2, -1, 1, 2: the console command
             "tbrawz <wdl>" (the distance the DTZ table stores, in plies) must equal python-chess's probe_dtz_table, "other" where
             the table holds the other side to move
+  probe     (--probe N) N random legal positions of every class (en passant squares and the side to move in check included):
+            "tbprobe" (the WDL value with captures and en passant resolved) must equal python-chess's probe_wdl, "tbdtz" its
+            probe_dtz; plus, from a larger random sample, N positions of each special kind: an en passant capture is legal, it is
+            the only legal move, every legal move captures, the side to move is in check, checkmate, stalemate
   damaged   (--fuzz N) N copies of small WDL files and of small DTZ files with random bytes changed after the magic number (the
             size stays valid): the engine must neither crash nor hang while it reads them and answers 300 "tbraw" / "tbrawz"
             probes per copy (a value, "other" or "fail")
@@ -34,6 +38,7 @@ usage: python3 tests/t_syzygy.py --tb DIR [--engine ./zeval] [--keep] [--raw N] 
   --tb DIR   directory with the Syzygy files of 3 .. 5 men (.rtbw; .rtbz optional), e.g. 145 WDL files
   --raw N    positions per class for the raw table check (0 = skip; needs python-chess)
   --expect-ready all | nopawns   the classes whose decoder must be ready (default all)
+  --probe N  positions per class for the probe check (0 = skip)
   --dtz N    positions per class for the DTZ table check (0 = skip; needs the .rtbz files and python-chess)
   --fuzz N   damaged copies per file for the robustness check (0 = skip)
   --skip-files  only the raw, dtz and fuzz checks
@@ -192,6 +197,160 @@ def check_dtz(eng, tbdir, n, workers, seed):
     check(nbad == 0, f"dtz: {tot} probes of {len(ready)} classes, {nbad} differ from probe_dtz_table")
 
 
+def probe_class(args):
+    """worker: (engine, tbdir, class, n, seed) -> (class, positions, WDL mismatches, DTZ mismatches)"""
+    import chess, chess.syzygy
+    eng, tbdir, name, n, seed = args
+    fens = random_positions(name, n, seed)
+    tb = chess.syzygy.open_tablebase(tbdir)
+    cmds = ["setoption name SyzygyPath value " + tbdir]
+    ref = []
+    for f in fens:
+        bd = chess.Board(f)
+        ref.append((tb.probe_wdl(bd), tb.probe_dtz(bd)))
+        cmds += ["position fen " + f, "tbprobe", "tbdtz"]
+    out = run(eng, cmds, timeout=3600)
+    w = [ln.split()[1] for ln in out if ln.startswith("tbprobe ")]
+    z = [ln.split()[1] for ln in out if ln.startswith("tbdtz ")]
+    badw = [(f, g, r[0]) for f, g, r in zip(fens, w, ref) if g != str(r[0])]
+    badz = [(f, g, r[1]) for f, g, r in zip(fens, z, ref) if g != str(r[1])]
+    if len(w) != len(fens) or len(z) != len(fens):
+        badw.append(("(count)", len(w), len(z), len(fens)))
+    return name, len(fens), badw, badz
+
+
+KINDS = ("ep legal", "ep only move", "all moves capture", "in check", "checkmate", "stalemate")
+EP_ONLY = [                                                     # en passant is the only legal move (rare in random samples)
+    "8/8/5k2/6pP/7K/5q2/8/8 w - g6 0 1", "3K4/8/2q1k3/4Pp2/8/8/8/8 w - f6 0 1", "8/8/8/8/KpP5/1Q6/8/k7 b - c3 0 1",
+    "8/8/5Q2/5K1k/5pP1/8/8/8 b - g3 0 1", "K7/8/1q6/pP4k1/8/8/8/8 w - a6 0 1", "7k/8/6Q1/8/5pP1/5K2/8/8 b - g3 0 1",
+    "8/8/8/8/Pp6/1Q6/8/2k1K3 b - a3 0 1", "8/8/8/8/pP6/k2K4/8/1Q6 b - b3 0 1", "6q1/8/7K/6pP/4k3/8/8/8 w - g6 0 1",
+    "8/8/8/5kpP/7K/2q5/8/8 w - g6 0 1", "8/8/8/8/pP6/Q2K4/8/1k6 b - b3 0 1", "8/8/8/8/6Pp/7k/2K5/6Q1 b - g3 0 1",
+    "7k/8/6Q1/8/2pP4/2K5/8/8 b - d3 0 1", "8/8/8/8/4pP2/4Q3/7K/5k2 b - f3 0 1", "8/8/2K5/8/kPp5/2Q5/8/8 b - b3 0 1",
+    "6q1/8/7K/6pP/8/5k2/8/8 w - g6 0 1", "3K4/1k6/4q3/4Pp2/8/8/8/8 w - f6 0 1"]
+
+
+def ep_positions(name, n, seed):
+    """positions of the class with an en passant capture set up: a pawn of the side to move on its fifth rank and an enemy pawn
+    that has just made a double step next to it; the other men at random"""
+    import chess
+    rnd = random.Random(f"ep-{seed}-{name}")
+    a, b = name.split("v")
+    out = []
+    tries = 0
+    while len(out) < n and tries < 400 * n:
+        tries += 1
+        wa = rnd.random() < 0.5
+        white_men, black_men = (a, b) if wa else (b, a)
+        turn = rnd.random() < 0.5
+        mine, theirs = (white_men, black_men) if turn else (black_men, white_men)
+        if "P" not in mine or "P" not in theirs:
+            continue
+        f = rnd.randrange(8)
+        g = f + rnd.choice((-1, 1))
+        if not 0 <= g < 8:
+            continue
+        r5 = 4 if turn else 3                                   # rank index of the capturing pawn
+        cap, dbl = r5 * 8 + f, r5 * 8 + g
+        ep = dbl + (8 if turn else -8)
+        start = dbl + (16 if turn else -16)
+        bd = chess.Board(None)
+        bd.set_piece_at(cap, chess.Piece(chess.PAWN, turn))
+        bd.set_piece_at(dbl, chess.Piece(chess.PAWN, not turn))
+        used = {cap, dbl, ep, start}
+        rest = [(ch, turn) for ch in mine.replace("P", "", 1)] + [(ch, not turn) for ch in theirs.replace("P", "", 1)]
+        ok = True
+        for ch, col in rest:
+            free = [x for x in range(64) if x not in used and (ch != "P" or 8 <= x < 56)]
+            x = rnd.choice(free)
+            used.add(x)
+            bd.set_piece_at(x, chess.Piece(PT[ch], col))
+        bd.turn = turn
+        bd.ep_square = ep
+        if not bd.is_valid() or not any(bd.is_en_passant(m) for m in bd.legal_moves):
+            continue
+        out.append(bd.fen())
+    return out
+
+
+def special_class(args):
+    """worker: (engine, tbdir, class, n, seed) -> (class, {kind: fens}) from a random sample of the class"""
+    import chess
+    eng, tbdir, name, n, seed = args
+    found = {k: [] for k in KINDS}
+    sample = random_positions(name, 40 * n, seed + 1000)
+    if name.count("P") >= 2:
+        sample += ep_positions(name, 40 * n, seed)
+    for f in sample:
+        bd = chess.Board(f)
+        legal = list(bd.legal_moves)
+        kinds = []
+        if any(bd.is_en_passant(m) for m in legal):
+            kinds.append("ep legal")
+            if all(bd.is_en_passant(m) for m in legal):
+                kinds.append("ep only move")
+        if legal and all(bd.is_capture(m) for m in legal):
+            kinds.append("all moves capture")
+        if bd.is_check():
+            kinds.append("checkmate" if not legal else "in check")
+        elif not legal:
+            kinds.append("stalemate")
+        for k in kinds:
+            if len(found[k]) < (5 * n if k.startswith("ep") else n):
+                found[k].append(f)
+    return name, found
+
+
+def probe_fens(args):
+    """worker: (engine, tbdir, fens) -> mismatches [(fen, engine wdl, ref wdl, engine dtz, ref dtz)]"""
+    import chess, chess.syzygy
+    eng, tbdir, fens = args
+    tb = chess.syzygy.open_tablebase(tbdir)
+    cmds = ["setoption name SyzygyPath value " + tbdir]
+    for f in fens:
+        cmds += ["position fen " + f, "tbprobe", "tbdtz"]
+    out = run(eng, cmds, timeout=3600)
+    w = [ln.split()[1] for ln in out if ln.startswith("tbprobe ")]
+    z = [ln.split()[1] for ln in out if ln.startswith("tbdtz ")]
+    bad = []
+    for f, a, b in zip(fens, w, z):
+        bd = chess.Board(f)
+        rw, rz = tb.probe_wdl(bd), tb.probe_dtz(bd)
+        if a != str(rw) or b != str(rz):
+            bad.append((f, a, rw, b, rz))
+    if len(w) != len(fens) or len(z) != len(fens):
+        bad.append(("(count)", len(w), len(z), len(fens), 0))
+    return bad
+
+
+def check_probe(eng, tbdir, n, workers, seed):
+    tot = nw = nz = 0
+    zs = []
+    classes = sorted(disk_tables(tbdir)[0])
+    with Pool(workers) as pool:
+        special = {k: [] for k in KINDS}
+        for name, found in pool.imap_unordered(special_class, [(eng, tbdir, c, max(1, n // 20), seed) for c in classes]):
+            for k in KINDS:
+                special[k] += found[k]
+        special["ep only move"] += [f for f in EP_ONLY if f not in special["ep only move"]]
+        for k in KINDS:
+            fens = special[k]
+            bad = []
+            for part in pool.imap_unordered(probe_fens, [(eng, tbdir, fens[i::workers]) for i in range(workers)]):
+                bad += part
+            check(not bad and len(fens) > 0, f"probe: {len(fens)} positions of kind '{k}', {len(bad)} differ" + (f", e.g. {bad[:2]}" if bad else ""))
+        for name, cnt, bw, bz in pool.imap_unordered(probe_class, [(eng, tbdir, c, n, seed) for c in classes]):
+            tot += cnt
+            nw += len(bw)
+            nz += len(bz)
+            zs += bz
+            if bw:
+                print(f"FAIL probe {name}: WDL {len(bw)} of {cnt}, e.g. {bw[:3]}")
+            if bz:
+                print(f"DTZ  probe {name}: {len(bz)} of {cnt} differ, e.g. {bz[:3]}")
+    check(nw == 0, f"probe: {tot} positions, {nw} WDL values differ from probe_wdl")
+    check(nz == 0, f"probe: {tot} positions, {nz} DTZ values differ from probe_dtz")
+
+
 def check_raw(eng, tbdir, n, workers, seed, expect):
     head, tabs = tbinfo(run(eng, [setpath(tbdir), "tbinfo"]))
     ready = sorted(k for k, v in tabs.items() if v[2] == 1)
@@ -265,6 +424,7 @@ def main():
     ap.add_argument("--raw", type=int, default=0)
     ap.add_argument("--fuzz", type=int, default=0)
     ap.add_argument("--dtz", type=int, default=0)
+    ap.add_argument("--probe", type=int, default=0)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--expect-ready", default="all", choices=["all", "nopawns"])
@@ -281,6 +441,8 @@ def main():
             check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
         if a.dtz:
             check_dtz(eng, tbdir, a.dtz, a.workers, a.seed)
+        if a.probe:
+            check_probe(eng, tbdir, a.probe, a.workers, a.seed)
         if a.fuzz:
             tmp = tempfile.mkdtemp(prefix="t_syzygy_")
             try:
@@ -432,6 +594,8 @@ def main():
             check_raw(eng, tbdir, a.raw, a.workers, a.seed, a.expect_ready)
         if a.dtz:
             check_dtz(eng, tbdir, a.dtz, a.workers, a.seed)
+        if a.probe:
+            check_probe(eng, tbdir, a.probe, a.workers, a.seed)
         if a.fuzz:
             check_fuzz(eng, tbdir, a.fuzz, a.seed, tmp, sorted(W))
     finally:

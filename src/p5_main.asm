@@ -68,6 +68,8 @@ c_evalcfg:    db "evalcfg",0
 c_tbinfo:     db "tbinfo",0
 c_tbraw:      db "tbraw",0
 c_tbrawz:     db "tbrawz",0
+c_tbprobe:    db "tbprobe",0
+c_tbdtz:      db "tbdtz",0
 o_tbpath:     db "syzygypath",0
 o_tbdepth:    db "syzygyprobedepth",0
 o_tbr50:      db "syzygy50moverule",0
@@ -1700,7 +1702,21 @@ _start:
     jz .n7x
     call tb_cmdrawz
     jmp .loop
-.n7x:
+.n7x:mov edi, c_tbprobe              ; WDL / DTZ of the current position with the captures resolved (src/p8_tb.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7w
+    xor edi, edi
+    call tb_cmdprobe
+    jmp .loop
+.n7w:mov edi, c_tbdtz
+    call cmdcmp
+    test eax, eax
+    jz .n7v
+    mov edi, 1
+    call tb_cmdprobe
+    jmp .loop
+.n7v:
 %endif
 %ifdef KS2VERIFY
     mov edi, c_ks2v                 ; (test build) the king safety values of the last evaluation, see KS2VERIFY in eval.asm

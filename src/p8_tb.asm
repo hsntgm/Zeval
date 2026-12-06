@@ -147,6 +147,10 @@ tbs_rawz:   db "tbrawz "
 tbs_rawz_l  equ $-tbs_rawz
 tbs_other:  db "other",10
 tbs_other_l equ $-tbs_other
+tbs_probe:  db "tbprobe "
+tbs_probe_l equ $-tbs_probe
+tbs_dtzc:   db "tbdtz "
+tbs_dtzc_l  equ $-tbs_dtzc
 tbs_ext:    db "rtbw", "rtbz"
 tbs_pc:     db "QRBNP"              ; piece letters in name order, with the shift of their count in a side code
 tbs_pcsh:   db 8, 6, 4, 2, 0
@@ -2196,40 +2200,11 @@ tb_dec:
     mov edx, 1
     jmp .out
 
-; tb_curpos(rdi = position buffer, 18 bytes): the current position of the console (unit 0) in decoder form.  -> eax = 1, or 0 when
-; it has more than TB_MEN men.  clobbers rax rcx rdx r8 r9
-tb_curpos:
-    mov byte [rdi], 0
-    mov eax, [stm]
-    shr eax, 3
-    mov [rdi+1], al
-    mov ecx, 1                      ; piece codes 1 .. 14
-.p: mov rdx, [bbp+rcx*8]
-.b: test rdx, rdx
-    jz .pn
-    bsf rax, rdx
-    lea r8, [rdx-1]
-    and rdx, r8
-    movzx r9d, byte [rdi]
-    cmp r9d, TB_MEN
-    jae .no
-    mov [rdi+2+r9], cl
-    mov [rdi+10+r9], al
-    inc byte [rdi]
-    jmp .b
-.pn:inc ecx
-    cmp ecx, 15
-    jb .p
-    mov eax, 1
-    ret
-.no:xor eax, eax
-    ret
-
 ; tb_cmdraw: console command "tbraw": "tbraw <value>" of the WDL table for the current position (tb_raw), or "tbraw fail".
 tb_cmdraw:
     sub rsp, 24
     mov rdi, rsp
-    call tb_curpos
+    call tbp_pos
     test eax, eax
     jz .fl
     mov rsi, rsp
@@ -2250,6 +2225,49 @@ tb_cmdraw:
 .f2:OBS tbs_fail, tbs_fail_l
 .e: call ob_flush
     add rsp, 24
+    ret
+
+; tb_cmdprobe(edi = 0: "tbprobe" -> "tbprobe <WDL value>" (tbp_wdl), 1: "tbdtz" -> "tbdtz <distance>" (tbp_dtz)), or "... fail"
+; (castling rights, more than TB_MEN men, a missing table).
+tb_cmdprobe:
+    push rbx
+    sub rsp, 32
+    mov ebx, edi
+    cmp dword [castle], 0
+    jne .fl
+    mov rdi, rsp
+    call tbp_pos
+    test eax, eax
+    jz .fl
+    test ebx, ebx
+    jnz .z
+    call tbp_wdl
+    jmp .pr
+.z: call tbp_dtz
+.pr:push rax
+    push rdx
+    call .lbl
+    pop rdx
+    pop rax
+    test edx, edx
+    jnz .f2
+    movsxd rax, eax
+    call ob_num
+    mov al, 10
+    call ob_ch
+    jmp .e
+.fl:call .lbl
+.f2:OBS tbs_fail, tbs_fail_l
+.e: call ob_flush
+    add rsp, 32
+    pop rbx
+    ret
+.lbl:
+    test ebx, ebx
+    jnz .l2
+    OBS tbs_probe, tbs_probe_l
+    ret
+.l2:OBS tbs_dtzc, tbs_dtzc_l
     ret
 
 ; tb_cmdrawz: console command "tbrawz <wdl>" (wdl = -2, -1, 1 or 2): "tbrawz <distance>" of the DTZ table for the current position
@@ -2277,7 +2295,7 @@ tb_cmdrawz:
     neg eax
 .d1:mov ebx, eax                    ; rbx = WDL value
     mov rdi, rsp
-    call tb_curpos
+    call tbp_pos
     test eax, eax
     jz .fl
     mov rsi, rsp
@@ -2306,4 +2324,353 @@ tb_cmdrawz:
     ret
 
 %endif                              ; UNIT == 0
+
+; ============================================================================================
+; Part 4: the probes of a position (every unit: the code reads and changes the unit's own board).
+;
+; tbp_wdl: the WDL value of the position with the captures resolved.  A table stores "don't care" values where the side to move
+; has a winning capture (and may store a loss where a capture draws), and it does not know en passant; so every legal capture
+; (en passant included) is made and probed first.  A winning capture decides at once; when every legal move is a capture the
+; table is not read; otherwise the result is the better of the best capture and the table value.  The probe of a position
+; whose best move resets the fifty-move counter (a capture, or with tbp_srch's pawn flag a pawn move) reports it (status 3):
+; the DTZ table holds no value for it.
+; tbp_dtz: the distance to the next capture or pawn move in plies (the sign that of the WDL value; > 100 or < -100: the win or
+; loss is a draw under the fifty-move rule), +-1 inexact as the tables are (see the Syzygy documentation of DTZ50'').  A
+; position whose best move resets the counter: 1 (101) for a win (cursed win), -1 (-101) for a loss (blessed loss).  A table
+; that holds the other side to move is read through a one-ply search: the best non-resetting move (distance + 1), every
+; resetting move counted from its own WDL value, a mating move as 1; a lost position with no legal move (checkmate): -1.
+; ============================================================================================
+
+; tbp_pos(rdi = position buffer, 18 bytes): the unit's position in decoder form (see tb_locate).  -> eax = 1, or 0 when it has
+; more than TB_MEN men.  clobbers rax rcx rdx r8 r9
+tbp_pos:
+    mov byte [rdi], 0
+    mov eax, [stm]
+    shr eax, 3
+    mov [rdi+1], al
+    mov ecx, 1                      ; piece codes 1 .. 14
+.p: mov rdx, [bbp+rcx*8]
+.b: test rdx, rdx
+    jz .pn
+    bsf rax, rdx
+    lea r8, [rdx-1]
+    and rdx, r8
+    movzx r9d, byte [rdi]
+    cmp r9d, TB_MEN
+    jae .no
+    mov [rdi+2+r9], cl
+    mov [rdi+10+r9], al
+    inc byte [rdi]
+    jmp .b
+.pn:inc ecx
+    cmp ecx, 15
+    jb .p
+    mov eax, 1
+    ret
+.no:xor eax, eax
+    ret
+
+
+; tbp_dbz(edi = WDL value) -> eax = the distance of a position whose best move resets the fifty-move counter: 1 / 101 / 0 /
+; -101 / -1 for 2 / 1 / 0 / -1 / -2
+tbp_dbz:
+    lea eax, [rdi+2]
+    movsx eax, byte [tbp_dbzt+rax]
+    ret
+
+; tbp_cls(edi = move) -> eax = 1 if it captures (en passant included), 2 if a pawn moves without capturing, 0 otherwise (the move
+; is not made).  clobbers rax rcx rdx
+tbp_cls:
+    mov eax, edi
+    shr eax, 7
+    and eax, 127                    ; to
+    movzx edx, byte [board+rax]
+    test edx, edx
+    jnz .c
+    mov ecx, edi
+    and ecx, 127                    ; from
+    movzx ecx, byte [board+rcx]
+    and ecx, 7
+    cmp ecx, 1
+    jne .n
+    mov ecx, [epsq]
+    test ecx, ecx
+    jz .p
+    cmp eax, ecx
+    je .c                           ; en passant
+.p: mov eax, 2
+    ret
+.c: mov eax, 1
+    ret
+.n: xor eax, eax
+    ret
+
+; tbp_srch(edi = 1: a pawn move resets the counter as a capture does (DTZ), 0: captures only) -> eax = WDL value -2 .. 2, edx = 0
+; (the value), 3 (the best move resets the counter, or every legal move is one), 1 (a table is missing: no value).  The board is
+; the same afterwards.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+tbp_srch:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, MOVEBUF+40             ; [rsp] moves, [rsp+MOVEBUF] position, [rsp+MOVEBUF+32] / +36 scratch
+    mov r12d, edi                   ; r12 = pawn moves count
+    mov r13d, -2                    ; r13 = best value of the resetting moves
+    xor r14d, r14d                  ; r14 = resetting moves made
+    xor r15d, r15d                  ; r15 = legal moves
+    mov rdi, rsp
+    xor esi, esi
+    call gen
+    mov rbp, rax                    ; rbp = end of the list
+    mov rbx, rsp                    ; rbx = next move
+.l: cmp rbx, rbp
+    jae .done
+    mov edi, [rbx]
+    add rbx, 4
+    call tbp_cls
+    cmp eax, 2
+    jne .c1
+    test r12d, r12d
+    jnz .c1
+    xor eax, eax                    ; a pawn push counts only for DTZ
+.c1:mov [rsp+MOVEBUF+32], eax
+    mov edi, [rbx-4]
+    call domove
+    test eax, eax
+    jz .un
+    inc r15d
+    cmp dword [rsp+MOVEBUF+32], 0
+    je .un
+    inc r14d
+    xor edi, edi
+    call tbp_srch
+    mov [rsp+MOVEBUF+32], eax
+    mov [rsp+MOVEBUF+36], edx
+    call undomove
+    cmp dword [rsp+MOVEBUF+36], 1
+    je .fail
+    mov eax, [rsp+MOVEBUF+32]
+    neg eax
+    cmp eax, r13d
+    jle .l
+    mov r13d, eax
+    cmp eax, 2
+    jl .l
+    mov edx, 3                      ; a winning resetting move
+    jmp .out
+.un:call undomove
+    jmp .l
+.done:
+    test r14d, r14d                 ; every legal move resets the counter: the table is not read (it may not hold the position)
+    jz .tab
+    cmp r14d, r15d
+    jne .tab
+    mov eax, r13d
+    mov edx, 3
+    jmp .out
+.tab:
+    lea rdi, [rsp+MOVEBUF]
+    call tbp_pos
+    test eax, eax
+    jz .fail
+    xor eax, eax
+    cmp byte [rsp+MOVEBUF], 2       ; the two kings: a draw
+    je .cmp
+    lea rsi, [rsp+MOVEBUF]
+    call tb_raw
+    test edx, edx
+    jnz .fail
+.cmp:cmp r13d, eax
+    jl .ok
+    mov eax, r13d                   ; the best resetting move is as good as the table value
+    xor edx, edx
+    test eax, eax
+    jle .out
+    mov edx, 3
+    jmp .out
+.ok:xor edx, edx
+    jmp .out
+.fail:
+    xor eax, eax
+    mov edx, 1
+.out:
+    add rsp, MOVEBUF+40
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+; tbp_wdl -> eax = WDL value -2 .. 2 of the position with the captures resolved, edx = 0, or edx = 1 (a table is missing).  The
+; caller has checked that the position has no castling rights and at most TB_MEN men.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+tbp_wdl:
+    xor edi, edi
+    call tbp_srch
+    cmp edx, 1
+    je .r
+    xor edx, edx
+.r: ret
+
+; tbp_any -> eax = 1 if the side to move has a legal move.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+tbp_any:
+    push rbx
+    push rbp
+    sub rsp, MOVEBUF+8
+    mov rdi, rsp
+    xor esi, esi
+    call gen
+    mov rbp, rax
+    mov rbx, rsp
+.l: cmp rbx, rbp
+    jae .no
+    mov edi, [rbx]
+    add rbx, 4
+    call domove
+    mov [rsp+MOVEBUF], eax
+    call undomove
+    cmp dword [rsp+MOVEBUF], 0
+    je .l
+    mov eax, 1
+    jmp .r
+.no:xor eax, eax
+.r: add rsp, MOVEBUF+8
+    pop rbp
+    pop rbx
+    ret
+
+; tbp_dtz -> eax = DTZ of the position (see Part 4), edx = 0, or edx = 1 (a table is missing).  Same preconditions as tbp_wdl.
+; clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
+tbp_dtz:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, MOVEBUF+40
+    mov edi, 1
+    call tbp_srch
+    cmp edx, 1
+    je .fail
+    mov r12d, eax                   ; r12 = WDL value
+    test eax, eax
+    jz .ok                          ; a draw: 0
+    cmp edx, 3
+    jne .tab
+    mov edi, r12d                   ; the best move resets the counter
+    call tbp_dbz
+    jmp .ok
+.tab:
+    lea rdi, [rsp+MOVEBUF]
+    call tbp_pos
+    test eax, eax
+    jz .fail
+    lea rsi, [rsp+MOVEBUF]
+    mov ecx, r12d
+    call tb_rawz
+    cmp edx, 1
+    je .fail
+    cmp edx, 2
+    je .other
+    inc eax                         ; the table's distance + 1
+    mov ecx, r12d
+    neg ecx
+    cmovs ecx, r12d                 ; |WDL value|
+    cmp ecx, 1
+    jne .t1
+    add eax, 100                    ; cursed win, blessed loss
+.t1:test r12d, r12d
+    jns .ok
+    neg eax
+    jmp .ok
+.other:                             ; the table holds the other side to move: a one-ply search
+    mov r13d, 0xFFFF                ; r13 = best distance
+    mov rdi, rsp
+    xor esi, esi
+    call gen
+    mov rbp, rax
+    mov rbx, rsp
+.l: cmp rbx, rbp
+    jae .ld
+    mov edi, [rbx]
+    add rbx, 4
+    call tbp_cls
+    mov r14d, eax                   ; r14 = class (0: neither capture nor pawn move)
+    mov edi, [rbx-4]
+    call domove
+    test eax, eax
+    jz .un
+    test r14d, r14d
+    jz .nz
+    xor edi, edi                    ; a resetting move: its distance from its WDL value
+    call tbp_srch
+    cmp edx, 1
+    je .ufail
+    mov edi, eax
+    call tbp_dbz
+    neg eax
+    jmp .mv
+.nz:call tbp_dtz
+    cmp edx, 1
+    je .ufail
+    neg eax
+.mv:mov r15d, eax                   ; r15 = distance of the move
+    cmp eax, 1                      ; a mating move: 1
+    jne .m2
+    call in_check
+    test eax, eax
+    jz .m2
+    call tbp_any
+    test eax, eax
+    jnz .m2
+    mov r13d, 1
+.m2:call undomove
+    test r14d, r14d
+    jnz .m3
+    test r15d, r15d                 ; one ply more (a draw stays 0)
+    jz .m3
+    mov eax, r15d
+    sar eax, 31
+    or eax, 1
+    add r15d, eax
+.m3:cmp r15d, r13d
+    jge .l
+    mov eax, r15d                   ; same sign as the WDL value
+    xor eax, r12d
+    js .l
+    test r15d, r15d
+    jz .l
+    mov r13d, r15d
+    jmp .l
+.un:call undomove
+    jmp .l
+.ufail:
+    call undomove
+    jmp .fail
+.ld:mov eax, r13d
+    cmp eax, 0xFFFF
+    jne .ok
+    mov eax, -1                     ; no legal move: mated
+.ok:xor edx, edx
+    jmp .out
+.fail:
+    xor eax, eax
+    mov edx, 1
+.out:
+    add rsp, MOVEBUF+40
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+section .data
+tbp_dbzt:   db -1, -101, 0, 101, 1  ; tbp_dbz by WDL value + 2
+section .text
 %endif                              ; SYZYGY
