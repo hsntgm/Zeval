@@ -577,6 +577,82 @@ tt_probe:
     mov eax, 1
     ret
 
+%ifdef TTR50VERIFY
+; ttr50_v(edi = 1: TT_R50 dropped the score / 0: kept it, esi = the score read, relative to the node) (test build): the decision is
+; recomputed from the slack of the fifty-move rule, slack = limit - halfm - distance (a mate: TT_R50M and MATE - |score|; a
+; tablebase score: 100 and TBW - |score|); dropped exactly when slack < 0, kept when the score is not decided.  A difference ends
+; the process with exit code 21.  Unit 0 counts in ttr50c: decided mates, decided tablebase scores, dropped, kept at slack 0,
+; dropped at slack -1, all calls.  Preserves every register.
+ttr50_v:
+    push rax
+    push rcx
+    push rdx
+    push r8
+    mov ecx, esi
+    neg ecx
+    cmovs ecx, esi                  ; ecx = |score|
+    xor r8d, r8d                    ; r8 = the expected decision
+%if UNIT == 0
+    inc qword [ttr50c+40]
+%endif
+    cmp ecx, MATEB                  ; MATEB:mate
+    jg .mate
+%if SYZYGY
+    cmp ecx, [tb_decb]              ; DECB: not decided
+    jle .judge0
+%if UNIT == 0
+    inc qword [ttr50c+8]
+%endif
+    mov eax, 100
+    sub eax, [halfm]
+    sub eax, TBW
+    add eax, ecx                    ; slack = 100 - halfm - (TBW - |score|)
+    jmp .judge
+%else
+    jmp .judge0
+%endif
+.mate:
+%if UNIT == 0
+    inc qword [ttr50c]
+%endif
+    mov eax, TT_R50M
+    sub eax, [halfm]
+    sub eax, MATE
+    add eax, ecx                    ; slack = TT_R50M - halfm - (MATE - |score|)
+.judge:
+    test eax, eax
+    jns .k
+    mov r8d, 1
+%if UNIT == 0
+    inc qword [ttr50c+16]
+    cmp eax, -1
+    jne .judge0
+    inc qword [ttr50c+32]
+%endif
+    jmp .judge0
+.k:
+%if UNIT == 0
+    jnz .judge0
+    inc qword [ttr50c+24]
+%endif
+.judge0:
+    cmp r8d, edi
+    jne .bad
+    pop r8
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+%ifdef WIN
+    mov eax, 60
+%else
+    mov eax, 231                    ; exit_group
+%endif
+    mov edi, 21
+    syscall
+%endif
+
 ; tt_store(rax = key, edi = move | eval code << 16, edx = score (mate-adjusted), esi = depth, ecx = bound 1..3)
 ; same position: keep the old move if the move is 0 and the old eval code if the new one is 0; keep a clearly deeper entry of the current search.
 ; new position: replace the less valuable entry of the bucket (older search / smaller depth).
@@ -1612,6 +1688,41 @@ qsearch:
     sub eax, [rbp+Q_ALPHA]
     cmp eax, 1
     jg .nottq
+%if TT_R50
+    mov rax, rdx                    ; TT_R50 (p1_data.asm): a decided score too far away for the fifty-move counter is not used
+    shr rax, 32
+    movsx eax, ax
+    mov ecx, eax
+    neg ecx
+    cmovs ecx, eax                  ; ecx = |score| (relative to the node)
+    cmp ecx, DECB_P                 ; DECB
+    jle .qr50
+    mov r8d, [halfm]
+%if SYZYGY
+    cmp ecx, MATEB                  ; MATEB:mate (else a tablebase score)
+    jg .qr50m
+    add r8d, TBW - 100              ; halfm + (TBW - |score|) > 100: the tablebase position is out of reach
+    jmp .qr50c
+.qr50m:
+%endif
+    add r8d, MATE - TT_R50M         ; halfm + (MATE - |score|) > TT_R50M: the mate is out of reach
+.qr50c:
+    cmp r8d, ecx
+%ifdef TTR50VERIFY
+    jle .qr50
+    mov edi, 1                      ; (test build) not used: checked by ttr50_v
+    mov esi, eax
+    call ttr50_v
+    jmp .nottq
+.qr50:
+    xor edi, edi                    ; (test build) used
+    mov esi, eax
+    call ttr50_v
+%else
+    jg .nottq
+.qr50:
+%endif
+%endif
     mov rax, rdx                    ; score = bits 32-47 (i16)
     shr rax, 32
     movsx eax, ax
@@ -2194,6 +2305,41 @@ search:
     mov eax, r12d
     shr eax, 16
     mov [rbp+L_TTEV], eax
+%endif
+%if TT_R50
+    mov rax, r12                    ; TT_R50 (p1_data.asm): a decided score too far away for the fifty-move counter is not used:
+    shr rax, 32                     ; on to .nott as after a miss (L_TTB stays 0; the TT move and eval code are kept)
+    movsx eax, ax
+    mov ecx, eax
+    neg ecx
+    cmovs ecx, eax                  ; ecx = |score| (relative to the node)
+    cmp ecx, DECB_P                 ; DECB
+    jle .r50
+    mov edx, [halfm]
+%if SYZYGY
+    cmp ecx, MATEB                  ; MATEB:mate (else a tablebase score)
+    jg .r50m
+    add edx, TBW - 100              ; halfm + (TBW - |score|) > 100: the tablebase position is out of reach
+    jmp .r50c
+.r50m:
+%endif
+    add edx, MATE - TT_R50M         ; halfm + (MATE - |score|) > TT_R50M: the mate is out of reach
+.r50c:
+    cmp edx, ecx
+%ifdef TTR50VERIFY
+    jle .r50
+    mov edi, 1                      ; (test build) not used: checked by ttr50_v
+    mov esi, eax
+    call ttr50_v
+    jmp .nott
+.r50:
+    xor edi, edi                    ; (test build) used
+    mov esi, eax
+    call ttr50_v
+%else
+    jg .nott
+.r50:
+%endif
 %endif
 %if NEEDTTD
     mov rax, r12                    ; keep bound / score / depth of the hit for EVAL_TT, NMP_TTG, TTCUT_COND

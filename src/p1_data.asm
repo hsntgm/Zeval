@@ -191,6 +191,29 @@ section .bss  align=64
 %define R50MATE 1
 %endif
 
+; ---- TT_R50 (default 0; candidate X25_TTR50): a decided score read from the transposition table (a mate; with SYZYGY also a
+; ---- tablebase win or loss) counts only when the fifty-move counter of the node leaves room for it.  The entry may come from
+; ---- another path with a lower counter: a mate d plies away needs halfm + d <= TT_R50M (100 with R50MATE, which counts a mate on
+; ---- the 100th half-move; 99 without), a tablebase position k plies away needs halfm + k <= 100 (the move into it resets the
+; ---- counter and must come first).  Otherwise the score is not used at all: no cutoff, and no score for EVAL_TT, NMP_TTG, ProbCut
+; ---- and the singular test, as on a miss; the TT move still orders the moves.  In the search and in the quiescence search.
+; ---- (The other direction stays: a score stored at a high counter, e.g. a draw by the rule, is read at a lower one as it is.)
+; ---- -DTTR50VERIFY (test build, needs TT_R50 1): every decision is recomputed by ttr50_v (p4_search.asm) in another way; a
+; ---- difference ends the process with exit code 21.  Console command "ttr50" prints the main thread's counters (tests/t_ttr50.py).
+%ifndef TT_R50
+%define TT_R50 0
+%endif
+%ifdef TTR50VERIFY
+%if !TT_R50
+%error "TTR50VERIFY needs TT_R50 1"
+%endif
+%endif
+%if R50MATE
+%define TT_R50M 100
+%else
+%define TT_R50M 99
+%endif
+
 ; ---- Speed-only switches (the search tree is identical, fixed-depth node counts do not change):
 ; ---- SIMDPICK  pick() = the best remaining move (the FIRST index holding the maximum score) and the same swap as the scalar loop in every variant:
 ; ----           5 (default) = ONE pass that carries the running maximum and its index per lane (no second scan loop), SSE4.1 (pmaxsd / pminsd)
@@ -1195,6 +1218,13 @@ SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50, tb_scard, tb
 %ifdef TBVERIFY
 %ifdef WIN
 SHARED os_syscall                   ; (test build) the probe check of every unit ends the process through the Windows layer
+%endif
+%endif
+%endif
+%ifdef TTR50VERIFY
+%ifndef TBVERIFY
+%ifdef WIN
+SHARED os_syscall                   ; (test build) the TT_R50 check of every unit ends the process through the Windows layer
 %endif
 %endif
 %endif

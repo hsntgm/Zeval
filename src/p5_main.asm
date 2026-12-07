@@ -81,6 +81,9 @@ o_tblim:      db "syzygyprobelimit",0
 %ifdef CHSHTEST
 c_chsum:      db "chsum",0
 %endif
+%ifdef TTR50VERIFY
+c_ttr50:      db "ttr50",0
+%endif
 %ifdef SESTAT
 c_sestat:     db "sestat",0
 %endif
@@ -1807,6 +1810,28 @@ _start:
     jmp .loop
 .n7r:
 %endif
+%ifdef TTR50VERIFY
+    mov edi, c_ttr50                ; (test build) the TT_R50 counters of the main thread, see ttr50_v in p4_search.asm
+    call cmdcmp
+    test eax, eax
+    jz .n7t5
+    OBS c_ttr50, 5
+    push rbx
+    xor ebx, ebx
+.t5l:mov al, ' '
+    call ob_ch
+    mov rax, [ttr50c+rbx*8]
+    call ob_num
+    inc ebx
+    cmp ebx, 6
+    jb .t5l
+    pop rbx
+    mov al, 10
+    call ob_ch
+    call ob_flush
+    jmp .loop
+.n7t5:
+%endif
 %ifdef SESTAT
     mov edi, c_sestat               ; (test build) counters of the singular test of the main thread, see SESTAT in p4_search.asm
     call cmdcmp
@@ -2003,6 +2028,14 @@ tune_live:                      ; bit n = slot n is used (TUSE)
 section .bss
 alignb 64
 pcstc:      resq 16
+section .text
+%endif
+%endif
+%ifdef TTR50VERIFY
+%if UNIT == 0
+section .bss
+alignb 64
+ttr50c:     resq 8
 section .text
 %endif
 %endif

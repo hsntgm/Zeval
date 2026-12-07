@@ -95,6 +95,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
 | `SEE_PQ` | 0 | Prune quiet moves with SEE < −`SEE_QM` · d | Closed | tried, no gain |
+| `TT_R50` | 0 | A decided score from the TT (a mate; with `SYZYGY` a tablebase score) is used only when the node's fifty-move counter leaves room for it: halfm + plies to the mate ≤ 100 (99 without `R50MATE`), halfm + plies to the tablebase position ≤ 100; otherwise no cutoff and no TT score, as on a miss (the TT move still orders). In the search and the quiescence search. Candidate `X25_TTR50` | Candidate | every golden reference identical with it on (no change below that counter); with tables, no false tablebase loss at high counters (2 of 39 decided scores wrong without it, by a search to the end of the counter); `tests/t_ttr50.py` |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -504,6 +505,7 @@ difference.
 | `SFASTVERIFY` | Wherever `EV_SFAST` takes the scale factor 64, `ev_scale` gives 64 too (exit 17) | `tests/t_evspeed.py` |
 | `EVBOUND` | Every evaluation stays below the decided band of the tablebase build, \|eval\| < `MATEB` − `MAXPLY` − 1 (exit 19; `-DEVBOUND_LIM=n` sets another limit; not with `EVALPROF`) | `tests/t_evbound.py` |
 | `TBVERIFY` | Every tablebase probe leaves the position of its thread unit as it found it: key, game ply, fifty-move counter, side to move, castling rights, incremental scores, piece counts, occupancy (exit 20; needs `SYZYGY` 1) | `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py` run with this build |
+| `TTR50VERIFY` | Every `TT_R50` decision equals a recomputation from the slack of the fifty-move rule (exit 21; needs `TT_R50` 1); console command `ttr50` counts decided scores, dropped ones and the decisions at slack 0 and −1 | `tests/t_ttr50.py` |
 | `STAGEVERIFY` | At a node that went through all stages, every move of the list was picked exactly once (exit 15 / 16) | `tests/t_staged.py` |
 | `FORCE_SSE2` | Forces the SSE2 copy of the move pick | manual |
 
