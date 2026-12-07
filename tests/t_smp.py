@@ -20,7 +20,7 @@ stop, or waiting threads that spin, use far more (measured: a pool whose 31 wait
                 process (fixed-depth searches)
   2. threads:   thread counts during / after a search by the rules above (no orphan), for 1, 2, 4, 8, 32 threads; no thread busy after the bestmove
   3. moves:     the bestmove is legal on 24 different positions with Threads = 4 and 32, short and long searches
-  4. stop:      go infinite with 8 threads, stop -> bestmove within 150 ms, thread count by the rules, no thread busy; quit during a search -> exit code 0
+  4. stop:      go infinite with 8 threads (at most one per logical processor), stop -> bestmove within 150 ms, thread count by the rules, no thread busy; quit during a search -> exit code 0
                 within 1 s, no thread left
   5. mate:      a forced mate under go infinite: the helpers have stopped as soon as the main thread waits for stop (model 0: ended; model 1: none of them
                 uses CPU), the stop still answers
@@ -29,6 +29,7 @@ stop, or waiting threads that spin, use far more (measured: a pool whose 31 wait
   7. changes:   Threads 8 -> 1 -> 4 -> 2 -> 1 between searches; ucinewgame / Clear Hash with threads; Threads=1 afterwards == the node counts of a fresh process
   8. nodes:     go nodes N with Threads = 4: stops (the limit is a limit of the total, enforced by the main thread)
   9. timing:    movetime 200 with 8 threads (at most one per logical processor) returns within 200 ms + 120 ms
+                (the stop latency of 4. likewise)
  10. info:      the node count of the info lines never goes down within a search (80 timed searches with 4 threads: the line printed after the
                 threads have stopped counts all of them, like the lines before it)
 """
@@ -187,11 +188,15 @@ def main():
             if not (m and legal(f, m)): ok = False; det.append((n, f, m))
     check(ok, "3. bestmove legal on 24 positions with 4 and 32 threads", det[:3])
     # ---- 4. stop / quit
-    e.send("setoption name Threads value 8"); e.ready(); before = e.threads()
+    # the stop latency is measured with at most one search thread per logical processor (8 on a larger machine): with more threads than
+    # processors the thread that reads "stop" waits for a time slice (about 200 ms on a 4-processor Windows Server runner with 8 threads)
+    nt = max(2, min(8, os.cpu_count() or 8))
+    e.send(f"setoption name Threads value {nt}"); e.ready(); before = e.threads()
     e.send("position startpos", "go infinite"); time.sleep(0.4); t = time.time(); e.send("stop")
     out = e.until(lambda l: l.startswith("bestmove")); dt = time.time() - t; time.sleep(0.02); busy = e.busy()
-    check(bm(out) is not None and dt < 0.15 and tafter_ok(before, e.threads(), 8) and not busy,
-          f"4. stop with 8 threads: bestmove within 150 ms (took {dt*1000:.0f} ms), threads {e.threads()} by the model, busy {len(busy)}")
+    check(bm(out) is not None and dt < 0.15 and tafter_ok(before, e.threads(), nt) and not busy,
+          f"4. stop with {nt} threads: bestmove within 150 ms (took {dt*1000:.0f} ms), threads {e.threads()} by the model, busy {len(busy)}")
+    e.send("setoption name Threads value 8"); e.ready()
     e.send("position startpos", "go infinite"); time.sleep(0.3); t = time.time(); e.send("quit")
     try: e.p.wait(3)
     except Exception: e.p.kill()

@@ -30,8 +30,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   whole time slice, and the threads still being started got the processor only every few seconds; the 32-unit runs took many
   minutes. They now call `SwitchToThread` in those loops. Only the Windows test builds change: the release files, the Linux test
   builds and `zeval_smptest.exe` are the same as before.
-- **`tests/t_smp.py`:** the movetime check uses at most one thread per logical processor (8 on a larger machine, as before); a
-  4-processor CI runner with 8 threads measured the operating system's scheduling, not the engine (362 ms for 200 ms).
+- **`tests/t_smp.py`:** the movetime check and the stop latency use at most one thread per logical processor (8 on a larger machine,
+  as before); on a 4-processor CI runner 8 threads measured the operating system's scheduling, not the engine (362 ms for a 200 ms
+  movetime, 203 ms for a stop).
 - **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
 
 ## 1.2 (2026-12-07)
