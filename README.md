@@ -33,7 +33,7 @@ Zeval is a self-contained engine: no C library, no C runtime, no external depend
 
 The repository holds the engine and everything used to build, test and tune it:
 
-- **Engine** (`src/`): the assembly source. Move generation, search, evaluation, UCI, the Windows platform layer and the thread code.
+- **Engine** (`src/`): the assembly source. Move generation, search, evaluation, UCI, the Windows platform layer, the thread code and the Syzygy tablebase decoder.
 - **Build** (`build/`): `build.sh` (Linux, also cross-builds the Windows executable) and `build.bat` (Windows).
 - **Tests** (`tests/`): Python test scripts. Fixed-depth regression, perft, UCI conformance, time management, Lazy SMP audits, a self-play match runner with SPRT.
 - **Tactics** (`tactics/`): a tactical test suite of 1,146 positions with a runner, an A/B analysis and recorded reference results.
@@ -46,7 +46,7 @@ The repository holds the engine and everything used to build, test and tune it:
 
 Principal Variation Search with iterative deepening and aspiration windows.
 
-- **Transposition table:** lock-free (key XOR data), two-entry buckets, aging, mate-score aware, also used in quiescence. The static evaluation is cached in the table entry. On Linux the table is backed by transparent huge pages.
+- **Transposition table:** lock-free (key XOR data), two-entry buckets, aging, mate-score aware (a mate or tablebase score counts only when the fifty-move counter leaves room for it), also used in quiescence. The static evaluation is cached in the table entry. On Linux the table is backed by transparent huge pages.
 - **Pruning and reductions:** null-move pruning, razoring, reverse futility pruning, futility pruning (on the LMR depth), late-move pruning, SEE pruning of captures and quiet moves, internal iterative reduction, late move reductions with history, cut-node and improving adjustments.
 - **Extensions:** check extension and singular extension of the TT move (with multi-cut).
 - **Move ordering:** TT move, captures by MVV-LVA plus capture history, split into good and bad by static exchange evaluation with a threshold that follows the capture history (bad captures after the quiet moves), killer moves, history with malus, continuation history (one and two plies back).
@@ -77,12 +77,12 @@ A classical evaluation, tapered between middlegame and endgame:
 - **Pawn structure:** doubled, isolated, supported and phalanx pawns.
 - **Passed pawns:** rank, king distances, file, free and defended path.
 - **Pieces:** rooks on open and semi-open files, knight outposts.
-- **King safety:** king shield, king danger (attackers, weak ring squares, safe checks, pins) and open lines against the king (open files, storming pawns, rooks and queens on the files without a shelter pawn).
+- **King safety:** one king-safety term (attackers of the king ring and their weights, weak ring squares, safe and unsafe checks, flank attack and defence, pawn shelter and storm by castling side) with a quadratic danger, and open lines against the king (open files, storming pawns, rooks and queens on the files without a shelter pawn).
 - **Threats:** pawn threats, hanging pieces, restricted squares, threats against the queen.
 - **Endgame scale factor:** drawish material, opposite-coloured bishops, wrong bishop, typical drawn single-pawn endings, rook endings, few pawns.
 - **Special endgame knowledge:** mating patterns against a bare king (including KBNK), a KPK bitbase built into the binary, KQ-KR, KR-KB and KR-KN.
 
-Every term is linear in its parameters. The values were tuned on about 4 million quiet positions; `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
+Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.8 million quiet positions; the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
 
 ### Building the Engine
 
@@ -217,7 +217,7 @@ Zeval kendi kendine yeten bir motordur: C kütüphanesi, C runtime ya da harici 
 
 Depo, motoru ve onu derlemek, test etmek ve ayarlamak için kullanılan her şeyi içerir:
 
-- **Motor** (`src/`): assembly kaynak kodu. Hamle üretimi, arama, değerlendirme, UCI, Windows platform katmanı ve thread kodu.
+- **Motor** (`src/`): assembly kaynak kodu. Hamle üretimi, arama, değerlendirme, UCI, Windows platform katmanı, thread kodu ve Syzygy tablebase çözücüsü.
 - **Derleme** (`build/`): `build.sh` (Linux; Windows çalıştırılabilir dosyasını da çapraz derler) ve `build.bat` (Windows).
 - **Testler** (`tests/`): Python test betikleri. Sabit derinlik regresyonu, perft, UCI uyumluluğu, zaman yönetimi, Lazy SMP denetimleri, SPRT'li bir self-play maç yürütücüsü.
 - **Taktikler** (`tactics/`): 1.146 pozisyonluk bir taktik test seti; çalıştırıcı, A/B analizi ve kayıtlı referans sonuçlarla birlikte.
@@ -230,7 +230,7 @@ Depo, motoru ve onu derlemek, test etmek ve ayarlamak için kullanılan her şey
 
 Iterative deepening ve aspiration window'larla Principal Variation Search.
 
-- **Transposition table:** kilitsiz (anahtar XOR veri), iki girişli kovalar, yaşlandırma (aging), mat skorlarını doğru saklar, quiescence'ta da kullanılır. Statik değerlendirme tablo girişinde saklanır. Linux'ta tablo transparent huge page'lerle desteklenir.
+- **Transposition table:** kilitsiz (anahtar XOR veri), iki girişli kovalar, yaşlandırma (aging), mat skorlarını doğru saklar (mat ya da tablebase skoru yalnızca 50 hamle sayacı izin verdiğinde kullanılır), quiescence'ta da kullanılır. Statik değerlendirme tablo girişinde saklanır. Linux'ta tablo transparent huge page'lerle desteklenir.
 - **Budama ve azaltmalar:** null-move budaması, razoring, reverse futility budaması, futility budaması (LMR derinliğinde), late-move budaması, taş alan ve sessiz hamlelerde SEE budaması, internal iterative reduction, history destekli late move reductions, cut-node ve improving ayarlamaları.
 - **Uzatmalar:** şah uzatması ve TT hamlesinin singular uzatması (multi-cut ile).
 - **Hamle sıralama:** TT hamlesi; MVV-LVA ve capture history'ye göre sıralı, eşiği capture history'ye göre kayan static exchange evaluation ile iyi ve kötü olarak ayrılan taş almalar (kötü almalar sessiz hamlelerden sonra), killer hamleler, malus'lu history, continuation history (bir ve iki yarım hamle geriye).
@@ -261,12 +261,12 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 - **Piyon yapısı:** çift, izole, desteklenen ve yan yana (phalanx) piyonlar.
 - **Geçer piyonlar:** yatay sıra, şah mesafeleri, dikey, serbest ve korunan yol.
 - **Taşlar:** açık ve yarı açık dikeylerde kaleler, at karakolları (outpost).
-- **Şah güvenliği:** şah kalkanı, şah tehlikesi (saldıran taşlar, zayıf çevre kareleri, güvenli şah çekmeler, açmazlar) ve şaha karşı açık hatlar (açık hatlar, fırtına piyonları, siper piyonu olmayan hatlardaki kale ve vezirler).
+- **Şah güvenliği:** karesel bir tehlike değeriyle tek bir şah güvenliği terimi (şah çevresine saldıran taşlar ve ağırlıkları, zayıf çevre kareleri, güvenli ve güvensiz şah çekmeler, kanat saldırısı ve savunması, rok tarafına göre piyon siperi ve fırtınası) ve şaha karşı açık hatlar (açık hatlar, fırtına piyonları, siper piyonu olmayan hatlardaki kale ve vezirler).
 - **Tehditler:** piyon tehditleri, korumasız taşlar, kısıtlanan kareler, vezire yönelik tehditler.
 - **Oyun sonu ölçek faktörü:** beraberliğe yakın materyal, zıt renkli filler, yanlış fil, tipik berabere tek piyonlu oyun sonları, kale oyun sonları, az piyon.
 - **Özel oyun sonu bilgisi:** yalnız şaha karşı mat kalıpları (KBNK dahil), binary'ye gömülü bir KPK bitbase'i, KQ-KR, KR-KB ve KR-KN.
 
-Her terim kendi parametrelerine göre doğrusaldır. Değerler yaklaşık 4 milyon sessiz pozisyon üzerinde ayarlandı; `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
+Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,8 milyon sessiz pozisyon üzerinde ayarlandı; şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
 
 ### Derleme
 

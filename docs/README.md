@@ -28,7 +28,6 @@ switch that is off is not offered. In the tables below, the `T` column gives the
 | Closed | Off. Clearly negative, or no signal in the data. Do not retest without a new idea. |
 | Speed | Does not change the search tree; it is measured with `tests/bench_ab.py`, not in games. |
 | Diagnostic | For analysis and test builds only. |
-| In development | Off. Built in stages; each stage is tested on its own, the feature is not usable yet. |
 
 **Results** are self-play Elo against the default build of the time, with Threads 1 unless noted. They are written as
 `Elo ± 95 % interval (games, time control)`, where `20 ms` means 20 ms per move. Results from 200 games at 20 ms are
@@ -240,6 +239,7 @@ Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 
 | `EV_KNOWNWIN` | 10000 | base score of a known win of the special endgame evaluation |
 | `EV_N` | 420 | entries of the evaluation term table `evp` |
 | `CORR_LIMIT` / `CORR_BMAX` | 1024 / 256 | `EV_CORR` entry bound (128 cp) and update bound |
+| `TB_SLOWCYC` | 100000 | only with `SYZYGY` 1: a probe of the main thread that takes this many rdtsc cycles or more is followed by a time check |
 
 **Measured parameter changes:**
 
@@ -445,7 +445,7 @@ These are not tuned by `tuner/tune.py`:
 
 | Group | Constants | Fitted by | T |
 |---|---|---|---|
-| King danger weights (`EV_KDANGER`) | `KD_WEAK` 2, `KD_QCHK` 6, `KD_RCHK` 5, `KD_BCHK` 3, `KD_NCHK` 4, `KD_UNSAFE` 1, `KD_PIN` 2, `KD_KNDEF` 3; attacker weights N 2, B 2, R 3, Q 5 (fixed) | hand-set; an integer search over all of them, with the danger table refitted for every set, found no better set | 20 .. 27 |
+| King danger weights (`EV_KDANGER`; used only with `EV_KS2` 0) | `KD_WEAK` 2, `KD_QCHK` 6, `KD_RCHK` 5, `KD_BCHK` 3, `KD_NCHK` 4, `KD_UNSAFE` 1, `KD_PIN` 2, `KD_KNDEF` 3; attacker weights N 2, B 2, R 3, Q 5 (fixed) | hand-set; an integer search over all of them, with the danger table refitted for every set, found no better set | 20 .. 27 |
 | Lazy thresholds (`EV_LAZY`) | `EV_LAZYT` 1000, `EV_LAZYT2` 700 | hand-set | 28, 29 |
 | Initiative (`EV_INIT`) | `IN_PASSED` .. `IN_MGADD` (9 constants) | `tuner/fit_init.py` | 31 .. 39 |
 | Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`, with `EV_SCMG` 0 (before it became the default); SPSA did not move them | 40 .. 57 |
@@ -616,11 +616,12 @@ All of these have only short time control or screening results.
 **Missing endgame knowledge:**
 
 - value functions for KRKP, KRKB, KRKN with pawns, and KQKP;
-- scale rules for KBPP-KB and KRPP-KRP;
+- scale rules for KBPP-KB and KRPP-KRP.
 
 **Search ideas not yet tried:**
 
 - a narrower check extension (today every node in check is extended);
+- no TT cutoff near the end of the fifty-move counter (`TT_R50` covers only decided scores);
 - SEE and delta piece values aligned with the evaluation's material values;
 - an easy-move rule at the root;
 - adaptive aspiration windows;

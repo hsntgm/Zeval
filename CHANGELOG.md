@@ -64,6 +64,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   The weight of a score drop against the previous iteration goes from 12 to 10 per cp (`TM_FALLI`, new name of the constant T13;
   `TM_FALLS` names T12). New candidate `X24_TMOLD` (the old values). The other five constants stayed within the noise of the run.
 
+### UCI output
+
+- **Ponder move:** a root line of one move (the search ended inside an iteration, for instance during a fail high at the root) gets
+  the reply that the transposition table holds, when that reply is legal and the game does not end there in a draw (repetition,
+  fifty-move rule, insufficient material). It is the ponder move of `bestmove`, and the last `info ... pv` line shows it too.
+- **Console:** the FEN of the `d` command carries the fullmove number of the position's FEN plus the moves played since.
+
 ### Fixes
 
 - **Scale factor at eg = 0** (`EV_SCTIE`, default 1): the strong side of the endgame scale factor is the side the eg score favours.

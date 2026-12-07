@@ -6,7 +6,8 @@ rem   TC       default 10+0.1   (seconds + increment; the time management acts o
 rem   WORKERS  default 10       (games in parallel; one engine searches at a time per game, so logical cores - 2 is fine on a quiet machine)
 rem   MAXGAMES default 20000    ELO0 / ELO1 default 0 / 4  (H0: the candidate is not better, H1: it is at least +4 Elo; alpha = beta = 0.05)
 rem The opening seed is drawn fresh and printed; the games are appended to results\NAME.jsonl.  Stop the run with Ctrl+C: the last printed line has the result so far.
-rem SPRT_EXTRA (environment, optional): more arguments for tests\match.py, e.g.  set SPRT_EXTRA=--optA SyzygyPath=C:\syzygy --epd tests\endgames.epd
+rem SPRT_EXTRA (environment, optional): more arguments for tests\match.py, e.g. for A7_noSYZYGY (the default plays with the tables):
+rem   set SPRT_EXTRA=--optB SyzygyPath=C:\syzygy --epd tests\endgames.epd
 setlocal
 cd /d "%~dp0"
 set "NAME=%~1"
