@@ -18,6 +18,14 @@ import os, shlex, sys, threading, queue, time
 def resolve(s):
     return [s] if os.path.exists(s) else shlex.split(s, posix=(os.name != "nt"))
 
+def need_engine(cmd):
+    """exit code 2 with a clear message when the engine command (a resolve() list) names no file and no program on the PATH"""
+    import shutil
+    if not (os.path.isfile(cmd[0]) or shutil.which(cmd[0])):
+        sys.stderr.write(f"ERROR: engine not found: {cmd[0]}  (current folder: {os.getcwd()})\n")
+        sys.exit(2)
+    return cmd
+
 def default_engine():
     """the engine when ENGINE is not set: zeval / zeval.exe in the current folder, the root of the checkout or its dist/ folder"""
     exe = "zeval.exe" if os.name == "nt" else "zeval"

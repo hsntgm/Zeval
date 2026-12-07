@@ -31,7 +31,7 @@ Exit code 0 = all passed, 1 = a check failed, 2 = engine error / not a SYZYGY bu
 import argparse, os, random, re, shutil, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve, start, expect, finish
+from _eng import ENGINE, resolve, start, expect, finish, need_engine
 from t_syzygy import disk_tables, men, place, random_positions, run, setpath
 
 TBW = 29799
@@ -273,7 +273,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     import chess
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = need_engine(resolve(a.engine) if a.engine else ENGINE)
     tbdir = os.path.abspath(a.tb)
     W, Z = disk_tables(tbdir)
     if not W:

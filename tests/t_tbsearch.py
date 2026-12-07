@@ -32,7 +32,7 @@ Exit code 0 = all passed, 1 = a check failed, 2 = engine error / not a SYZYGY bu
 import argparse, os, random, re, shutil, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve, start, expect, finish
+from _eng import ENGINE, resolve, start, expect, finish, need_engine
 from t_syzygy import PT, disk_tables, men, place, random_positions, run, setpath, tbinfo
 
 TBW = 29799
@@ -225,7 +225,7 @@ def main():
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = need_engine(resolve(a.engine) if a.engine else ENGINE)
     tbdir = os.path.abspath(a.tb)
     W, _ = disk_tables(tbdir)
     if not W:

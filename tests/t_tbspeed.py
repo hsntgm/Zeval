@@ -15,7 +15,7 @@ usage: python3 tests/t_tbspeed.py --tb DIR [--engine ./zeval] [--depth 12] [--n 
 Only a report (exit code 0); exit code 2 = engine error / not a SYZYGY build."""
 import argparse, os, random, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve, start, expect, finish
+from _eng import ENGINE, resolve, start, expect, finish, need_engine
 from t_syzygy import PT, disk_tables, men, random_positions, run, setpath
 
 
@@ -111,7 +111,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     import chess
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = need_engine(resolve(a.engine) if a.engine else ENGINE)
     tbdir = os.path.abspath(a.tb)
     W, _ = disk_tables(tbdir)
     if not W:

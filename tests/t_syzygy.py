@@ -48,7 +48,7 @@ Exit code 0 = all passed, 1 = a check failed, 2 = engine error / not a SYZYGY bu
 import argparse, os, random, re, shutil, subprocess, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve
+from _eng import ENGINE, resolve, need_engine
 
 SEP = ";" if os.name == "nt" else ":"
 MAGIC_W = bytes([0x71, 0xE8, 0x23, 0x5D])
@@ -432,7 +432,7 @@ def main():
     ap.add_argument("--expect-ready", default="all", choices=["all", "nopawns"])
     ap.add_argument("--skip-files", action="store_true")
     a = ap.parse_args()
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = need_engine(resolve(a.engine) if a.engine else ENGINE)
     tbdir = os.path.abspath(a.tb)
     W, Z = disk_tables(tbdir)
     if not W:
