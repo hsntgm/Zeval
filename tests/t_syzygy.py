@@ -606,6 +606,26 @@ def main():
                         p.stdin.write(cmd + "\n")
                     states.append(decb() == want)
                 check(all(states), f"decb: the decided bound follows SyzygyPath and SyzygyProbeLimit ({states})")
+                # the transposition table is cleared exactly when the bound changes (its band scores hold for one bound)
+                tt = {m.group(2): int(m.group(1), 16) for m in re.finditer(r"^([0-9a-f]+) \w (ttbase|ttbytes)$", syms, re.M)}
+
+                def ttused():
+                    with open(f"/proc/{p.pid}/mem", "rb") as mem:
+                        mem.seek(tt["ttbase"]); base = int.from_bytes(mem.read(8), "little")
+                        mem.seek(tt["ttbytes"]); size = int.from_bytes(mem.read(8), "little")
+                        mem.seek(base); data = mem.read(size)
+                    return size - data.count(0)
+                clears = []
+                for cmd, cleared in ((setpath(tbdir), True), ("setoption name SyzygyProbeLimit value 4", False),
+                                     ("setoption name SyzygyProbeLimit value 2", True), ("setoption name SyzygyProbeLimit value 5", True),
+                                     ("setoption name SyzygyProbeDepth value 3", False), (setpath(tbdir), False), (setpath(""), True)):
+                    p.stdin.write("position fen 4k3/7p/8/3r4/3Q4/8/P7/4K3 w - - 0 1\ngo depth 6\n"); p.stdin.flush()
+                    while not p.stdout.readline().startswith("bestmove"): pass
+                    before = ttused()
+                    p.stdin.write(cmd + "\n"); sync()
+                    after = ttused()
+                    clears.append(before > 0 and (after == 0) == cleared)
+                check(all(clears), f"decb: the transposition table is cleared exactly when the bound changes ({clears})")
             except (KeyError, OSError) as e:
                 print(f"SKIP index: {e}")
             p.stdin.write("quit\n"); p.stdin.flush(); p.wait(timeout=60)

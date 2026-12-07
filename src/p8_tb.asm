@@ -351,7 +351,9 @@ tb_scan:
     pop rbx
     ret
 
-; tb_setlim: the limits of the probe in the search.  tb_card = min(SyzygyProbeLimit, most men of a table found), 0 when that is
+; tb_setlim: the limits of the probe in the search.  When tb_decb changes the transposition table is cleared: its entries hold
+; the scores of the band relative to the node only while the bound is the one they were stored with (a tablebase win stored as
+; 29799 would otherwise be read as a plain score after the tables are switched off).  tb_card = min(SyzygyProbeLimit, most men of a table found), 0 when that is
 ; below 3 (no table can be probed); tb_pdx = SyzygyProbeDepth, 0 when SyzygyProbeLimit is above the tables found (the largest
 ; tables are then probed at every depth, as the smaller ones always are); tb_decb = TB_DECB while a table can be probed, MATEB
 ; otherwise; tb_decbn = -tb_decb.  Called when SyzygyPath, SyzygyProbeDepth or SyzygyProbeLimit is set (never during a search).
@@ -372,6 +374,14 @@ tb_setlim:
     jmp .c
 .s: mov eax, TB_DECB
 .c: mov [tb_card], ecx
+    cmp eax, [tb_decb]
+    je .same
+    push rdi
+    push rax
+    call tt_clear
+    pop rax
+    pop rdi
+.same:
     mov [tb_decb], eax
     neg eax
     mov [tb_decbn], eax
@@ -2880,12 +2890,91 @@ tbp_srch:
 ; tbp_wdl -> eax = WDL value -2 .. 2 of the position with the captures resolved, edx = 0, or edx = 1 (a table is missing).  The
 ; caller has checked that the position has no castling rights and at most TB_MEN men.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tbp_wdl:
+%ifdef TBVERIFY
+    lea rax, [tbp_wdl_core]
+    jmp tbp_verify
+tbp_wdl_core:
+%endif
     xor edi, edi
     call tbp_srch
     cmp edx, 1
     je .r
     xor edx, edx
 .r: ret
+
+%ifdef TBVERIFY
+; tbp_verify (test build -DTBVERIFY; rax = the probe to run): the probe must leave the unit's position as it found it (key, game
+; ply, fifty-move counter, side to move, castling, incremental scores, piece counts, occupancy); else exit code 20.  Returns the
+; probe's eax / edx.
+tbp_verify:
+    sub rsp, 72                     ; [rsp]: the state before (entry rsp = 8 mod 16 -> the call below starts aligned)
+    mov rcx, [hashk]
+    mov [rsp], rcx
+    mov ecx, [gply]
+    mov [rsp+8], ecx
+    mov ecx, [halfm]
+    mov [rsp+12], ecx
+    mov ecx, [mgsc]
+    mov [rsp+16], ecx
+    mov ecx, [egsc]
+    mov [rsp+20], ecx
+    mov ecx, [stm]
+    mov [rsp+24], ecx
+    mov ecx, [castle]
+    mov [rsp+28], ecx
+    mov rcx, [cnt]
+    mov [rsp+32], rcx
+    mov rcx, [cnt+8]
+    mov [rsp+40], rcx
+    mov rcx, [bbc]
+    mov [rsp+48], rcx
+    mov rcx, [bbc+8]
+    mov [rsp+56], rcx
+    call rax
+    mov rcx, [hashk]
+    cmp rcx, [rsp]
+    jne .bad
+    mov ecx, [gply]
+    cmp ecx, [rsp+8]
+    jne .bad
+    mov ecx, [halfm]
+    cmp ecx, [rsp+12]
+    jne .bad
+    mov ecx, [mgsc]
+    cmp ecx, [rsp+16]
+    jne .bad
+    mov ecx, [egsc]
+    cmp ecx, [rsp+20]
+    jne .bad
+    mov ecx, [stm]
+    cmp ecx, [rsp+24]
+    jne .bad
+    mov ecx, [castle]
+    cmp ecx, [rsp+28]
+    jne .bad
+    mov rcx, [cnt]
+    cmp rcx, [rsp+32]
+    jne .bad
+    mov rcx, [cnt+8]
+    cmp rcx, [rsp+40]
+    jne .bad
+    mov rcx, [bbc]
+    cmp rcx, [rsp+48]
+    jne .bad
+    mov rcx, [bbc+8]
+    cmp rcx, [rsp+56]
+    jne .bad
+    add rsp, 72
+    ret
+.bad:
+%ifdef WIN
+    mov eax, 60                     ; exit -> ExitProcess
+%else
+    mov eax, 231                    ; exit_group
+%endif
+    mov edi, 20
+    syscall
+%endif
 
 ; tbp_any -> eax = 1 if the side to move has a legal move.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tbp_any:
@@ -2917,6 +3006,11 @@ tbp_any:
 ; tbp_dtz -> eax = DTZ of the position (see the probes above), edx = 0, or edx = 1 (a table is missing).  Same preconditions as tbp_wdl.
 ; clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tbp_dtz:
+%ifdef TBVERIFY
+    lea rax, [tbp_dtz_core]
+    jmp tbp_verify
+tbp_dtz_core:
+%endif
     push rbx
     push rbp
     push r12

@@ -847,6 +847,11 @@ section .bss  align=64
 %error "EVBOUND and EVALPROF both wrap eval: build them apart"
 %endif
 %endif
+%ifdef TBVERIFY
+%if !SYZYGY
+%error "TBVERIFY needs SYZYGY 1"
+%endif
+%endif
 %ifdef TBPROF
 %if !SYZYGY
 %error "TBPROF needs SYZYGY 1"
@@ -1187,6 +1192,11 @@ SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if SYZYGY
 SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50, tb_scard, tb_rin, tb_rsc, tb_root
+%ifdef TBVERIFY
+%ifdef WIN
+SHARED os_syscall                   ; (test build) the probe check of every unit ends the process through the Windows layer
+%endif
+%endif
 %endif
 %if BB
 SHARED atab, rtab, btab, knight_att, king_att, patt_to, to7, k_nfa, k_nfh, k_r1, k_r3, k_r6, k_r8, k_nr1, k_nr8

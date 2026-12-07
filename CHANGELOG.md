@@ -37,9 +37,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   `tbinfo`, `tbraw`, `tbrawz`, `tbprobe`, `tbdtz`). The files are mapped read-only when the path is set (the Windows layer gains
   the file calls); the decoder is shared by all threads and never reads outside a file. The search probes after captures and pawn
   moves (a win scores 29799 − ply), and while a table can be probed the transposition table and the pruning treat that band as
-  decided; the root moves are ranked by DTZ and only the best rank is searched. Without tables the search is unchanged, and the
-  default build is byte-identical. Tests `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py`, `t_tbspeed.py`,
-  `t_syzygy_off.py`, `t_evbound.py` (test build `EVBOUND`), test build `TBPROF`, lint `tools/check_decb.py`;
+  decided (a setting that changes that bound clears the transposition table); the root moves are ranked by DTZ and only the
+  best rank is searched. Without tables the search is unchanged, and the default build is byte-identical. Tests
+  `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py`, `t_tbspeed.py`, `t_syzygy_off.py`, `t_evbound.py` (test build `EVBOUND`), test builds `TBPROF` and `TBVERIFY`, lint `tools/check_decb.py`;
   `sprt_candidate.bat` passes `SPRT_EXTRA` to `tests/match.py`.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
