@@ -66,7 +66,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 ### check_version.sh
 
 ```sh
-sh tools/check_version.sh 1.1
+sh tools/check_version.sh 1.2
 ```
 
 Checks that the UCI `id name`, the console banner, the Windows version resource (`build/zeval.rc`) and the manifest all
@@ -78,7 +78,7 @@ carry the given `MAJOR.MINOR` version.
 ### package_release.sh
 
 ```sh
-sh tools/package_release.sh 1.1 [OUTDIR]          # OUTDIR default: release/
+sh tools/package_release.sh 1.2 [OUTDIR]          # OUTDIR default: release/
 ```
 
 | Output | Content |

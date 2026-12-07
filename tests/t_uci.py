@@ -135,7 +135,12 @@ def main():
     chk("uci -> uciok within 2 s", ok and dt < 2, (ok, dt))
     chk("id name present", any(l.startswith("id name ") and len(l) > 8 for l in lines))
     chk("id author present", any(l.startswith("id author ") and len(l) > 10 for l in lines))
-    chk("id name is 'Zeval 1.1'", "id name Zeval 1.1" in lines, [l for l in lines if l.startswith("id name")])
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "p1_data.asm")
+    m = re.search(r'"id name (Zeval \d+\.\d+)"', open(src, encoding="utf-8").read()) if os.path.exists(src) else None
+    if m:                                                   # the version of the source (tools/check_version.sh keeps it in step)
+        chk(f"id name is '{m.group(1)}' (src/p1_data.asm)", f"id name {m.group(1)}" in lines, [l for l in lines if l.startswith("id name")])
+    else:
+        chk("id name is 'Zeval MAJOR.MINOR'", any(re.fullmatch(r"id name Zeval \d+\.\d+", l) for l in lines), [l for l in lines if l.startswith("id name")])
     chk("id author is 'Hasan CALISIR' (ASCII)", "id author Hasan CALISIR" in lines and all(l.isascii() for l in lines), [l for l in lines if l.startswith("id author")])
     chk("only id/option lines before uciok", all(re.match(r"(id (name|author) |option name |uciok$)", l) for l in lines),
         [l for l in lines if not re.match(r"(id (name|author) |option name |uciok$)", l)])

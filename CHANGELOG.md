@@ -2,7 +2,9 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
-## Unreleased
+## 1.2 (2026-12-07)
+
+Against 1.1: about +35 Elo; against 1.0: about +70 Elo.
 
 ### Evaluation
 
@@ -91,6 +93,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Test and match tools
 
+- **`tests/t_uci.py`:** the expected engine name comes from `src/p1_data.asm`; the version was written into the test.
 - **`candidates/FLAGS.txt`:** two numbers were used twice; `X5_NOTHREATS` and `X6_NOPINS` are now `X21_NOTHREATS` and `X22_NOPINS`.
 - **New `tests/t_mirror.py`:** the colour-mirror check of the evaluation on large position sets: EPD files, the games of
   `match.py --save-games`, random endgames of 35 material sets. It finds the two scale-factor faults above, which the 1500 positions
