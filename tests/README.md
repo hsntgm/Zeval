@@ -28,6 +28,8 @@ python3 tests/t_timecontrol.py   # every kind of go returns
 After a change of the evaluation, also run `python3 tests/t_eval.py`, `python3 tests/t_mirror.py` (random endgames; add EPD or game files for
 a full scan) and `python3 tuner/check_eval.py`.
 
+Before a push, `sh tools/ci_invariants.sh` runs every check that needs its own test build, as the CI does (`tools/README.md`, Continuous integration).
+
 On Windows, `verify.bat` runs the core checks (search reference, robustness, info lines, time controls, a short clock game). `verify_smp.bat` and `verify_units.bat` also need the test builds made
 by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 
@@ -73,7 +75,8 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 ## Endgame tablebases
 
 `t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py` and `t_tbspeed.py` need an engine with `SYZYGY` 1, the default build (the checks
-with 2 threads a multi-unit one, `build/build.sh`), and a directory of Syzygy files (`--tb DIR`); the references come from python-chess.
+with 2 threads a multi-unit one, `build/build.sh`), and a directory of Syzygy files (`--tb DIR`; `sh tools/get_syzygy.sh DIR` fetches the
+3 to 5 men and checks them against `syzygy345.sha256`); the references come from python-chess. `tools/ci_tables.sh` runs them as CI does.
 `t_syzygy_off.py` and `t_evbound.py` build their own engines. Run the first three also with a `-DTBVERIFY` build: a
 probe that changes the position stops it (exit code 20).
 
@@ -156,4 +159,5 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 | `ordering_ref_*.json` | Reference counters for `t_ordering.py`. |
 | `wac.epd` | Win At Chess, 300 tactical positions. |
 | `endgames.epd` | Endgame start positions for `match.py --epd`. |
+| `syzygy345.sha256` | SHA-256 of the 290 Syzygy files of 3 to 5 men that the tablebase tests use (`tools/get_syzygy.sh`). |
 | `books/noob_3moves.epd` | Default opening book of `match.py` (from the Stockfish book collection, CC0). |

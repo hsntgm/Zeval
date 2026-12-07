@@ -83,7 +83,19 @@ def main():
     a = ap.parse_args()
     ks2.set_constants(a.define)
     fens = positions(a.n, a.seed, a.epd)
+    if not os.path.isfile(a.engine):
+        sys.stderr.write("ERROR: engine not found: %s\n" % a.engine); sys.exit(2)
     p = subprocess.Popen([a.engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    p.stdin.write("ks2v\nisready\n"); p.stdin.flush()    # a -DKS2VERIFY build answers "ks2v ..." before "readyok"
+    seen = False
+    while True:
+        l = p.stdout.readline()
+        if not l or l.startswith("readyok"): break
+        seen = seen or l.startswith("ks2v ")
+    if not seen:
+        p.kill()
+        sys.stderr.write("ERROR: %s does not answer 'ks2v': not a -DKS2VERIFY build (sh tests/build1.sh OUT -DKS2VERIFY)\n" % a.engine)
+        sys.exit(2)
     def ask(fen):
         p.stdin.write("position fen %s\neval\nks2v\neval\nks2v\n" % fen); p.stdin.flush()
         out = []

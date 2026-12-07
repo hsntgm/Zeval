@@ -1,0 +1,92 @@
+#!/bin/sh
+# The checks that build their own instrumented engines (Linux: nasm, ld, nm, objdump; python-chess, numpy): the second job of
+# .github/workflows/ci.yml, and a local run before a push.  Every script builds in a temporary folder; the release binaries and dist/
+# are not touched.  The first failure stops the run (exit code 1); a missing tool gives exit code 2.
+#
+# usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|tuner]
+#   default  the quick variants of the long scripts (about 15 minutes on two cores)
+#   --full   their full variants, and the tuner self-test (needs scipy; the release workflow)
+#   --part   one share of the checks (CI runs the parts as parallel jobs): smp = Lazy SMP, thread units and the table;
+#            search = search and move generation invariants, all golden references; eval = the evaluation; tuner = the tuner
+#            self-test (with --full only).  Default: all.
+# Logs: one file per check in $CI_LOGS (default: a temporary folder, printed at the end).
+FULL=0; PART=all
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full) FULL=1 ;;
+    --part) shift; PART=$1 ;;
+    *) echo "usage: sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|tuner]" >&2; exit 2 ;;
+  esac
+  shift
+done
+case "$PART" in all|smp|search|eval|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
+want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+cd "$ROOT" || exit 2
+for t in nasm ld nm objdump python3; do
+  command -v "$t" >/dev/null 2>&1 || { echo "ci_invariants.sh: '$t' not found" >&2; exit 2; }
+done
+python3 -c "import chess, numpy" 2>/dev/null || { echo "ci_invariants.sh: python-chess and numpy are needed (pip install chess numpy)" >&2; exit 2; }
+if [ $FULL = 1 ] && want tuner; then
+  python3 -c "import scipy" 2>/dev/null || { echo "ci_invariants.sh: --full needs scipy (pip install scipy)" >&2; exit 2; }
+fi
+LOGS=${CI_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/zeval_ci.XXXXXX")}
+B=$(mktemp -d "${TMPDIR:-/tmp}/zeval_cib.XXXXXX") || exit 2
+mkdir -p "$LOGS"
+trap 'rm -rf "$B"' EXIT
+Q="--quick"; [ $FULL = 1 ] && Q=""
+n=0
+run() {  # run NAME COMMAND...: the command's output goes to $LOGS/NAME.txt; its last line is printed
+  name=$1; shift
+  n=$((n + 1))
+  s=$(date +%s)
+  "$@" > "$LOGS/$name.txt" 2>&1
+  rc=$?
+  printf '%-12s rc=%s %4ss  %s\n' "$name" "$rc" "$(($(date +%s) - s))" "$(tail -n 1 "$LOGS/$name.txt" | cut -c1-90)"
+  if [ $rc != 0 ]; then
+    echo "---- $name failed; the end of its log ($LOGS/$name.txt):"
+    tail -n 30 "$LOGS/$name.txt"
+    exit 1
+  fi
+}
+if want smp; then  # Lazy SMP, thread units, the lock-free table
+  run smp_equiv  python3 tests/t_smp_equiv.py
+  run smp_vote   python3 tests/t_smp_vote.py
+  run chshared   python3 tests/t_chshared.py
+  run units      python3 tests/t_units.py
+  run units_conc python3 tests/t_units_conc.py $Q
+  run ttrace     python3 tests/t_ttrace.py
+fi
+if want search; then  # search and move generation invariants
+  run b_ppv      sh tests/build1.sh "$B/zeval_ppv" -DPPVERIFY
+  run b_see      sh tests/build1.sh "$B/zeval_see" -DSEETEST
+  run b_se       sh tests/build1.sh "$B/zeval_se" -DSING=2 -DSEVERIFY -DSESTAT
+  run b_tmc      sh tests/build1.sh "$B/zeval_tmc" -DTMCDBG
+  run b_tune     sh tests/build1.sh "$B/zeval_tune" -DTUNE
+  run ttfuzz     python3 tests/t_ttfuzz.py $Q
+  run staged     python3 tests/t_staged.py $Q
+  run ttfirst    python3 tests/t_ttfirst.py $Q
+  run seereuse   python3 tests/t_seereuse.py
+  run ppverify   python3 tests/t_ppverify.py "$B/zeval_ppv"
+  run see        python3 tests/t_see.py "$B/zeval_see"
+  run singular   python3 tests/t_singular.py "$B/zeval_se"
+  run tmcurve    python3 tests/t_tmcurve.py "$B/zeval_tmc"
+  run tune       env ENGINE="$B/zeval_tune" python3 tests/t_tune.py
+  run ttr50      python3 tests/t_ttr50.py $Q
+  run golden_all python3 tests/t_syzygy_off.py --golden
+fi
+if want eval; then  # the evaluation
+  run b_ks2v     sh tests/build1.sh "$B/zeval_ks2v" -DKS2VERIFY
+  run b_one      sh tests/build1.sh "$B/zeval_one"
+  run ks2        python3 tests/t_ks2.py "$B/zeval_ks2v"
+  run scmg       python3 tests/t_scmg.py
+  run evspeed    python3 tests/t_evspeed.py
+  run phash      python3 tests/t_phash.py
+  run evselftest python3 tests/t_eval.py --engine "$B/zeval_one" --selftest
+  run evbound    python3 tests/t_evbound.py
+fi
+if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
+  [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"
+  run tunerself  python3 tuner/selftest.py --engine "$B/zeval_one" --build
+fi
+echo "ci_invariants.sh: part $PART: $n checks passed (logs: $LOGS)"

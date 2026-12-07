@@ -2,6 +2,31 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
+## Unreleased
+
+### Continuous integration and release
+
+- **CI** (`.github/workflows/ci.yml`): the first job also runs `t_pv.py`, `t_memsafety.py`, `t_stress.py`, `t_ttage.py`,
+  `t_hugepage.py`, `t_tmclock.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py` and `sprt.py --selftest`. New jobs: `invariants`
+  (`tools/ci_invariants.sh`: every check that builds its own instrumented engine, among them all golden references), `test-builds`
+  and `windows` (the Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`,
+  `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py`). A full run (release, weekly, or manual) adds the long variants,
+  the tuner self-test and the tablebase checks with real Syzygy files on Linux (`tools/ci_tables.sh`, also with `-DTBVERIFY`) and on
+  Windows.
+- **Release** (`.github/workflows/release.yml`): the tag must be on `main`; the full CI runs first; the packaged engines are
+  checked on Linux (checksums, `uci`, a search) and on Windows (checksums, every candidate and test build starts, `verify.bat`,
+  `verify_units.bat` and `verify_smp.bat` with the test kit); the release is published only when every job passed. A manual run
+  rehearses all of it without publishing.
+- **Actions on Node 24:** `checkout@v6`, `setup-python@v6`, `cache@v5`, `upload-artifact@v6`, `download-artifact@v7` (the runners no
+  longer have Node 20; the v4 / v5 versions only ran because the runner forced them onto Node 24).
+- **Parallel builds:** `build/build.sh` assembles the thread units in parallel (`BUILD_JOBS`, default the number of processors;
+  the files are the same): a release build takes about half the time on two cores. The `invariants` job runs as parallel parts
+  (`ci_invariants.sh --part`).
+- **New tools:** `tools/ci_invariants.sh`, `tools/ci_tables.sh`, `tools/get_syzygy.sh` with the checksum list
+  `tests/syzygy345.sha256`. `tools/build_candidates.sh` builds in parallel, each candidate in its own copy of the sources (`JOBS`,
+  default the number of processors); the files are the same as those of a build in the checkout.
+- **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
+
 ## 1.2 (2026-12-07)
 
 Against 1.1: about +35 Elo; against 1.0: about +70 Elo.

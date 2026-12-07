@@ -1,6 +1,8 @@
 name: CI
 
-# Every push (any branch) and every pull request into main: build both executables and run the quick tests.
+# Every push (any branch) and every pull request into main: build both executables, run the quick tests, the checks with test builds
+# (tools/ci_invariants.sh) and the Windows scripts on a Windows runner.  With "full" (the release workflow calls this workflow with it;
+# the weekly run has it; a manual run can set it): the full variants, the tuner self-test and the tablebase checks with real Syzygy files.
 # Changes to documentation only do not start it.
 on:
   push:
@@ -9,25 +11,39 @@ on:
   pull_request:
     branches: [main]
     paths-ignore: ['**.md', 'LICENSE']
+  schedule:
+    - cron: '17 3 * * 1'                 # Mondays: the full run on the default branch
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'full variants, tuner self-test and the tablebase checks'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: 1
+  FULL: ${{ (inputs.full || github.event_name == 'schedule') && '1' || '0' }}
 
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      PYTHONDONTWRITEBYTECODE: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -54,24 +70,191 @@ jobs:
           python tests/t_perft.py
           python tests/t_uci.py
           python tests/t_robust.py
+          python tests/t_pv.py
+          python tests/t_memsafety.py
+          python tests/t_stress.py 1 200 40 ./zeval
+          python tests/t_ttage.py ./zeval
+          python tests/t_hugepage.py ./zeval
           python tests/t_timecontrol.py
+          python tests/t_tmclock.py ./zeval --games 3 --plies 30 --base 3000 --inc 30
           python tests/t_tactics.py
+
+      - name: Evaluation (symmetry, model, arithmetic)
+        run: |
           python tests/t_eval.py
+          python tests/t_mirror.py --engine ./zeval
+          python tests/t_div.py
+          python tuner/check_eval.py --engine ./zeval
 
       - name: Lazy SMP and helper-code audit
         run: |
           python tests/t_smp.py ./zeval
           python tests/t_smp_audit.py
 
-      - name: Tactics suite wiring, script lint
+      - name: Tactics suite wiring, SPRT arithmetic, script lint
         run: |
           ./tactics.sh selftest
+          python tests/sprt.py --selftest
           sh tools/lint_scripts.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
-          name: zeval-${{ github.sha }}
+          name: engines-${{ github.sha }}
           path: |
             dist/zeval
             dist/zeval.exe
           retention-days: 14
+
+  test-builds:
+    # the Windows test builds of verify_smp.bat and verify_units.bat (those of the test kit of a release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm lld llvm
+
+      - name: Build testbuild/*.exe
+        run: |
+          sh tools/build_testbuilds.sh
+          sha256sum testbuild/*.exe
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: testbuilds-${{ github.sha }}
+          path: testbuild/*.exe
+          retention-days: 14
+
+  invariants:
+    # the checks that build their own instrumented engines (tools/ci_invariants.sh), in parallel parts; tuner: full runs only
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((inputs.full || github.event_name == 'schedule') && '["smp","search","eval","tuner"]' || '["smp","search","eval"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install toolchain and Python packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm lld llvm
+          python -m pip install chess numpy scipy
+
+      - name: Checks with test builds
+        env:
+          CI_LOGS: ${{ runner.temp }}/ci_logs
+        run: |
+          if [ "$FULL" = 1 ]; then F=--full; else F=; fi
+          sh tools/ci_invariants.sh $F --part ${{ matrix.part }}
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: invariants-logs-${{ matrix.part }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ci_logs
+          retention-days: 14
+
+  windows:
+    # the Linux-built zeval.exe and test builds on a Windows runner: the scripts a Windows user runs, and the UCI checks
+    needs: [build-and-test, test-builds]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Python packages
+        run: python -m pip install chess psutil
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: engines-${{ github.sha }}
+          path: .
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: testbuilds-${{ github.sha }}
+          path: testbuild
+
+      - name: Engine identity
+        shell: bash
+        run: |
+          sha256sum zeval.exe testbuild/*.exe
+          printf 'uci\nquit\n' | ./zeval.exe | grep -E '^id name'
+
+      - name: verify.bat (search reference, robustness, info lines, time controls, real clock)
+        shell: cmd
+        run: call verify.bat
+
+      - name: verify_units.bat (thread units, CreateThread, lock-free table)
+        shell: cmd
+        run: call verify_units.bat
+
+      - name: verify_smp.bat (Lazy SMP with 1 to 32 threads, helper = main thread)
+        shell: cmd
+        run: call verify_smp.bat
+
+      - name: UCI, memory safety, stress
+        shell: cmd
+        run: |
+          python tests\t_uci.py || exit /b 1
+          python tests\t_memsafety.py || exit /b 1
+          python tests\t_stress.py 1 200 40 || exit /b 1
+
+      - name: Syzygy tables (full runs)
+        if: env.FULL == '1'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/syzygy
+          key: syzygy345-${{ runner.os }}-${{ hashFiles('tests/syzygy345.sha256') }}
+
+      - name: Tablebases on Windows (the file mapping of the Windows layer; full runs)
+        if: env.FULL == '1'
+        shell: bash
+        run: |
+          T="$(cygpath -m "$RUNNER_TEMP")/syzygy"      # D:/a/_temp/syzygy: one spelling for Git Bash and for Python
+          sh tools/get_syzygy.sh "$T"
+          python tests/t_syzygy.py --tb "$T" --engine ./zeval.exe --raw 5 --dtz 5 --probe 200 --fuzz 5
+          python tests/t_tbroot.py --tb "$T" --engine ./zeval.exe --n 3 --depth 7 --play 200
+
+  tables:
+    # the tablebase checks with real Syzygy files (tools/ci_tables.sh); full runs only
+    if: ${{ inputs.full || github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install toolchain and Python packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm lld llvm
+          python -m pip install chess numpy
+
+      - name: Syzygy tables
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/syzygy
+          key: syzygy345-${{ runner.os }}-${{ hashFiles('tests/syzygy345.sha256') }}
+
+      - name: Fetch and check the tables
+        run: sh tools/get_syzygy.sh "$RUNNER_TEMP/syzygy"
+
+      - name: Tablebase checks (release build and -DTBVERIFY)
+        run: sh tools/ci_tables.sh "$RUNNER_TEMP/syzygy" --full

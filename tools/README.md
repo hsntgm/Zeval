@@ -7,6 +7,9 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 |---|---|---|
 | `build_testbuilds.sh` / `.bat` | Builds the Windows test builds used by `verify_smp.bat` and `verify_units.bat`. | the build toolchain |
 | `build_candidates.sh` | Rebuilds the candidate builds listed in `candidates/FLAGS.txt`. | the build toolchain |
+| `ci_invariants.sh` | The checks that build their own instrumented engines: the second CI job, and a local run before a push. | `nasm`, `ld`, `python-chess`, `numpy` |
+| `ci_tables.sh` | The tablebase checks with real Syzygy files, with the release build and a `-DTBVERIFY` build. | the build toolchain, `python-chess`, the tables |
+| `get_syzygy.sh` | Downloads the Syzygy tables of 3 to 5 men and checks them against `tests/syzygy345.sha256`. | `curl`, `sha256sum` |
 | `package_release.sh` | Builds and packages a release. | the build toolchain, `zip` |
 | `check_version.sh` | Checks that every place carrying the version number agrees. | `sh` |
 | `lint_scripts.sh` | Syntax, line endings and file modes of all scripts. | `python3`, `sh` |
@@ -43,23 +46,45 @@ error or Ctrl+C.
 ### build_candidates.sh
 
 ```sh
-sh tools/build_candidates.sh
+sh tools/build_candidates.sh              # JOBS=n: builds at the same time (default: the number of processors)
 ```
 
 Rebuilds every candidate listed in `candidates/FLAGS.txt` as `candidates/zeval_<NAME>.exe`. Each line has the form
 `NAME: -D...`: the default build with one change. These builds are the input of `sprt_candidate.bat` and
 `sprt_all.bat`.
 
-- Each build takes up to a couple of minutes.
-- The first failed build stops the script with exit code 1 and shows the end of the build log.
+- Each build takes up to a couple of minutes; every build runs in its own copy of `src/` and `build/`, `JOBS` of them at a time
+  (each with `BUILD_JOBS` = the processors left per candidate, see `build/build.sh`).
+- A failed build stops the script with exit code 1 and shows the end of its build log.
 - A candidate is replaced only after its build succeeded.
-- `dist/` and `zeval.asm` are restored at the end.
+- The checkout's `dist/` and `zeval.asm` are not touched.
 - When the `SHA256SUMS.txt` of a release is in the root of the checkout, every build is compared with it. The build is reproducible, so the
   same toolchain gives the same file. A difference usually means another toolchain version, not a defect.
 
 To add a candidate, add a line to `candidates/FLAGS.txt` and run the script. A candidate that needs engine options or other
 match arguments gets them from the environment variable `SPRT_EXTRA`, which `sprt_candidate.bat` passes to `tests/match.py`
 (`A7_noSYZYGY`: the default plays with the tables, `set SPRT_EXTRA=--optB SyzygyPath=C:\syzygy`).
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request (documentation-only changes excepted). Its jobs:
+
+| Job | What runs |
+|---|---|
+| `build-and-test` | Both executables; the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
+| `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
+| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check with its own instrumented build (thread units, Lazy SMP, the lock-free table, move ordering, SEE, pre-make pruning, singular extension, time curve, `TT_R50`, all golden references, king safety, evaluation speed switches, the decided band) |
+| `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py` |
+| `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
+
+A full run (the release workflow, the weekly run, or a manual run with `full`) adds the long variants of `ci_invariants.sh`, the
+tuner self-test, the `tables` job and the tablebase checks of the Windows job. The same checks run by hand:
+
+```sh
+sh tools/ci_invariants.sh [--full] [--part P]       # about 15 minutes on two cores for all parts
+sh tools/get_syzygy.sh /path/to/syzygy              # 939 MB, once; kept files are only checked
+sh tools/ci_tables.sh /path/to/syzygy [--full]
+```
 
 ## Releasing
 
@@ -89,9 +114,13 @@ sh tools/package_release.sh 1.2 [OUTDIR]          # OUTDIR default: release/
 | `SHA256SUMS.txt` | checksums of the archives and of both engine binaries |
 
 - The version must match the engine's identity: the script runs `check_version.sh` first.
-- A full run builds the release engine, the four test builds and every candidate. It takes about 15 to 30 minutes.
-- The release workflow (`.github/workflows/release.yml`) runs `check_version.sh`, `lint_scripts.sh` and this script when a
-  version tag is pushed.
+- A full run builds the release engine, the four test builds and every candidate (in parallel, see `build_candidates.sh`).
+  It takes about 15 to 30 minutes.
+- The release workflow (`.github/workflows/release.yml`) runs when a version tag on `main` is pushed: it checks the tag
+  (`check_version.sh`, the release notes, the tag on `main`), runs the full CI (below), runs this script, checks the packaged
+  engines on Linux and Windows (checksums, `uci`, a search; on Windows `verify.bat`, `verify_units.bat` and `verify_smp.bat`
+  with the test kit, and every candidate exe starts) and only then publishes the release. A manual run of the workflow
+  (Actions, "Run workflow", with the version the source carries) rehearses every step but the publication, on any branch.
 
 ### lint_scripts.sh
 
