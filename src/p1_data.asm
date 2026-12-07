@@ -6,7 +6,8 @@
 ;          make + attacked(); SEE on bitboards (attackers-to, x-rays by recomputing sliders when a piece leaves the occupancy)
 ; Search : iterative deepening, aspiration windows, PVS, lock-free transposition table (Zobrist, mate-score aware, 2-way buckets, aging,
 ;          also used in quiescence), null-move pruning, razoring, reverse futility, futility + late-move pruning, LMR, killers, history and
-;          continuation history, SEE ordering and pruning, quiescence with evasions + delta pruning, Lazy SMP (up to 32 threads)
+;          continuation history, capture history, SEE ordering and pruning, quiescence with evasions + delta pruning, Lazy SMP
+;          (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
 ; Ext    : in-check extension (+1 ply for the node that is in check), singular extension of the TT move
 ; Eval   : tapered evaluation (src/eval.asm)
 ; Time   : movetime / wtime+btime(+inc, movestogo) / depth / nodes / infinite, stdin polled for "stop"
