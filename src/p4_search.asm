@@ -5160,7 +5160,7 @@ print_info:
     OBS s_score_cp, 10
     movsxd rax, ebp
 %if SYZYGY
-    cmp dword [tb_rin], 0           ; a root in the tables: the score of its ranking (p8_tb.asm, Part 5) while no mate is found
+    cmp dword [tb_rin], 0           ; a root in the tables: the score of its ranking (p8_tb.asm, tb_root) while no mate is found
     je .cp
     movsxd rax, dword [tb_rsc]
 .cp:
@@ -5416,7 +5416,7 @@ think:
 %endif
 .lok:
 %if SYZYGY && HELPER == 0
-    call tb_root                    ; a root in the tables: only the moves of the best rank are searched (p8_tb.asm, Part 5)
+    call tb_root                    ; a root in the tables: only the moves of the best rank are searched (p8_tb.asm, tb_root)
     call legal_info
 %endif
     mov [rootbest], eax

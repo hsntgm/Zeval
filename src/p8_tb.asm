@@ -1,58 +1,34 @@
 ; ============================================================================================
-; Syzygy endgame tablebases (build switch SYZYGY, see p1_data.asm; off by default).
+; Syzygy endgame tablebases: WDL and DTZ of 3 .. TB_MEN men (build switch SYZYGY, see p1_data.asm; off by default; needs BB 1).
 ;
-; Part 1: the table files.
+; Files (tb_scan).  "setoption name SyzygyPath value <dir>[<sep><dir> ...]" (sep ':' on Linux, ';' on Windows; empty or "<empty>":
+; none) unmaps every file, then maps read-only, for every material class, the first valid .rtbw file of the directories and its
+; .rtbz file (valid: size 16 mod 64 and the right magic number; an invalid file is reported and skipped; no read-ahead).  This
+; happens only when the option is set, so a search never opens a file and needs no lock.  tb_idx[tb_ms[white] * 56 +
+; tb_ms[black]] = entry + 1 of tb_ent (bit 15: White is the second side of the name, the probe swaps the colours); the men of a
+; side but its king are coded P + 4N + 16B + 64R + 256Q, tb_ms maps the 56 codes of at most 3 pieces to 0 .. 55.  Console
+; command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule> <SyzygyProbeLimit> <tb_card>
+; <tb_pdx>", then "tb <name> <WDL bytes> <DTZ bytes> <WDL ready> <DTZ ready>" per table.
 ;
-; "setoption name SyzygyPath value <dir>[<sep><dir> ...]" (sep ':' on Linux, ';' on Windows; empty or "<empty>" = no tables)
-; looks for the WDL file (.rtbw) and the DTZ file (.rtbz) of every material class of 3 .. TB_MEN men in the directories, maps the
-; files read-only and records them in tb_ent.  For each file the first directory that holds a valid one is used.  A file is valid
-; when its size is 16 mod 64 (the data, a multiple of 64 bytes, then a 16-byte checksum) and it starts with the magic number of
-; its kind; an invalid file is reported ("info string Syzygy: invalid file <path>") and skipped.  A DTZ file is only looked for
-; when the WDL file of the class was found.  The files are mapped when the option is set, never during a search (UCI sends
-; setoption only while the engine waits), so the search never opens a file and needs no lock.  Setting the option again unmaps
-; every file first.  The operating system reads a page of a mapped file at its first access (madvise MADV_RANDOM on Linux,
-; FILE_FLAG_RANDOM_ACCESS on Windows: no read-ahead).
+; Layout (tb_parse).  Magic; flags (bit 0: a WDL table per side to move, bit 1: pawns); per table an order byte and the piece code
+; of every man (engine codes, +8 for the second colour); per table the Huffman parameters, the sparse index (6 bytes: block,
+; offset), the block lengths and the 64-byte aligned blocks; a 16-byte checksum.  With pawns there is a table per file of the
+; leading pawn.  DTZ: one side to move per table, value maps (8 or 16 bits) for win / loss / cursed win / blessed loss, distances
+; in moves or plies (tb_rawz doubles moves to plies).  Every header field is checked against the file size when it is mapped.
 ;
-; Material classes.  The pieces of a side other than its king are coded P + 4N + 16B + 64R + 256Q (every count 0 .. 3); tb_ms
-; maps the 56 codes of at most 3 pieces to 0 .. 55.  A file is named after its two sides, the stronger first: more pieces, or as
-; many pieces and, from the queen down to the pawn, more of the first piece type in which the sides differ (KRPvKR, KQvKR,
-; KBNvKR, KRvKR).  tb_idx[tb_ms[white] * 56 + tb_ms[black]] = entry number + 1 (0 = no table), bit 15 set when White is the
-; second side of the name (the probe then swaps the colours).
+; Index (tb_raw).  Colours swapped and the board flipped when the table's first side is Black (or both sides are equal and Black
+; moves); mirrored so that the leading man stands on a1-d4 below the diagonal (pawns: the leading pawn on files a .. d).  The
+; leading group is three different men (31332 codes), the two kings (462, tb_kk) or the leading pawns (tb_lpi / tb_lps; the other
+; colour's pawns follow on the 48 pawn squares); every further group of equal men is a combination of free squares (tb_bin), in
+; the order of the order byte.
 ;
-; Console command "tbinfo": "tbinfo <tables> <with DTZ> <most men> <SyzygyProbeDepth> <Syzygy50MoveRule 1/0> <SyzygyProbeLimit>
-; <men probed in the search, tb_card> <depth for tb_card men, tb_pdx>", then "tb <name> <WDL bytes> <DTZ bytes> <WDL decoder ready 1/0> <DTZ decoder ready 1/0>" per table (tests/t_syzygy.py).
+; Decoder (tb_dec).  The sparse index and the block lengths select a block; a block is a stream of canonical Huffman codes (tb_pd:
+; lowest code and symbol per length); a symbol stands for symlen + 1 values: a leaf is one value, any other the pair of its
+; children.  A table whose positions share one value stores only that value.  Damaged data give "no value", never a read outside
+; the file.  The decoder only reads shared data, so every thread unit probes.
 ;
-; Part 2: the WDL tables.
-;
-; File layout (all numbers little endian unless stated).  4 bytes magic number; a flag byte (bit 0: the two sides differ, so a
-; WDL file holds a table for each side to move; bit 1: the class has pawns); then per table the order byte (low nibble: table of
-; the first side to move, high nibble: the other) and one byte per man with the piece code of the table (low / high nibble, same
-; codes as the engine: P 1 .. K 6, +8 for the second colour) in the order the index uses; padding to an even address; per table its
-; Huffman parameters (below); per table its sparse index (6 bytes per entry: block, offset in the block), its block lengths (16-bit
-; numbers of values minus one) and, aligned to 64 bytes, its compressed blocks.  The file ends with a 16-byte checksum.
-;
-; Index of a position (tb_raw).  The colours are swapped (and the board flipped vertically) when the table's first side is Black,
-; or when both sides are equal and Black is to move.  The men are put in the order of the table; the board is mirrored so that the
-; first man stands on files a .. d, ranks 1 .. 4, and, if it is off the a1-h8 diagonal, below it (the first man of the leading
-; group off the diagonal decides).  The leading group is three different men (31332 codes; with a piece of which a side has only
-; one) or the two kings (462 codes, tb_kk); every further group of equal men is a combination of free squares (tb_bin).  The
-; table's order byte decides which group is the most significant.
-; With pawns, the leading colour is the side with fewer pawns (at least one); its pawns form the leading group and the pawn with
-; the highest tb_mapp (nearest the edge, then the lowest rank) selects one of four tables by its file mirrored to a .. d.  The board
-; is mirrored horizontally only (the leading pawn on files a .. d), the leading group is coded with tb_lpi / tb_lps, the pawns of the
-; other colour (if any) form the second group on the 48 squares of ranks 2 .. 7, then the pieces follow as above.
-;
-; DTZ files (part 3).  One table per file of the leading pawn (one in all without pawns) for one side to move (flag bit 0; equal
-; sides without pawns: White, the colours swapped as above); the value maps (flag bit 1) follow the Huffman parameters: for a win,
-; a loss, a cursed win and a blessed loss a length and the values (8-bit, or 16-bit with flag bit 4), the stored symbol indexing
-; the map; a win (flag bit 2 clear) or a loss (bit 3 clear) stored in moves and every cursed win or blessed loss are doubled to
-; plies (tb_rawz).
-;
-; Decompression (tb_dec).  The index selects a block through the sparse index (one entry per 2^span values, pointing at the value
-; in the middle of its range) and the block lengths.  A block is a stream of canonical Huffman codes, most significant bit first;
-; tb_pd base[] gives the left-aligned lowest code of every length and the file the lowest symbol of every length.  A symbol stands
-; for symlen + 1 values: a leaf is one value (its left child field), any other symbol is the pair of its two child symbols.  A
-; table whose positions all have one value stores only that value (flag bit 7).
+; Probes (tbp_*, every unit, on its own board), the search probe (p4_search.asm, .nott) and the root ranking (tb_root): below and
+; at their code.  Console commands "tbraw", "tbrawz <wdl>" (stored values), "tbprobe", "tbdtz" (probes), "tbprof" (TBPROF builds).
 ; ============================================================================================
 
 %if SYZYGY
@@ -2375,7 +2351,7 @@ tb_cmdrawz:
     ret
 
 ; ============================================================================================
-; Part 5: the root.  tb_root runs before every search (think of unit 0) when the root position has at most tb_card men and no
+; The root.  tb_root runs before every search (think of unit 0) when the root position has at most tb_card men and no
 ; castling rights.  Each legal root move (of the go searchmoves list, if any) is ranked by DTZ: a move that resets the fifty-move
 ; counter by its WDL value (1, 101, 0, -101, -1 for a win .. a loss), any other by the DTZ of the position after it, one ply
 ; further away; a mating move 1.  With the fifty-move counter c of the root and dtz the distance after the move:
@@ -2428,7 +2404,7 @@ tb_hasrep:
 .no:xor eax, eax
     ret
 
-; tb_rank(eax = dtz of a root move, r14d = fifty-move counter of the root, r15d = 1 after a repetition) -> eax = its rank (Part 5).
+; tb_rank(eax = dtz of a root move, r14d = fifty-move counter of the root, r15d = 1 after a repetition) -> eax = its rank (see the root above).
 ; clobbers ecx edx
 tb_rank:
     test eax, eax
@@ -2486,7 +2462,7 @@ tb_cmdprof:
     ret
 %endif
 
-; tb_root: rank the root moves (Part 5).  Sets tb_scard, tb_rin, tb_rsc, and (ranked) smoves / nsm and tbhits.  Called by think
+; tb_root: rank the root moves (see the root above).  Sets tb_scard, tb_rin, tb_rsc, and (ranked) smoves / nsm and tbhits.  Called by think
 ; (never by a helper) after the go searchmoves list was checked.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tb_root:
 %ifdef TBPROF
@@ -2707,7 +2683,7 @@ tb_root_core:
 %endif                              ; UNIT == 0
 
 ; ============================================================================================
-; Part 4: the probes of a position (every unit: the code reads and changes the unit's own board).
+; The probes of a position (every unit: the code reads and changes the unit's own board).
 ;
 ; tbp_wdl: the WDL value of the position with the captures resolved.  A table stores "don't care" values where the side to move
 ; has a winning capture (and may store a loss where a capture draws), and it does not know en passant; so every legal capture
@@ -2938,7 +2914,7 @@ tbp_any:
     pop rbx
     ret
 
-; tbp_dtz -> eax = DTZ of the position (see Part 4), edx = 0, or edx = 1 (a table is missing).  Same preconditions as tbp_wdl.
+; tbp_dtz -> eax = DTZ of the position (see the probes above), edx = 0, or edx = 1 (a table is missing).  Same preconditions as tbp_wdl.
 ; clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tbp_dtz:
     push rbx

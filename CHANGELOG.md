@@ -32,61 +32,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
-- **Syzygy tablebases, part 1** (`SYZYGY`, off by default; in development): the build switch, the UCI options `SyzygyPath`,
-  `SyzygyProbeDepth`, `Syzygy50MoveRule` and `SyzygyProbeLimit`, and the table files of 3 to 5 men: found in the directories of
-  `SyzygyPath`, checked (size, magic number) and mapped read-only when the option is set (new source part `src/p8_tb.asm`, added to
-  every build and test script that joins the parts). The Windows layer gains open, close, fstat, file mapping and madvise on top of
-  kernel32. Console command `tbinfo`; new test `tests/t_syzygy.py`. The default build is unchanged; with no path set the search is
-  unchanged too.
-- **Syzygy tablebases, part 2:** the decoder of the WDL tables without pawns: the decoder data are read from the file header when
-  the file is mapped (checked against the file size; a damaged table is reported and gives no value), the index of a position, the
-  Huffman blocks and the symbol pairs. Console command `tbraw`. `tests/t_syzygy.py --raw` compares it with python-chess (1.68 million
-  positions, no difference); `--fuzz` reads damaged files (2,000 files, no crash).
-- **Syzygy tablebases, part 3:** the WDL tables with pawns (a table per file of the leading pawn, the leading pawns and the second
-  pawn group coded on their own). All 145 classes of 3 to 5 men are decoded: `tbraw` equals python-chess on 2.9 million positions;
-  `--fuzz` now damages pawn tables too.
-- **Syzygy tablebases, part 4:** the DTZ decoder: one side to move per table, the value maps (8 or 16 bits), distances stored in
-  moves or plies. Console command `tbrawz <wdl>`; `tests/t_syzygy.py --dtz` compares it with python-chess (1.16 million probes, no
-  difference), `--fuzz` damages DTZ files too. The reference states that `SYZYGY` needs `BB` 1 and that the files stay mapped
-  until `SyzygyPath` changes.
-- **Syzygy tablebases, part 5:** the probes of a position, in every thread unit (the decoder is shared): WDL with the captures and
-  en passant resolved first (a winning capture decides; with only captures legal the table is not read), DTZ with the moves that
-  reset the fifty-move counter and a one-ply search where the table holds the other side to move. Console commands `tbprobe`
-  and `tbdtz`; `tests/t_syzygy.py --probe` compares them with python-chess's `probe_wdl` / `probe_dtz` (1.0 million positions
-  and the special cases: no difference). The search does not probe yet.
-- **Syzygy tablebases, part 6:** the decided bound. The tablebase build will score a tablebase win just below the mates
-  (`MATEB` − 1 − ply), so the transposition table (scores stored relative to the node), the null move, ProbCut, razoring, reverse
-  futility, the pruning guards and the vote of the thread units now treat every \|score\| ≥ `MATEB` − `MAXPLY` − 1 as decided when
-  a table can be probed; the null move is not tried against a decided beta. Without a table the bound stays `MATEB`, so the search
-  is the same. The default build is byte-identical. New tests: `tests/t_syzygy_off.py` (the switch changes nothing else: 54 flag
-  sets byte-identical, golden references identical with the switch on, with and without tables), `tests/t_evbound.py` with the test
-  build `EVBOUND` (no evaluation of 28 evaluation flag sets reaches the band; the largest is 19018) and the lint
-  `tools/check_decb.py`.
-- **Syzygy tablebases, part 7:** the probe in the search. A position of at most `SyzygyProbeLimit` men (and not more than the
-  largest tables found) right after a capture or a pawn move, without castling rights, not at the root and not in an exclusion
-  search is probed before the internal iterative reduction; with as many men as the limit only from depth `SyzygyProbeDepth` on
-  (at every depth when the limit is above the tables found). A win scores 29799 − ply, a loss the negative, a draw 0; with
-  `Syzygy50MoveRule` a cursed win +2 and a blessed loss −2. Exact scores, wins at or above beta and losses at or below alpha are
-  stored (depth + 6) and returned; at a PV node a win below beta raises alpha, a loss above alpha caps the result. The main thread
-  looks at the clock after every probe; `info ... tbhits` counts the hits of all threads; `tbinfo` prints the probe limits. Without
-  tables and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test
-  `tests/t_tbsearch.py` (python-chess: no false win or loss score, every winning capture into the tables found, cursed wins drawn
-  under the fifty-move rule).
-- **Syzygy tablebases, part 8:** the root. A root of at most `SyzygyProbeLimit` men (and not more than the largest tables found)
-  without castling rights has its legal moves ranked by DTZ (by WDL when a DTZ table is missing): sure wins rank equal, a win that
-  the fifty-move rule or a repetition nears ranks by its distance, a loss that the rule may still save ranks above a sure loss.
-  Only the moves of the best rank are searched, by every thread; the score printed while no mate is found is the rank's (29799 for
-  a win, 1 .. 49 for a win the rule nears, 0, and the negatives); after a ranking by DTZ the search probes nothing. Without tables
-  and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test `tests/t_tbroot.py` (the
-  ranking against python-chess's DTZ, and games from won positions that all end in a mate).
-- **Syzygy tablebases, part 9:** speed and the candidate. A probe no longer makes every legal move to find out whether one does
-  not reset the fifty-move counter: one such move is enough (moves per probe 12 → 2.4, same results). The main thread looks at
-  the clock only after a slow probe (100,000 rdtsc cycles or more: a page read from the disk), not after every probe (about 450
-  cycles each). New test build `TBPROF` (console command `tbprof`) and report `tests/t_tbspeed.py`: positions of 6 and 7 men
-  reach a fixed depth in 0.3 to 0.8 of the time without probes. Candidate `A7_SYZYGY`; `sprt_candidate.bat` passes the
-  environment variable `SPRT_EXTRA` to `tests/match.py` (e.g. `--optA SyzygyPath=C:\syzygy`). `tests/t_tbsearch.py`: a 1 MB hash
-  and `go movetime`; `tests/t_tbroot.py`: tables of 4 men only. `tests/t_syzygy_off.py` leaves the tablebase build itself out of
-  the flag sets. The default build is byte-identical.
+- **Syzygy tablebases** (`SYZYGY`, off by default; candidate `A7_SYZYGY`): WDL and DTZ tables of 3 to 5 men (new source part
+  `src/p8_tb.asm`; UCI options `SyzygyPath`, `SyzygyProbeDepth`, `Syzygy50MoveRule`, `SyzygyProbeLimit`; console commands
+  `tbinfo`, `tbraw`, `tbrawz`, `tbprobe`, `tbdtz`). The files are mapped read-only when the path is set (the Windows layer gains
+  the file calls); the decoder is shared by all threads and never reads outside a file. The search probes after captures and pawn
+  moves (a win scores 29799 − ply), and while a table can be probed the transposition table and the pruning treat that band as
+  decided; the root moves are ranked by DTZ and only the best rank is searched. Without tables the search is unchanged, and the
+  default build is byte-identical. Tests `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py`, `t_tbspeed.py`,
+  `t_syzygy_off.py`, `t_evbound.py` (test build `EVBOUND`), test build `TBPROF`, lint `tools/check_decb.py`;
+  `sprt_candidate.bat` passes `SPRT_EXTRA` to `tests/match.py`.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

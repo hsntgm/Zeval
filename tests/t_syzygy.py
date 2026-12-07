@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Syzygy tablebase support (build -DSYZYGY=1, src/p8_tb.asm): checks against the files on disk.
 
-Part 1 (the table files):
+The table files:
   options   "uci" lists SyzygyPath, SyzygyProbeDepth, Syzygy50MoveRule, SyzygyProbeLimit once each; the values are clamped
             (ProbeDepth 1 .. 100, ProbeLimit 0 .. 5, 50MoveRule true / false; a value that is not a number or true / false
             leaves the option unchanged) and shown by the console command "tbinfo"
@@ -19,8 +19,8 @@ Part 1 (the table files):
             when a table can be probed (tables found, limit at least 3), MATEB otherwise
 The test directories are made of hard links (copies where links are not possible) under a temporary directory.
 
-Part 2 (the WDL tables), --raw N:
-  raw       N random legal positions of every class whose decoder is ready (tbinfo), both colours as the stronger side, either
+The tables and the probes:
+  raw       (--raw N) N random legal positions of every class whose decoder is ready (tbinfo), both colours as the stronger side, either
             side to move: the console command "tbraw" (the value the WDL table stores, no capture resolution) must equal
             python-chess's probe_wdl_table on every position; every class with a WDL file must be ready (--expect-ready)
 

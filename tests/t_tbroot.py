@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The tablebase root (build -DSYZYGY=1, src/p8_tb.asm Part 5): the root moves ranked by DTZ (or WDL), against a reference ranking
+"""The tablebase root (build -DSYZYGY=1, src/p8_tb.asm, tb_root): the root moves ranked by DTZ (or WDL), against a reference ranking
 built from python-chess's probe_dtz / probe_wdl.
 
 When the root has at most SyzygyProbeLimit men (and not more than the tables found) and no castling rights, every legal root move
