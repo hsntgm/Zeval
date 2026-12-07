@@ -127,6 +127,13 @@ tb_scard:   dd 0                    ; tb_card of the current search: 0 when the 
 tb_rin:     dd 0                    ; 1: the root moves of the current search were ranked by the tables (tb_root)
 tb_rsc:     dd 0                    ; ... and this is the score printed for the root while the search finds no mate
 tb_wrank:   dw -1000, -899, 0, 899, 1000 ; rank of a root move by its WDL value + 2 (no DTZ table)
+%ifdef TBPROF
+alignb 8
+tbprof:     times 9 dq 0            ; (test build) counters of the main thread since the start: TBF_* (p1_data.asm; tb_cmdprof)
+tbs_prof:   db "tbprof probes "
+tbs_prof_l  equ $ - tbs_prof
+tbs_prn:    db "fails", 0, "cycles", 0, "checkcycles", 0, "moves", 0, "reads", 0, "roots", 0, "rootcycles", 0, "slow", 0
+%endif
 tbs_found:  db "info string Syzygy: "
 tbs_found_l equ $-tbs_found
 tbs_tabs:   db " tables ("
@@ -2443,9 +2450,62 @@ tb_rank:
     cmovge eax, ecx
     ret
 
+%ifdef TBPROF
+; tb_cmdprof: console command "tbprof" (test builds -DTBPROF): "tbprof probes <n> fails <n> cycles <n> checkcycles <n> moves <n>
+; reads <n> roots <n> rootcycles <n> slow <n>", the counters of the main thread since the start (tbprof, tests/t_tbspeed.py)
+tb_cmdprof:
+    push rbx
+    push rbp
+    push r12
+    OBS tbs_prof, tbs_prof_l
+    mov rax, [tbprof]
+    call ob_num
+    lea rbx, [tbs_prn]
+    mov ebp, 1
+.l: mov al, ' '
+    call ob_ch
+.c: movzx eax, byte [rbx]           ; the name
+    inc rbx
+    test al, al
+    jz .v
+    call ob_ch
+    jmp .c
+.v: mov al, ' '
+    call ob_ch
+    mov rax, [tbprof+rbp*8]
+    call ob_num
+    inc ebp
+    cmp ebp, 9
+    jb .l
+    mov al, 10
+    call ob_ch
+    call ob_flush
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+%endif
+
 ; tb_root: rank the root moves (Part 5).  Sets tb_scard, tb_rin, tb_rsc, and (ranked) smoves / nsm and tbhits.  Called by think
 ; (never by a helper) after the go searchmoves list was checked.  clobbers rax rcx rdx rsi rdi r8 r9 r10 r11
 tb_root:
+%ifdef TBPROF
+    rdtsc                           ; (test build) the cycles and the rankings of tb_root
+    shl rdx, 32
+    or rax, rdx
+    push rax                        ; (one push: tb_root_core starts on the alignment of a call)
+    call tb_root_core
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    pop rcx
+    sub rax, rcx
+    add [tbprof+TBF_RCYC], rax
+    movzx eax, byte [tb_rin]
+    add [tbprof+TBF_ROOT], rax
+    ret
+tb_root_core:
+%endif
     push rbx
     push rbp
     push r12
@@ -2737,7 +2797,7 @@ tbp_srch:
     push r14
     push r15
     sub rsp, MOVEBUF+40             ; [rsp] moves, [rsp+MOVEBUF] position, [rsp+MOVEBUF+32] / +36 scratch
-    mov r12d, edi                   ; r12 = pawn moves count
+    mov r12d, edi                   ; r12 bit 0 = pawn moves count, bit 1 = a legal move that does not reset was made
     mov r13d, -2                    ; r13 = best value of the resetting moves
     xor r14d, r14d                  ; r14 = resetting moves made
     xor r15d, r15d                  ; r15 = legal moves
@@ -2753,17 +2813,26 @@ tbp_srch:
     call tbp_cls
     cmp eax, 2
     jne .c1
-    test r12d, r12d
+    test r12d, 1
     jnz .c1
     xor eax, eax                    ; a pawn push counts only for DTZ
 .c1:mov [rsp+MOVEBUF+32], eax
-    mov edi, [rbx-4]
+    test eax, eax
+    jnz .mk
+    test r12d, 2                    ; a move that does not reset, after a legal one: not made (only r14 = r15 matters below, and
+    jnz .l                          ; r15 > r14 holds already)
+.mk:mov edi, [rbx-4]
+%if UNIT == 0
+%ifdef TBPROF
+    inc qword [tbprof+TBF_MOVES]    ; (test build)
+%endif
+%endif
     call domove
     test eax, eax
     jz .un
     inc r15d
     cmp dword [rsp+MOVEBUF+32], 0
-    je .un
+    je .nr
     inc r14d
     xor edi, edi
     call tbp_srch
@@ -2781,6 +2850,7 @@ tbp_srch:
     jl .l
     mov edx, 3                      ; a winning resetting move
     jmp .out
+.nr:or r12d, 2
 .un:call undomove
     jmp .l
 .done:
@@ -2800,6 +2870,11 @@ tbp_srch:
     cmp byte [rsp+MOVEBUF], 2       ; the two kings: a draw
     je .cmp
     lea rsi, [rsp+MOVEBUF]
+%if UNIT == 0
+%ifdef TBPROF
+    inc qword [tbprof+TBF_READS]    ; (test build)
+%endif
+%endif
     call tb_raw
     test edx, edx
     jnz .fail

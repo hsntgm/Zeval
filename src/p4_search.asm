@@ -2327,6 +2327,8 @@ search:
     ; ---- draw by the rule, but better or worse than a plain one), without it they count as a win and a loss.  An exact score,
     ; ---- a win at or above beta and a loss at or below alpha are stored (depth + 6, at most MAXPLY - 1, no move) and returned.
     ; ---- Otherwise, at a PV node, a win raises the best score and alpha (L_TBV) and a loss caps the result (L_MAXV).
+    ; ---- The main thread times each probe (rdtsc): after a probe of TB_SLOWCYC cycles or more (a page of a table file read from
+    ; ---- the disk) it calls check_time at once, the node count alone would look at the clock too late.
     mov dword [rbp+L_TBV], -INF
     mov dword [rbp+L_MAXV], INF
     mov ecx, [tb_scard]
@@ -2354,13 +2356,50 @@ search:
     cmp [rbp+L_DEPTH], edx
     jl .notb
 .tbp:
+%if HELPER == 0
+    rdtsc                           ; the main thread times the probe: one that waited for the disk is followed by check_time
+    shl rdx, 32
+    or rax, rdx
+    push rax                        ; [rsp]: the start (two qwords: the stack stays aligned)
+    push rax
+%endif
     call tbp_wdl                    ; eax = WDL value -2 .. 2, edx = 1: a table is missing
 %if HELPER == 0
-    push rax                        ; (two pushes: the stack stays aligned)
+    push rax
     push rdx
-    call check_time                 ; a probe may wait for the disk: look at the clock and the input now
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov rcx, rax
+    sub rax, [rsp+16]               ; rax = cycles of the probe
+%if UNIT == 0
+%ifdef TBPROF
+    add [tbprof+TBF_CYC], rax       ; (test build) src/p8_tb.asm: tbprof
+    inc qword [tbprof+TBF_PROBE]
+    cmp dword [rsp], 1
+    jne .tbpf
+    inc qword [tbprof+TBF_FAIL]
+.tbpf:
+%endif
+%endif
+    cmp rax, TB_SLOWCYC
+    jb .tbq
+    mov [rsp+16], rcx
+    call check_time                 ; a slow probe (a page of a table read from the disk): look at the clock and the input now
+%if UNIT == 0
+%ifdef TBPROF
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    sub rax, [rsp+16]
+    add [tbprof+TBF_CTCYC], rax
+    inc qword [tbprof+TBF_SLOW]
+%endif
+%endif
+.tbq:
     pop rdx
     pop rax
+    add rsp, 16
 %endif
     cmp edx, 1
     je .notb

@@ -847,6 +847,25 @@ section .bss  align=64
 %error "EVBOUND and EVALPROF both wrap eval: build them apart"
 %endif
 %endif
+%ifdef TBPROF
+%if !SYZYGY
+%error "TBPROF needs SYZYGY 1"
+%endif
+%define TBF_PROBE 0                 ; (test build TBPROF) counters of the main thread, offsets in tbprof (src/p8_tb.asm):
+                                    ;   probes in the search (tbp_wdl at .nott of src/p4_search.asm)
+%define TBF_FAIL  8                 ;   ... of them with a missing table
+%define TBF_CYC   16                ;   rdtsc cycles of those probes
+%define TBF_CTCYC 24                ;   rdtsc cycles of the check_time calls after slow probes (TBF_SLOW)
+%define TBF_MOVES 32                ;   moves made by tbp_srch (every legal move tried; the search's probes and tb_root)
+%define TBF_READS 40                ;   table reads by tbp_srch (tb_raw)
+%define TBF_ROOT  48                ;   root rankings (tb_root that ranked)
+%define TBF_RCYC  56                ;   rdtsc cycles of tb_root
+%define TBF_SLOW  64                ;   probes of TB_SLOWCYC cycles or more (then check_time is called)
+%endif
+%ifndef TB_SLOWCYC
+%define TB_SLOWCYC 100000            ; a probe of the main thread that takes this many rdtsc cycles (about 25 .. 50 us: a page of a
+                                    ; table read from the disk; a probe from memory takes about 2000) is followed by check_time
+%endif
 %if SYZYGY && !BB
 %error "SYZYGY needs BB=1 (the tablebase code reads the bitboards)"
 %endif

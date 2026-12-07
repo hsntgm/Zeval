@@ -79,6 +79,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   a win, 1 .. 49 for a win the rule nears, 0, and the negatives); after a ranking by DTZ the search probes nothing. Without tables
   and with `SyzygyProbeLimit` 0 the search is the same; the default build is byte-identical. New test `tests/t_tbroot.py` (the
   ranking against python-chess's DTZ, and games from won positions that all end in a mate).
+- **Syzygy tablebases, part 9:** speed and the candidate. A probe no longer makes every legal move to find out whether one does
+  not reset the fifty-move counter: one such move is enough (moves per probe 12 → 2.4, same results). The main thread looks at
+  the clock only after a slow probe (100,000 rdtsc cycles or more: a page read from the disk), not after every probe (about 450
+  cycles each). New test build `TBPROF` (console command `tbprof`) and report `tests/t_tbspeed.py`: positions of 6 and 7 men
+  reach a fixed depth in 0.3 to 0.8 of the time without probes. Candidate `A7_SYZYGY`; `sprt_candidate.bat` passes the
+  environment variable `SPRT_EXTRA` to `tests/match.py` (e.g. `--optA SyzygyPath=C:\syzygy`). `tests/t_tbsearch.py`: a 1 MB hash
+  and `go movetime`; `tests/t_tbroot.py`: tables of 4 men only. `tests/t_syzygy_off.py` leaves the tablebase build itself out of
+  the flag sets. The default build is byte-identical.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain

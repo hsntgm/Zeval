@@ -66,6 +66,9 @@ c_eval:       db "eval",0
 c_evalcfg:    db "evalcfg",0
 %if SYZYGY
 c_tbinfo:     db "tbinfo",0
+%ifdef TBPROF
+c_tbprof:     db "tbprof",0
+%endif
 c_tbraw:      db "tbraw",0
 c_tbrawz:     db "tbrawz",0
 c_tbprobe:    db "tbprobe",0
@@ -1719,6 +1722,15 @@ _start:
     call tb_cmdprobe
     jmp .loop
 .n7v:
+%ifdef TBPROF
+    mov edi, c_tbprof               ; (test builds) the probe counters of the main thread (src/p8_tb.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7u
+    call tb_cmdprof
+    jmp .loop
+.n7u:
+%endif
 %endif
 %ifdef KS2VERIFY
     mov edi, c_ks2v                 ; (test build) the king safety values of the last evaluation, see KS2VERIFY in eval.asm

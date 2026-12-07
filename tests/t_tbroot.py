@@ -18,6 +18,9 @@ score is the rank's score or a mate of the right sign; tbhits = the number of ra
   rep        the root reached again by four reversible moves (a repetition since the last capture or pawn move)
   smoves     go searchmoves with part of the legal moves: only those are ranked
   wdl        a directory with the WDL files only: ranked by WDL (the search still probes after a win)
+  partial    the tables of 4 men only, roots of 4 men: a root whose DTZ ranking needs a table of 3 men is ranked by WDL when
+             that needs none, else not at all (no ranking score) - or, when a winning capture or pawn move decided a probe before
+             the move into the missing table was tried, with the score of the complete tables
   off        SyzygyProbeLimit 3 / no tables: no ranking (the engine searches every move; tbhits 0 without tables)
   play       (--play N) N games from random won positions of 4 and 5 men (WDL 2 for the side to move), the engine on both sides
              with tables (go depth 6, the whole game as "position fen ... moves ..."): every game ends in a mate by the winner,
@@ -59,10 +62,20 @@ def has_repeated(b):
 
 
 def reference(t, b, moves, r50, dtz_ok=True):
-    """-> (ranks {uci: rank}, printed score of the best rank, ranked by dtz) or None when the tables lack a needed class"""
+    """-> (ranks {uci: rank}, printed score of the best rank, True: ranked by DTZ) or None when the tables lack a needed class.
+    A DTZ ranking that misses a table falls back to WDL, as the engine does"""
+    if dtz_ok:
+        r = reference1(t, b, moves, r50, True)
+        if r is not None:
+            return r
+    return reference1(t, b, moves, r50, False)
+
+
+def reference1(t, b, moves, r50, dtz_ok):
     import chess
     c50, rep = b.halfmove_clock, has_repeated(b)
     ranks = {}
+    n0 = len(b.move_stack)
     try:
         for m in moves:
             b.push(m)
@@ -81,6 +94,8 @@ def reference(t, b, moves, r50, dtz_ok=True):
             b.pop()
             ranks[m.uci()] = r
     except (KeyError, chess.syzygy.MissingTableError):
+        while b.move_stack and len(b.move_stack) > n0:
+            b.pop()
         return None
     top = max(ranks.values())
     if dtz_ok:
@@ -89,7 +104,7 @@ def reference(t, b, moves, r50, dtz_ok=True):
             -(max(3, -top - 800) // 2) if top > -bound else -TBW
     else:
         s = {1000: TBW, 899: 1 if r50 else TBW, 0: 0, -899: -1 if r50 else -TBW, -1000: -TBW}[top]
-    return ranks, s
+    return ranks, s, dtz_ok
 
 
 def searches(args):
@@ -132,9 +147,12 @@ def run_jobs(eng, jobs, depth, workers, opts):
     return out
 
 
-def verify(label, tbdir, jobs, out, r50, dtz_ok=True, probes=False):
+def verify(label, tbdir, jobs, out, r50, dtz_ok=True, probes=False, full=None):
+    """full: the complete tables, for the roots that tbdir cannot rank: the engine may still rank one (a winning capture or pawn
+    move decides a probe before a move into a missing table is tried, in the order of the move generator), and then its score
+    must be the complete tables' one"""
     import chess, chess.syzygy
-    bad_move, bad_score, bad_hits, n, mates, uniq, mid = [], [], [], 0, 0, 0, 0
+    bad_move, bad_score, bad_hits, n, mates, uniq, mid, nfail, bad_fail, nwdl, nranked = [], [], [], 0, 0, 0, 0, 0, [], 0, 0
     with chess.syzygy.open_tablebase(tbdir) as t:
         for j in jobs:
             fen, mv, sm = j
@@ -145,9 +163,19 @@ def verify(label, tbdir, jobs, out, r50, dtz_ok=True, probes=False):
             if not moves:
                 continue
             ref = reference(t, b, moves, r50, dtz_ok)
-            if ref is None:
+            if ref is None:                             # a table is missing for some move: no ranking score, or the true one
+                nfail += 1
+                if out[j][0] == "cp" and abs(out[j][1]) == TBW:
+                    nranked += 1
+                    rf = None
+                    if full:
+                        with chess.syzygy.open_tablebase(full) as tf:
+                            rf = reference(tf, b, moves, r50, dtz_ok)
+                    if rf is None or rf[1] != out[j][1]:
+                        bad_fail.append((fen, mv, out[j], rf and rf[1]))
                 continue
-            ranks, s = ref
+            ranks, s, bydtz = ref
+            nwdl += not bydtz
             kind, val, bm, hits = out[j]
             n += 1
             top = max(ranks.values())
@@ -161,12 +189,17 @@ def verify(label, tbdir, jobs, out, r50, dtz_ok=True, probes=False):
                     bad_score.append((fen, mv, kind, val, s))
             elif val != s:
                 bad_score.append((fen, mv, kind, val, s))
-            if not probes and hits != len(moves):
+            if not probes and bydtz and hits != len(moves):
                 bad_hits.append((fen, mv, hits, len(moves)))
-    check(not bad_move, f"{label}: {n} roots: the best move is of the best rank ({uniq} with one move of that rank; "
+    check(not bad_move, f"{label}: {n} roots ({nwdl} ranked by WDL): the best move is of the best rank ({uniq} with one move of "
+          f"that rank; "
           f"{len(bad_move)} not" + (f", e.g. {bad_move[:2]})" if bad_move else ")"))
     check(not bad_score, f"{label}: the printed score is that of the rank ({mates} mates, {mid} cursed or blessed; {len(bad_score)} not"
           + (f", e.g. {bad_score[:2]})" if bad_score else ")"))
+    if nfail:
+        check(not bad_fail, f"{label}: {nfail} roots with a missing table: no ranking, or ({nranked}) the score of the complete "
+              f"tables ({len(bad_fail)} not"
+              + (f", e.g. {bad_fail[:2]})" if bad_fail else ")"))
     if not probes:
         check(not bad_hits, f"{label}: tbhits = ranked moves, no probe in the search ({len(bad_hits)} not"
               + (f", e.g. {bad_hits[:2]})" if bad_hits else ")"))
@@ -293,6 +326,20 @@ def main():
             out = run_jobs(eng, jobs, a.depth, a.workers, [setpath(tmp), f"setoption name Syzygy50MoveRule value "
                                                            f"{'true' if r50 else 'false'}"])
             verify(f"wdl only, {'rule50' if r50 else 'no rule50'}", tbdir, jobs, out, r50, dtz_ok=False, probes=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    # ---- partial: the tables of 4 men only (a capture into 3 men finds no table: the ranking fails, the search goes on)
+    tmp = tempfile.mkdtemp(prefix="t_tbroot_")
+    try:
+        for x in W:
+            if men(x) == 4:
+                for ext in (".rtbw", ".rtbz"):
+                    if os.path.exists(os.path.join(tbdir, x + ext)):
+                        place(os.path.join(tbdir, x + ext), os.path.join(tmp, x + ext))
+        jobs = [(f, (), ()) for f in base if chess.popcount(chess.Board(f).occupied) == 4]
+        out = run_jobs(eng, jobs, a.depth, a.workers, [setpath(tmp)])
+        verify("partial (4-men tables only)", tmp, jobs, out, True, probes=True, full=tbdir)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

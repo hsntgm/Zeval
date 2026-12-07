@@ -6,6 +6,7 @@ rem   TC       default 10+0.1   (seconds + increment; the time management acts o
 rem   WORKERS  default 10       (games in parallel; one engine searches at a time per game, so logical cores - 2 is fine on a quiet machine)
 rem   MAXGAMES default 20000    ELO0 / ELO1 default 0 / 4  (H0: the candidate is not better, H1: it is at least +4 Elo; alpha = beta = 0.05)
 rem The opening seed is drawn fresh and printed; the games are appended to results\NAME.jsonl.  Stop the run with Ctrl+C: the last printed line has the result so far.
+rem SPRT_EXTRA (environment, optional): more arguments for tests\match.py, e.g.  set SPRT_EXTRA=--optA SyzygyPath=C:\syzygy --epd tests\endgames.epd
 setlocal
 cd /d "%~dp0"
 set "NAME=%~1"
@@ -23,5 +24,5 @@ if "%E1%"=="" set "E1=4"
 if not exist "candidates\zeval_%NAME%.exe" (echo ERROR: candidates\zeval_%NAME%.exe not found & exit /b 1)
 if not exist zeval.exe (echo ERROR: zeval.exe not found & exit /b 1)
 if not exist results mkdir results
-echo SPRT %NAME% vs zeval.exe : tc %TC%, %W% workers, max %G% games, H0 %E0% / H1 %E1% Elo
-python tests\match.py "candidates\zeval_%NAME%.exe" zeval.exe --tc %TC% --workers %W% --games %G% --elo0 %E0% --elo1 %E1% --seed 0 --save-games "results\%NAME%.jsonl"
+echo SPRT %NAME% vs zeval.exe : tc %TC%, %W% workers, max %G% games, H0 %E0% / H1 %E1% Elo %SPRT_EXTRA%
+python tests\match.py "candidates\zeval_%NAME%.exe" zeval.exe --tc %TC% --workers %W% --games %G% --elo0 %E0% --elo1 %E1% --seed 0 --save-games "results\%NAME%.jsonl" %SPRT_EXTRA%

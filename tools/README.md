@@ -57,7 +57,9 @@ Rebuilds every candidate listed in `candidates/FLAGS.txt` as `candidates/zeval_<
 - When the `SHA256SUMS.txt` of a release is in the root of the checkout, every build is compared with it. The build is reproducible, so the
   same toolchain gives the same file. A difference usually means another toolchain version, not a defect.
 
-To add a candidate, add a line to `candidates/FLAGS.txt` and run the script.
+To add a candidate, add a line to `candidates/FLAGS.txt` and run the script. A candidate that needs engine options or other
+match arguments gets them from the environment variable `SPRT_EXTRA`, which `sprt_candidate.bat` passes to `tests/match.py`
+(`A7_SYZYGY`: `set SPRT_EXTRA=--optA SyzygyPath=C:\syzygy`).
 
 ## Releasing
 

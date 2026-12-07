@@ -19,6 +19,8 @@ can only come from a child (ply 1) that the tables call lost for its side to mov
             is at least 29798 or a mate; a score of exactly 29798 has a best move that leads to such a position
   limit     with SyzygyProbeLimit 4, and with SyzygyProbeDepth 100 (5-men tables only at depth >= 100): a score of exactly
             29798 has a best move to a position of at most 4 men
+  hash      Hash 1 MB, depth D + 2: the stored probe results (depth + 6) crowd a small table; still sound and complete
+  movetime  go movetime 100 on positions of 6 men with the tables: every answer within 250 ms
   cursed    (--cursed N) positions of 6 men whose only winning capture leads to a cursed win: with Syzygy50MoveRule never
             29798 (the line is a draw, +2), without it 29798 or a mate
 Each case runs with Syzygy50MoveRule true and false, and the sound / complete checks also with Threads 2 (a multi-unit build:
@@ -76,6 +78,28 @@ def searches(args):
 def opts_for(tbdir, r50, threads=1, extra=()):
     return [setpath(tbdir), f"setoption name Syzygy50MoveRule value {'true' if r50 else 'false'}",
             f"setoption name Threads value {threads}"] + list(extra)
+
+
+def movetime(eng, tbdir, fens, ms):
+    """the slowest answer (ms, wall clock from go to bestmove) of 'go movetime ms' over the FENs"""
+    import time
+    p = start(eng)
+    w = lambda s: (p.stdin.write(s + "\n"), p.stdin.flush())
+    w("uci")
+    expect(p, "uciok")
+    w(setpath(tbdir))
+    w("isready")
+    expect(p, "readyok", timeout=300)
+    worst = 0
+    for f in fens:
+        w("position fen " + f)
+        t = time.time()
+        w(f"go movetime {ms}")
+        expect(p, "bestmove", timeout=60)
+        worst = max(worst, int((time.time() - t) * 1000))
+    w("quit")
+    finish(p)
+    return worst
 
 
 def six_men(tb, n, seed, tbdir=None):
@@ -197,6 +221,7 @@ def main():
     ap.add_argument("--six", type=int, default=400, help="positions of 6 men")
     ap.add_argument("--cursed", type=int, default=60, help="positions of 6 men with a capture into a cursed win only")
     ap.add_argument("--depth", type=int, default=8)
+    ap.add_argument("--movetime", type=int, default=40, help="positions of 6 men searched with go movetime 100")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
@@ -272,6 +297,13 @@ def main():
                 "limit 4, 6 men", True, lim=4, check_root=False)
         run_set(eng, tbdir, six, a.depth, a.workers, opts_for(tbdir, True, 1, ["setoption name SyzygyProbeDepth value 100"]),
                 "depth 100, 6 men", True, lim=4, check_root=False)
+    # ---- a small hash: the entries of the probes (depth + 6) crowd the table, the results stay sound and complete
+    run_set(eng, tbdir, six, a.depth + 2, a.workers, opts_for(tbdir, True, 1, ["setoption name Hash value 1"]),
+            f"Hash 1 MB, depth {a.depth + 2}, 6 men", True, check_root=False)
+    # ---- the clock: go movetime with probes in the search
+    worst = movetime(eng, tbdir, six[:a.movetime], 100)
+    check(worst < 100 + 150, f"movetime 100 on {len(six[:a.movetime])} positions of 6 men with the tables: the slowest answer "
+          f"after {worst} ms (< 250)")
     print("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED")
     sys.exit(1 if FAILS else 0)
 
