@@ -15,6 +15,7 @@ QueryPerformanceCounter
 QueryPerformanceFrequency
 ReadFile
 SetEvent
+SwitchToThread
 UnmapViewOfFile
 VirtualAlloc
 VirtualFree

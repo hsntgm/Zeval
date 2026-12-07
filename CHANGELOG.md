@@ -25,6 +25,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **New tools:** `tools/ci_invariants.sh`, `tools/ci_tables.sh`, `tools/get_syzygy.sh` with the checksum list
   `tests/syzygy345.sha256`. `tools/build_candidates.sh` builds in parallel, each candidate in its own copy of the sources (`JOBS`,
   default the number of processors); the files are the same as those of a build in the checkout.
+- **Unit test builds on Windows** (`-DUNITTEST`, `verify_units.bat`): the threads of the concurrency and TT race tests waited for their
+  start signal in a plain spin loop. With more units than processors (32 units on the 4 of a CI runner) a spinning thread kept its
+  whole time slice, and the threads still being started got the processor only every few seconds; the 32-unit runs took many
+  minutes. They now call `SwitchToThread` in those loops. Only the Windows test builds change: the release files, the Linux test
+  builds and `zeval_smptest.exe` are the same as before.
+- **`tests/t_smp.py`:** the movetime check uses at most one thread per logical processor (8 on a larger machine, as before); a
+  4-processor CI runner with 8 threads measured the operating system's scheduling, not the engine (362 ms for 200 ms).
 - **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
 
 ## 1.2 (2026-12-07)

@@ -938,9 +938,14 @@ UMAIN:
 ; ---- conc_main_<k>: entry point for the concurrency test (option Conc / ConcOnly, see conc_run below).  Every participating unit takes
 ; ---- the position of unit 0, plays its first k legal moves (first legal move in generation order: every unit gets its own position),
 ; ---- announces itself (ut_ready), waits for the common start signal (ut_go) and searches.  Unlike UMAIN nothing is copied back into unit 0:
-; ---- the result stays in the unit's own block, where conc_run reads it.  Plain spin (pause) while waiting: no system call is needed in a helper unit.
+; ---- the result stays in the unit's own block, where conc_run reads it.  While waiting: pause on Linux; on Windows ut_yield (SwitchToThread),
+; ---- because there a spinning thread keeps its whole time slice (long on Windows Server) and, with more units than processors, the threads
+; ---- that are still being started would get the processor only every few seconds.
 %if UNIT != 0
 extern ut_ready, ut_go
+%ifdef WIN
+extern ut_yield
+%endif
 %endif
 %define CMAIN conc_main_ %+ UNIT
 global CMAIN
@@ -967,7 +972,11 @@ CMAIN:
     lock inc dword [ut_ready]
 .w: cmp dword [ut_go], 0
     jne .go
+%ifdef WIN
+    call ut_yield
+%else
     pause
+%endif
     jmp .w
 .go:
     call think
@@ -1078,7 +1087,11 @@ TTRMAIN:
     lock inc dword [ut_ready]
 .w: cmp dword [ut_go], 0
     jne .go
+%ifdef WIN
+    call ut_yield
+%else
     pause
+%endif
     jmp .w
 .go:
     xor r14d, r14d              ; stores
@@ -1192,6 +1205,21 @@ ut_ctid:    resd 32                         ; the same for the concurrency test,
 ut_stk:     resq 32                         ; Linux: stack mapping of every helper
 ut_hnd:     resq 32                         ; Windows: thread handle of every helper
 section .text
+%ifdef WIN
+; ut_yield: SwitchToThread (gives the rest of the time slice to a thread that is ready to run).  The spin loops of the test hook call it
+; between two looks at a flag.  Keeps every register but rax, rcx, rdx, r8 .. r11 (Windows x64 ABI); aligns the stack itself.
+extern SwitchToThread
+global ut_yield
+ut_yield:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    and rsp, -16
+    call SwitchToThread
+    mov rsp, rbp
+    pop rbp
+    ret
+%endif
 %assign unit_i 1
 %rep NUNITS-1
 extern unit_main_ %+ unit_i
@@ -1274,8 +1302,12 @@ conc_run:
 .wr:mov eax, [ut_ready]
     cmp eax, r13d
     jae .rdy
-    mov eax, 24                     ; sched_yield (Linux; the Windows shim answers ENOSYS, which is fine)
+%ifdef WIN
+    call ut_yield
+%else
+    mov eax, 24                     ; sched_yield
     syscall
+%endif
     jmp .wr
 .rdy:
     mov dword [ut_go], 1
@@ -1383,8 +1415,12 @@ ttr_run:
 .wr:mov eax, [ut_ready]
     cmp eax, r13d
     jae .rdy
-    mov eax, 24
+%ifdef WIN
+    call ut_yield
+%else
+    mov eax, 24                     ; sched_yield
     syscall
+%endif
     jmp .wr
 .rdy:
     mov dword [ut_go], 1
