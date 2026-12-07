@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """The tablebase code must not change the engine when it is not used.  Two guarantees, checked mechanically:
 
-  A  --eq REF     SYZYGY 0 (the default) is the engine of REF (a git commit, e.g. the commit before a tablebase change): every flag set
-                  of candidates/FLAGS.txt (but the tablebase build itself, -DSYZYGY=1), the default and a few extra sets (-DTUNE, -DBB=0, -DSYZYGY=0) are built from REF and from
-                  this tree with tests/build1.sh (Linux, one unit) and compared byte for byte after strip (the build directory name is
-                  in the symbol table).  --full also builds the default with build/build.sh (Linux ELF and Windows exe, all units) in
-                  both trees and compares the files as they are; --full-all does that for every set (slow).  A control build
-                  (-DEV_ENDG3=1) must differ from the default, so that a comparison that sees nothing is noticed.
-  B  --golden     SYZYGY 1 without tables searches exactly like the reference: every golden variant of tests/t_golden.py that the
-                  tablebase build supports (BB 1) is built with its flags plus -DSYZYGY=1 and must reproduce its golden file.  With
+  A  --eq REF     The engine without the tablebase code is the engine of REF (a git commit, e.g. the commit before a tablebase change):
+                  every flag set of candidates/FLAGS.txt, the default and a few extra sets (-DTUNE, -DBB=0), each with -DSYZYGY=0
+                  -DTT_R50=0 added (OFF: both switches that touch the decided scores off), are built from REF and from this tree with
+                  tests/build1.sh (Linux, one unit) and compared byte for byte after strip (the build directory name is in the symbol
+                  table).  --full also builds the default (with OFF) with build/build.sh (Linux ELF and Windows exe, all units) in both
+                  trees and compares the files as they are; --full-all does that for every set (slow).  A control build (-DEV_ENDG3=1)
+                  must differ from the default, so that a comparison that sees nothing is noticed.
+  B  --golden     SYZYGY 1 (the default of the bitboard build) without tables searches exactly like the reference: every golden variant
+                  of tests/t_golden.py that the tablebase build supports (BB 1) is built with its flags plus -DSYZYGY=1 and must reproduce
+                  its golden file.  With
                   --tb DIR also with the tables mapped and SyzygyProbeLimit 0 (no table can be probed): the same.  With --tb and
                   --report, the searches with the tables usable are run as well and the differences are counted (the search may
                   differ there by design: a report, not a check).
@@ -68,6 +70,9 @@ def digest(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
 
 
+OFF = "-DSYZYGY=0 -DTT_R50=0"
+
+
 def flag_sets():
     sets = [("default", "")]
     for line in open(os.path.join(ROOT, "candidates", "FLAGS.txt")):
@@ -75,10 +80,10 @@ def flag_sets():
         if not line or line.startswith("#") or ":" not in line:
             continue
         name, flags = line.split(":", 1)
-        if "-DSYZYGY=1" not in flags:                   # the tablebase build itself (A7_SYZYGY) is not "everything else"
+        if "-DSYZYGY=1" not in flags:                   # a set that asks for the tablebase build is not "everything else"
             sets.append((name.strip(), flags.strip()))
-    sets += [("TUNE", "-DTUNE"), ("BB0", "-DBB=0"), ("SYZYGY0", "-DSYZYGY=0")]
-    return sets
+    sets += [("TUNE", "-DTUNE"), ("BB0", "-DBB=0")]
+    return [(n, (f + " " + OFF).strip()) for n, f in sets]
 
 
 def check_eq(ref, full, full_all):
@@ -102,8 +107,8 @@ def check_eq(ref, full, full_all):
                 check(False, f"A: {name} ({flags or 'no flags'}): this tree differs from {ref}")
         check(same == len(sets), f"A: {same} of {len(sets)} flag sets build the same engine as {ref} (one unit, Linux, stripped)")
         a, b = os.path.join(tmp, "a"), os.path.join(tmp, "b")      # control: the comparison sees a real difference
-        build1(ROOT, a, "")
-        build1(ROOT, b, "-DEV_ENDG3=1")
+        build1(ROOT, a, OFF)
+        build1(ROOT, b, OFF + " -DEV_ENDG3=1")
         check(stripped(a) != stripped(b), "A: control: the default and -DEV_ENDG3=1 differ (the comparison detects a change)")
         if full or full_all:
             for name, flags in (sets if full_all else sets[:1]):

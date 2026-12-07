@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Syzygy tablebase support (build -DSYZYGY=1, src/p8_tb.asm): checks against the files on disk.
+"""Syzygy tablebase support (a build with SYZYGY 1, the default of the bitboard build; src/p8_tb.asm): checks against the files on disk.
 
 The table files:
   options   "uci" lists SyzygyPath, SyzygyProbeDepth, Syzygy50MoveRule, SyzygyProbeLimit once each; the values are clamped
@@ -457,7 +457,7 @@ def main():
     # ---- options
     out = run(eng, ["uci"])
     if not any("SyzygyPath" in ln for ln in out):
-        print("ERROR: the engine has no SyzygyPath option (build it with NASMFLAGS=-DSYZYGY=1)", file=sys.stderr)
+        print("ERROR: the engine has no SyzygyPath option (a bitboard build, or NASMFLAGS=-DSYZYGY=1)", file=sys.stderr)
         sys.exit(2)
     for o in ("SyzygyPath", "SyzygyProbeDepth", "Syzygy50MoveRule", "SyzygyProbeLimit"):
         check(sum(ln.startswith(f"option name {o} ") for ln in out) == 1, f"options: {o} listed once")

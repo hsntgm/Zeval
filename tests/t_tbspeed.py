@@ -117,7 +117,7 @@ def main():
     if not W:
         sys.exit(f"no .rtbw files in {tbdir}")
     if not any("SyzygyPath" in ln for ln in run(eng, ["uci"])):
-        print("ERROR: the engine has no SyzygyPath option (build it with -DSYZYGY=1)", file=sys.stderr)
+        print("ERROR: the engine has no SyzygyPath option (a bitboard build, or -DSYZYGY=1)", file=sys.stderr)
         sys.exit(2)
     rnd = random.Random(a.seed)
     five = []

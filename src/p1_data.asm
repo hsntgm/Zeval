@@ -191,7 +191,7 @@ section .bss  align=64
 %define R50MATE 1
 %endif
 
-; ---- TT_R50 (default 0; candidate X25_TTR50): a decided score read from the transposition table (a mate; with SYZYGY also a
+; ---- TT_R50 (default 1; 0 with DEV8SEARCH; ablation X25_noTTR50): a decided score read from the transposition table (a mate; with SYZYGY also a
 ; ---- tablebase win or loss) counts only when the fifty-move counter of the node leaves room for it.  The entry may come from
 ; ---- another path with a lower counter: a mate d plies away needs halfm + d <= TT_R50M (100 with R50MATE, which counts a mate on
 ; ---- the 100th half-move; 99 without), a tablebase position k plies away needs halfm + k <= 100 (the move into it resets the
@@ -201,7 +201,11 @@ section .bss  align=64
 ; ---- -DTTR50VERIFY (test build, needs TT_R50 1): every decision is recomputed by ttr50_v (p4_search.asm) in another way; a
 ; ---- difference ends the process with exit code 21.  Console command "ttr50" prints the main thread's counters (tests/t_ttr50.py).
 %ifndef TT_R50
-%define TT_R50 0
+%ifdef DEV8SEARCH
+%define TT_R50 0                    ; the reference search predates it
+%else
+%define TT_R50 1
+%endif
 %endif
 %ifdef TTR50VERIFY
 %if !TT_R50
@@ -857,9 +861,10 @@ section .bss  align=64
 %define HASHMAX  32768              ; Linux and Windows (zeval.exe is large-address-aware: the table may live above 4 GB)
 %define HASHMAXS "32768"
 ; ---- SYZYGY 1: Syzygy endgame tablebases of up to TB_MEN men (src/p8_tb.asm; UCI options SyzygyPath, SyzygyProbeDepth,
-; ---- Syzygy50MoveRule, SyzygyProbeLimit).  0 (default): no tablebase code and no option.
+; ---- Syzygy50MoveRule, SyzygyProbeLimit).  Default: on in the bitboard build (SYZYGY = BB; the tablebase code reads the bitboards),
+; ---- off with BB 0.  Without SyzygyPath the search is the one of SYZYGY 0.  0: no tablebase code and no option.
 %ifndef SYZYGY
-%define SYZYGY 0
+%define SYZYGY BB
 %endif
 %define TB_MEN   5                  ; most men (kings included) of the tables looked for
 %ifdef EVBOUND

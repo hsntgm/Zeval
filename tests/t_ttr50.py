@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""TT_R50 (src/p1_data.asm; candidate X25_TTR50): a decided score read from the transposition table (a mate; with SYZYGY a
+"""TT_R50 (src/p1_data.asm; on by default, ablation X25_noTTR50): a decided score read from the transposition table (a mate; with SYZYGY a
 tablebase score) is used only when the fifty-move counter of the node leaves room for it (halfm + d <= 100 for a mate d plies
 away, 99 without R50MATE; halfm + k <= 100 for a tablebase position k plies away).
 
   golden   the switch changes no search that does not reach such a node: every golden reference (13 variants, with their flags
-           plus -DTT_R50=1; the default one also with -DSYZYGY=1) is reproduced exactly
+           plus -DTT_R50=1; the default one also with -DSYZYGY=1; the DEV8SEARCH ones have it off by default) is reproduced exactly
   verify   test build -DTT_R50=1 -DTTR50VERIFY (every decision recomputed in another way, exit code 21 on a difference), also with
            -DR50MATE=0 (limit 99): mate positions are searched at counter 0 and then, with the table kept, at counters around the
            limit of their mate (the entries of the first search are read at a higher counter).  The engine never stops; the
@@ -275,7 +275,7 @@ def main():
             build(eng, "-DTT_R50=1 -DTTR50VERIFY -DSYZYGY=1")
             tb_scenario(eng, tbdir, a.n, 10)
             off = os.path.join(tmp, "z_off")
-            build(off, "-DSYZYGY=1")
+            build(off, "-DSYZYGY=1 -DTT_R50=0")
             r = tb_truth([("TT_R50 1", eng), ("TT_R50 0", off)], tbdir, a.n, 10)
             c1, w1 = r["TT_R50 1"]
             c0, w0 = r["TT_R50 0"]

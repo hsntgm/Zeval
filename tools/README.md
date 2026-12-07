@@ -59,7 +59,7 @@ Rebuilds every candidate listed in `candidates/FLAGS.txt` as `candidates/zeval_<
 
 To add a candidate, add a line to `candidates/FLAGS.txt` and run the script. A candidate that needs engine options or other
 match arguments gets them from the environment variable `SPRT_EXTRA`, which `sprt_candidate.bat` passes to `tests/match.py`
-(`A7_SYZYGY`: `set SPRT_EXTRA=--optA SyzygyPath=C:\syzygy`).
+(`A7_noSYZYGY`: the default plays with the tables, `set SPRT_EXTRA=--optB SyzygyPath=C:\syzygy`).
 
 ## Releasing
 

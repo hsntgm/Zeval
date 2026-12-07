@@ -72,15 +72,15 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 
 ## Endgame tablebases
 
-`t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py` and `t_tbspeed.py` need a `-DSYZYGY=1` engine (the checks with 2 threads a
-multi-unit one, `build/build.sh`) and a directory of Syzygy files (`--tb DIR`); the references come from python-chess.
-`t_syzygy_off.py` and `t_evbound.py` build their own engines. Run the first three also with a `-DSYZYGY=1 -DTBVERIFY` build: a
+`t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py` and `t_tbspeed.py` need an engine with `SYZYGY` 1, the default build (the checks
+with 2 threads a multi-unit one, `build/build.sh`), and a directory of Syzygy files (`--tb DIR`); the references come from python-chess.
+`t_syzygy_off.py` and `t_evbound.py` build their own engines. Run the first three also with a `-DTBVERIFY` build: a
 probe that changes the position stops it (exit code 20).
 
 | Script | What it checks |
 |---|---|
 | `t_syzygy.py` | Options, file scan and `SyzygyPath` forms, invalid files, unmapping; on Linux the material index, the decided bound and the clearing of the transposition table when the bound changes, in memory. `--raw` / `--dtz`: the stored WDL / DTZ values; `--probe`: WDL and DTZ with captures resolved (en passant, check, mate, stalemate); `--fuzz`: damaged files never crash. Run after any change of `src/p8_tb.asm` or of the Windows file calls, on both systems. |
-| `t_syzygy_off.py` | The switch changes nothing else. `--eq REF [--full]`: the default and every flag set but `A7_SYZYGY` build byte-identical to REF. `--golden [--tb DIR]`: the golden references with `SYZYGY` 1 and no tables, and with tables at `SyzygyProbeLimit` 0. |
+| `t_syzygy_off.py` | The tablebase code changes nothing else. `--eq REF [--full]`: the default and every flag set, each with `-DSYZYGY=0 -DTT_R50=0`, build byte-identical to REF. `--golden [--tb DIR]`: the golden references with `SYZYGY` 1 and no tables, and with tables at `SyzygyProbeLimit` 0. |
 | `t_tbsearch.py` | The probe in the search: limits (`tbinfo`), `tbhits`, and searches of 3 to 6 men with and without `Syzygy50MoveRule`, 2 threads, lower limits, a 1 MB hash: every tablebase or mate score agrees with the root's WDL, every winning capture into the tables is found, cursed wins are draws under the rule; `go movetime` stays on time. |
 | `t_tbroot.py` | The root ranking against a python-chess reference: fifty-move counters 0 .. 97, a repetition, `go searchmoves`, WDL files only, missing tables, 2 threads: the best move is of the best rank and the printed score the rank's. `--play N`: won endings of 4 and 5 men, played by the engine on both sides, end in a mate. |
 | `t_tbspeed.py` | *report* Time to depth with the tables against `SyzygyProbeLimit` 0 for positions of 5, 6 and 7 men: nodes, nps, `tbhits`, page faults; with a `-DTBPROF` build also cycles per probe and per root ranking. |

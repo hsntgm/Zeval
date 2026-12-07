@@ -1,5 +1,5 @@
 ; ============================================================================================
-; Syzygy endgame tablebases: WDL and DTZ of 3 .. TB_MEN men (build switch SYZYGY, see p1_data.asm; off by default; needs BB 1).
+; Syzygy endgame tablebases: WDL and DTZ of 3 .. TB_MEN men (build switch SYZYGY, see p1_data.asm; on by default with BB 1).
 ;
 ; Files (tb_scan).  "setoption name SyzygyPath value <dir>[<sep><dir> ...]" (sep ':' on Linux, ';' on Windows; empty or "<empty>":
 ; none) unmaps every file, then maps read-only, for every material class, the first valid .rtbw file of the directories and its

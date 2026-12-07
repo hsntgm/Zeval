@@ -52,6 +52,7 @@ Principal Variation Search with iterative deepening and aspiration windows.
 - **Move ordering:** TT move, captures by MVV-LVA plus capture history, split into good and bad by static exchange evaluation with a threshold that follows the capture history (bad captures after the quiet moves), killer moves, history with malus, continuation history (one and two plies back).
 - **Quiescence:** captures and promotions, check evasions, SEE and delta pruning.
 - **Pre-make pruning:** legality and "gives check" of a quiet move are decided from the bitboards before making it, so pruned moves are never made and unmade.
+- **Endgame tablebases:** Syzygy WDL and DTZ tables of 3 to 5 men. The search probes positions right after a capture or a pawn move; in a root position of the tables the moves are ranked by DTZ, so won endings are converted under the fifty-move rule. The files are memory-mapped when `SyzygyPath` is set.
 
 #### Parallelism
 
@@ -138,6 +139,10 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 | `Clear Hash` | | button | empties the transposition table and the history tables |
 | `Threads` | 1 | 1 to 32 | search threads (Lazy SMP) |
 | `Move Overhead` | 12 | 0 to 5000 | time in ms reserved for GUI and network latency |
+| `SyzygyPath` | `<empty>` | directories | Syzygy tablebase folders, separated by `;` on Windows and `:` on Linux; empty = no tablebases |
+| `SyzygyProbeDepth` | 1 | 1 to 100 | least depth at which positions with as many men as `SyzygyProbeLimit` are probed |
+| `Syzygy50MoveRule` | true | check | a win or loss that the fifty-move rule turns into a draw counts as a draw |
+| `SyzygyProbeLimit` | 5 | 0 to 5 | most men of a probed position (0 = no probing) |
 
 #### Supported UCI Commands
 
@@ -189,7 +194,7 @@ On Windows, `verify.bat` checks a build against the recorded reference. `verify_
 
 ### Limitations
 
-- **Not supported:** endgame tablebases, MultiPV, a `Ponder` option (`go ponder` is a normal timed search) and opening books.
+- **Not supported:** MultiPV, a `Ponder` option (`go ponder` is a normal timed search), opening books and tablebases of more than 5 men.
 - **Determinism:** a search with `Threads` above 1 is not deterministic; with one thread a fixed-depth search is.
 
 ### License
@@ -231,6 +236,7 @@ Iterative deepening ve aspiration window'larla Principal Variation Search.
 - **Hamle sıralama:** TT hamlesi; MVV-LVA ve capture history'ye göre sıralı, eşiği capture history'ye göre kayan static exchange evaluation ile iyi ve kötü olarak ayrılan taş almalar (kötü almalar sessiz hamlelerden sonra), killer hamleler, malus'lu history, continuation history (bir ve iki yarım hamle geriye).
 - **Quiescence:** taş almalar ve terfiler, şahtan kaçışlar, SEE ve delta budaması.
 - **Hamle yapmadan budama:** sessiz bir hamlenin yasallığı ve şah çekip çekmediği, hamle yapılmadan bitboard'lardan belirlenir; böylece budanan hamleler hiç yapılıp geri alınmaz.
+- **Oyun sonu tablebase'leri:** 3-5 taşlı Syzygy WDL ve DTZ tabloları. Arama, bir taş alma ya da piyon hamlesinden hemen sonraki pozisyonları tablolara sorar; kök pozisyon tablolardaysa hamleler DTZ'ye göre sıralanır, böylece kazanılmış oyun sonları 50 hamle kuralı içinde kazanılır. Dosyalar `SyzygyPath` verildiğinde belleğe eşlenir.
 
 #### Paralellik
 
@@ -317,6 +323,10 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 | `Clear Hash` | | düğme | transposition table'ı ve history tablolarını boşaltır |
 | `Threads` | 1 | 1 - 32 | arama thread'leri (Lazy SMP) |
 | `Move Overhead` | 12 | 0 - 5000 | arayüz ve ağ gecikmesi için ayrılan süre (ms) |
+| `SyzygyPath` | `<empty>` | klasörler | Syzygy tablebase klasörleri, Windows'ta `;`, Linux'ta `:` ile ayrılır; boş = tablebase yok |
+| `SyzygyProbeDepth` | 1 | 1 - 100 | `SyzygyProbeLimit` kadar taşlı pozisyonların sorulduğu en küçük derinlik |
+| `Syzygy50MoveRule` | true | onay kutusu | 50 hamle kuralının beraberliğe çevirdiği galibiyet ya da yenilgi beraberlik sayılır |
+| `SyzygyProbeLimit` | 5 | 0 - 5 | sorulan bir pozisyonun en fazla taş sayısı (0 = sorma yok) |
 
 #### Desteklenen UCI Komutları
 
@@ -368,7 +378,7 @@ Windows'ta `verify.bat`, bir derlemeyi kayıtlı referansla karşılaştırır. 
 
 ### Sınırlamalar
 
-- **Desteklenmeyenler:** oyun sonu tablebase'leri, MultiPV, `Ponder` seçeneği (`go ponder` normal, süreli bir arama olarak işlenir) ve açılış kitapları.
+- **Desteklenmeyenler:** MultiPV, `Ponder` seçeneği (`go ponder` normal, süreli bir arama olarak işlenir), açılış kitapları ve 5 taştan büyük tablebase'ler.
 - **Determinizm:** `Threads` 1'den büyükken arama deterministik değildir; tek thread ile sabit derinlikte arama deterministiktir.
 
 ### Lisans

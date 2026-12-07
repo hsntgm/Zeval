@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The tablebase root (build -DSYZYGY=1, src/p8_tb.asm, tb_root): the root moves ranked by DTZ (or WDL), against a reference ranking
+"""The tablebase root (a build with SYZYGY 1, the default of the bitboard build; src/p8_tb.asm, tb_root): the root moves ranked by DTZ (or WDL), against a reference ranking
 built from python-chess's probe_dtz / probe_wdl.
 
 When the root has at most SyzygyProbeLimit men (and not more than the tables found) and no castling rights, every legal root move
@@ -279,7 +279,7 @@ def main():
     if not W:
         sys.exit(f"no .rtbw files in {tbdir}")
     if not any("SyzygyPath" in ln for ln in run(eng, ["uci"])):
-        print("ERROR: the engine has no SyzygyPath option (build it with -DSYZYGY=1)", file=sys.stderr)
+        print("ERROR: the engine has no SyzygyPath option (a bitboard build, or -DSYZYGY=1)", file=sys.stderr)
         sys.exit(2)
     rnd = random.Random(a.seed)
     base = []

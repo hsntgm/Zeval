@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The tablebase probe in the search (build -DSYZYGY=1, src/p4_search.asm at .nott): limits, scores and soundness against python-chess.
+"""The tablebase probe in the search (a build with SYZYGY 1, the default of the bitboard build; src/p4_search.asm at .nott): limits, scores and soundness against python-chess.
 
 The search probes a position of at most tb_card men right after a capture or a pawn move (fifty-move counter 0), without castling
 rights, not at the root; with exactly tb_card men only from depth tb_pdx on.  A win scores TBW - ply (TBW = 29799), a loss
@@ -232,7 +232,7 @@ def main():
         sys.exit(f"no .rtbw files in {tbdir}")
     out = run(eng, ["uci"])
     if not any("SyzygyPath" in ln for ln in out):
-        print("ERROR: the engine has no SyzygyPath option (build it with -DSYZYGY=1)", file=sys.stderr)
+        print("ERROR: the engine has no SyzygyPath option (a bitboard build, or -DSYZYGY=1)", file=sys.stderr)
         sys.exit(2)
     mx = max(men(x) for x in W)
 

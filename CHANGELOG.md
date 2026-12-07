@@ -32,19 +32,23 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
-- **Syzygy tablebases** (`SYZYGY`, off by default; candidate `A7_SYZYGY`): WDL and DTZ tables of 3 to 5 men (new source part
-  `src/p8_tb.asm`; UCI options `SyzygyPath`, `SyzygyProbeDepth`, `Syzygy50MoveRule`, `SyzygyProbeLimit`; console commands
-  `tbinfo`, `tbraw`, `tbrawz`, `tbprobe`, `tbdtz`). The files are mapped read-only when the path is set (the Windows layer gains
-  the file calls); the decoder is shared by all threads and never reads outside a file. The search probes after captures and pawn
-  moves (a win scores 29799 − ply), and while a table can be probed the transposition table and the pruning treat that band as
-  decided (a setting that changes that bound clears the transposition table); the root moves are ranked by DTZ and only the
-  best rank is searched. Without tables the search is unchanged, and the default build is byte-identical. Tests
-  `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py`, `t_tbspeed.py`, `t_syzygy_off.py`, `t_evbound.py` (test build `EVBOUND`), test builds `TBPROF` and `TBVERIFY`, lint `tools/check_decb.py`;
+- **Syzygy tablebases** (`SYZYGY`, on by default in the bitboard build; ablation `A7_noSYZYGY`; with tables +9.3 ± 6.0 Elo from
+  the starts of `tests/endgames.epd` at 10+0.1, SPRT [0, 4] accepted after 562 games; no loss seen on the normal book (SPRT
+  [−3, 1] stopped at 500 games, LLR +0.45)): WDL and DTZ tables of 3 to 5 men (new source part `src/p8_tb.asm`; UCI options
+  `SyzygyPath`, `SyzygyProbeDepth`, `Syzygy50MoveRule`, `SyzygyProbeLimit`; console commands `tbinfo`, `tbraw`, `tbrawz`,
+  `tbprobe`, `tbdtz`). The files are mapped read-only when the path is set (the Windows layer gains the file calls); the decoder
+  is shared by all threads and never reads outside a file. The search probes after captures and pawn moves (a win scores
+  29799 − ply), and while a table can be probed the transposition table and the pruning treat that band as decided (a setting that
+  changes that bound clears the transposition table); the root moves are ranked by DTZ and only the best rank is searched.
+  Without tables the search is the one without the switch (the golden references are unchanged); the release build gains the
+  four options and about 5 MB of decoder memory. Tests `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py`, `t_tbspeed.py`,
+  `t_syzygy_off.py`, `t_evbound.py` (test build `EVBOUND`), test builds `TBPROF` and `TBVERIFY`, lint `tools/check_decb.py`;
   `sprt_candidate.bat` passes `SPRT_EXTRA` to `tests/match.py`.
-- **Fifty-move rule in the TT** (`TT_R50`, off by default; candidate `X25_TTR50`): a mate or tablebase score read from the
-  transposition table is used only when the node's fifty-move counter leaves room for it (the entry may come from a path with a
-  lower counter); otherwise the node is searched as after a miss. Every golden reference is identical with it on; with tables it
-  removes false tablebase losses at high counters. New test `tests/t_ttr50.py` with the test build `TTR50VERIFY`.
+- **Fifty-move rule in the TT** (`TT_R50`, on by default, off with `DEV8SEARCH`; ablation `X25_noTTR50`; +2.4 ± 11.8 Elo on the
+  normal book after 1020 games, SPRT [−3, 1] stopped at LLR +0.37): a mate or tablebase score read from the transposition table
+  is used only when the node's fifty-move counter leaves room for it (the entry may come from a path with a lower counter);
+  otherwise the node is searched as after a miss. Every golden reference is identical with it on; with tables it removes false
+  tablebase losses at high counters. New test `tests/t_ttr50.py` with the test build `TTR50VERIFY`.
 - **History feedback** (`B2_TTH`, `B2_BEST`, `B2_PRM`, on by default; +25.5 ± 11.1 Elo at 10+0.1, SPRT [0, 4] accepted after 1080
   games): a TT cutoff rewards a quiet TT move and punishes an early quiet move of the parent; an exact node gives the best move the cutoff
   bonus and the other moves searched the malus; a cutoff punishes the parent's first quiet move. Without `CONTHIST` (and with `-DDEV8SEARCH`) the three are off. The gain
