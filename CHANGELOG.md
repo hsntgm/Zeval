@@ -4,6 +4,32 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Search
+
+- **SEE pruning of quiet moves** (`SEE_PQ` 2, on by default; ablation `X26_noSEEPQ`): a quiet move that does not give check is
+  dropped when its SEE is below −`SEE_QA` · lmrDepth² (`SEE_QA` 10, option T89 of a `-DTUNE` build), lmrDepth being the depth it would
+  be searched at after the late move reduction; no depth limit. Non-PV nodes, not in check, after the first legal move. `SEE_QNPM`
+  (default 1): only when the side to move has a piece besides pawns and king. `SEE_PQD` (speed only): the SEE test is made only for a
+  move that LMP and futility keep. `DEV8SEARCH` keeps the reference search without it.
+  - SPRT [0, 4] at 10+0.1 against the build without it: +9.5 ± 11.0 Elo (1210 games, LLR +0.95).
+  - Same tree with and without pre-make pruning, with and without `SEE_PQD`, and with T89 at its default in a `-DTUNE` build (depth
+    10, 60 positions; the 0x88 build at depth 9); `t_ppverify` 614/614; with `-DSEE_PQ=0` the release build is byte-identical to
+    Zeval 1.2.
+  - CPU time to depth on positions 41–60 of the golden set, which were not used to choose `SEE_QA` (median of 9 runs): depth 13
+    −6.2 % .. −11.0 % over three sessions, depth 14 −21.5 % (nodes −11.1 %, −26.4 %). `SEE_PQ 1` on the same positions: nodes −10.6 %,
+    CPU time ±0, its SEE calls cost what it saves.
+  - Pawn endings (150 of `tests/endgames.epd`, depth 14 against the default at depth 22): the same move in 131 (default 132); without
+    `SEE_QNPM` 118. `t_endgames.py` (20 per class): the same results as before.
+  - Tactics at 1 s, one run each: 799 of 1146 with and without it, mean depth 19.66 against 19.29; standard profile 487 against 490
+    of 646, quiet solution moves 70.3 % against 72.1 %.
+  - `X27_SEEPQ1` measures `SEE_PQ 1`, whose row had no recorded result.
+  - Golden references re-recorded: `tests/golden_depth8.json` 2,303,077 → 2,215,530 nodes, and the `noscmg`, `nostaged`, `ttfirst`
+    and `noklines` variants. The variants of the Zeval 1.0 search (`zeval10`, `sem2`, `nosing`) and `nosing_nocont`, `evalfull0` are
+    built with `-DSEE_PQ=0` and keep their files; the `DEV8SEARCH` and 0x88 references are unchanged.
+- **`tools/spsa.py`**: the list of options that do nothing in the default `-DTUNE` build no longer names T87 / T88 (`EV_KS2` is on).
+- **`tests/t_pv.py`**: the currmove check accepts move number 1 again within one depth (an aspiration fail searches the depth
+  again without an info line); the faster search reached such a re-search inside its 3 s window.
+
 ### Continuous integration and release
 
 - **CI** (`.github/workflows/ci.yml`): the first job also runs `t_pv.py`, `t_memsafety.py`, `t_stress.py`, `t_ttage.py`,

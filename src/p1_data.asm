@@ -146,11 +146,28 @@ section .bss  align=64
 %ifndef SEE_CM
 %define SEE_CM 21
 %endif
+; ---- SEE_PQ (default 2; 0 with DEV8SEARCH; ablation X26_noSEEPQ): drop a quiet move that loses material by SEE (not when it gives check).
+; ----   Non-PV, not in check, after the first legal move.
+; ----   1 = threshold -SEE_QM * depth, depth <= SEE_MAXD
+; ----   2 = threshold -SEE_QA * lmrDepth^2: lmrDepth is the depth the move would be searched at after the late move reduction (LMRD, the
+; ----       reduction table only), so a late move at little remaining depth may lose nothing, an early or deep one may give up material.
+; ----       No depth limit: the square of lmrDepth sets the margin.  SEE_QNPM 1 (default): only when the side to move has a knight, bishop,
+; ----       rook or queen; with pawns alone a pawn often has to be given up (a breakthrough, zugzwang), so no SEE drop there.
 %ifndef SEE_PQ
-%define SEE_PQ 0            ; main search: drop quiet moves with SEE < -SEE_QM*depth (not when giving check)
+%ifdef DEV8SEARCH
+%define SEE_PQ 0                    ; the reference search predates it
+%else
+%define SEE_PQ 2
+%endif
 %endif
 %ifndef SEE_QM
 %define SEE_QM 64
+%endif
+%ifndef SEE_QA
+%define SEE_QA 10           ; SEE_PQ 2: centipawns per lmrDepth^2 (lmrDepth 3: -90, a pawn loss is dropped; lmrDepth 6: -360, a minor piece is not); T89
+%endif
+%ifndef SEE_QNPM
+%define SEE_QNPM 1
 %endif
 %ifndef SEE_MAXD
 %define SEE_MAXD 6
@@ -183,6 +200,11 @@ section .bss  align=64
 ; ---- (tests/t_ppverify.py); a difference prints "PPVERIFY FAILED" and exits with code 3.
 %ifndef PREPRUNE
 %define PREPRUNE 1
+%endif
+; ---- SEE_PQD (default 1; speed only, same tree): with SEE_PQ 2 and PREPRUNE the SEE test of a quiet move is made only when the late move
+; ---- pruning (LMP, futility) keeps the move; a move those drop is dropped whatever its SEE.  SEEQDEF = 1 when this applies.
+%ifndef SEE_PQD
+%define SEE_PQD 1
 %endif
 
 ; ---- R50MATE 1: the 50-move rule does not hide a checkmate.  A node at half-move clock >= 100 is a draw unless the side to move is
@@ -241,8 +263,9 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too: the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SEE_PQ.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50 and SEE_PQ default to 0 there): the reference search of
+; ----   tests/golden_depth8_dev8search.json.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -292,7 +315,7 @@ section .bss  align=64
 ; ----              bitboards; eval += entry / 8.  At the end of a search node (not in check, best move not a capture, no mate score, the bound
 ; ----              does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8), +-CORR_BMAX), entry += bonus - entry * |bonus| /
 ; ----              CORR_LIMIT (clamped to +-CORR_LIMIT = 1024 = 128 cp).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T88 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T89 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -773,6 +796,12 @@ section .bss  align=64
 %define TTFIRST 0               ; tt_pseudo works on the bitboards
 %undef STAGED
 %define STAGED 0
+%endif
+%assign SEEQDEF 0               ; SEE_PQD: after the BB 0 override of PREPRUNE
+%if SEE_PQ == 2 && SEE_PQD && PREPRUNE
+%ifndef PPVERIFY
+%assign SEEQDEF 1
+%endif
 %endif
 %if STAGED
 %undef TTFIRST

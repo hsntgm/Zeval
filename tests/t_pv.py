@@ -13,7 +13,8 @@ Checks (exit code 0 = all passed):
     longer, never shorter) and ends in mate
   * promotions / castling / en passant inside a pv are printed in UCI notation and are legal
   * long pv (KQ vs K at depth 30) stays inside the table, no corruption of the following search
-  * go infinite for 4.5 s: 'currmove' lines appear only after 3 s, are legal root moves, currmovenumber counts 1,2,3..
+  * go infinite for 4.5 s: 'currmove' lines appear only after 3 s, are legal root moves, currmovenumber counts 1,2,3.. (back to 1 when an
+    aspiration fail searches the same depth again)
   * hashfull grows during a long search and is 0 after 'Clear Hash'
   * no ponder / no pv garbage for a mated or stalemated side, single legal move
 """
@@ -216,7 +217,8 @@ for t, l in cm:
     check(m.group(2) in legal, f"currmove not a legal root move: {l}")
     check(1 <= int(m.group(3)) <= nmoves, f"currmovenumber out of range: {l}")
     check(t - t0 > 2.9, f"currmove printed before 3 s ({t - t0:.2f}s)")
-    if prev and int(m.group(1)) == prev[0]: check(int(m.group(3)) == prev[1] + 1, f"currmovenumber not consecutive: {l}")
+    if prev and int(m.group(1)) == prev[0]:     # same depth: the next move, or move 1 again (an aspiration fail searches the depth again)
+        check(int(m.group(3)) in (prev[1] + 1, 1), f"currmovenumber not consecutive: {l}")
     prev = (int(m.group(1)), int(m.group(3)))
 infos_before = [l for t, l in lines if INFO.match(l)]
 check(len(infos_before) > 5, "no info lines in infinite search")

@@ -2126,6 +2126,17 @@ qsearch:
 %endif
     add edx, [rbp+L_SEVAL]
 %endmacro
+; SEEQTH: ecx = lmrDepth^2  ->  esi = -SEE_QA * lmrDepth^2, the SEE margin of SEE_PQ 2 (T89 in a -DTUNE build).  Clobbers nothing else.
+%macro SEEQTH 0
+%ifdef TUNE
+    TUSE 89
+    mov esi, ecx
+    imul esi, [tunetab+89*4]
+    neg esi
+%else
+    imul esi, ecx, -SEE_QA
+%endif
+%endmacro
 ; LMRD reg: ecx = depth in  ->  ecx = lmrDepth = max(0, depth - 1 - lmrtab[depth][reg]);  reg = move number (32-bit register).  clobbers eax, r8d
 %macro LMRD 1
     mov eax, ecx
@@ -3422,6 +3433,22 @@ search:
 %endif
     jle .nosee
     mov ecx, [rbp+L_DEPTH]
+%if SEE_PQ == 2
+    cmp dword [rbp+L_ISQ], 0
+%if SEE_QNPM
+    je .seeqc
+    mov eax, [stm]
+    movzx edx, byte [cnt+rax+2]
+    add dl, [cnt+rax+3]
+    add dl, [cnt+rax+4]
+    add dl, [cnt+rax+5]
+    jz .nosee                   ; pawns alone: no SEE drop (a breakthrough or zugzwang may need a pawn given up)
+    jmp .seeq                   ; quiet move: the margin follows lmrDepth, no depth limit
+.seeqc:
+%else
+    jne .seeq                   ; quiet move: the margin follows lmrDepth, no depth limit
+%endif
+%endif
     cmp ecx, SEE_MAXD
     jg .nosee
     cmp dword [rbp+L_ISQ], 0
@@ -3444,8 +3471,18 @@ search:
 %endif
     jmp .nosee
 .seeq:
-%if SEE_PQ
+%if SEEQDEF
+    mov dword [rbp+L_SEEB], 2   ; SEE test pending: made in the pre-make pruning below, only if LMP / futility keep the move
+%elif SEE_PQ
+%if SEE_PQ == 2
+    mov r9d, [rbp+L_MCNT]
+    inc r9d                     ; the move number this move gets (MCNT + 1 after the make)
+    LMRD r9d                    ; ecx = lmrDepth
+    imul ecx, ecx
+    SEEQTH                      ; threshold = -SEE_QA * lmrDepth^2
+%else
     imul esi, ecx, -SEE_QM      ; threshold = -SEE_QM * depth
+%endif
     mov edi, [rbp+L_MV]
     call see_ge
     test eax, eax
@@ -3477,7 +3514,9 @@ search:
     jne .nopp
     cmp dword [rbp+L_ROOT], 0
     jne .nopp
-%if SEE_PQ
+%if SEEQDEF
+    ; L_SEEB is 0 or 2 here (2 = the SEE test is pending)
+%elif SEE_PQ
     cmp dword [rbp+L_SEEB], 0
     jne .ppc
 %endif
@@ -3491,21 +3530,57 @@ search:
     jle .nopp
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 74, PR_MAXD           ; the same depth limit and count as the pruning after the make
+%if SEEQDEF
+    jg .ppsee
+%else
     jg .nopp
+%endif
     LMPLIM
     cmp [rbp+L_MCNT], eax
+%if SEEQDEF
+    jge .ppcl
+%else
     jge .ppc                    ; MCNT + 1 > limit: the post-make test "cmp MCNT, limit; jg .prune"
+%endif
 %if FUT_LMRD
     mov r9d, [rbp+L_MCNT]
     inc r9d                     ; the move number the post-make test will see
     LMRD r9d
 %else
     cmp ecx, 4
+%if SEEQDEF
+    jg .ppsee
+%else
     jg .nopp
+%endif
 %endif
     FUTM
     cmp edx, [rbp+L_ALPHA]
+%if SEEQDEF
+    jg .ppsee
+    jmp .ppcl
+.ppsee:
+    ; LMP / futility keep the move: now the pending SEE test (SEE_PQ 2), as it would have been made before
+    cmp dword [rbp+L_SEEB], 2
+    jne .nopp
+    mov ecx, [rbp+L_DEPTH]
+    mov r9d, [rbp+L_MCNT]
+    inc r9d                     ; the move number this move gets (MCNT + 1 after the make)
+    LMRD r9d                    ; ecx = lmrDepth
+    imul ecx, ecx
+    SEEQTH                      ; threshold = -SEE_QA * lmrDepth^2
+    mov edi, [rbp+L_MV]
+    call see_ge
+    mov dword [rbp+L_SEEB], 0
+    test eax, eax
+    jnz .nopp
+    mov dword [rbp+L_SEEB], 1   ; losing exchange: dropped after the check test (pp_ok below, or the make)
+    jmp .ppc
+.ppcl:
+    mov dword [rbp+L_SEEB], 0   ; LMP / futility drop the move: its SEE does not matter
+%else
     jg .nopp
+%endif
 .ppc:
     mov edi, [rbp+L_MV]
     call pp_ok
@@ -3703,8 +3778,13 @@ search:
     call in_check
     mov [rbp+L_GIVES], eax
 %if SEE_PQ
+%if SEEQDEF
+    cmp dword [rbp+L_SEEB], 1       ; 1 = losing exchange (2, a test never made, does not prune)
+    jne .noseeb
+%else
     cmp dword [rbp+L_SEEB], 0
     je .noseeb
+%endif
     cmp dword [rbp+L_GIVES], 0
     jne .noseeb
     jmp .prune

@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T88`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T89`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -65,6 +65,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
 | Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 5 (T76), up to depth `PR_MAXD` 6 (T74) |
 | Futility pruning | eval + 95 + 92 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 95 (T4), `FUT_M` 92 (T5) |
+| SEE pruning | Non-PV, not in check: a capture with SEE < −21 · d² (d ≤ 6); a quiet move that gives no check with SEE < −10 · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit), not when the side to move has only pawns | `SEE_CM` 21 (T64), `SEE_QA` 10 (T89) |
 | Reverse futility pruning | Non-PV, not in check: eval − (82 · d − 39 · improving) ≥ beta | `RFP_M` 82 (T0), `RFP_IMP` 39 (T1), up to depth `RFP_MAXD` 6 (T75) |
 | Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 182 (T3) |
 | Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
@@ -93,7 +94,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `TT_R50` | 1 | A decided score from the TT (a mate; with `SYZYGY` a tablebase score) is used only when the node's fifty-move counter leaves room for it: halfm + plies to the mate ≤ 100 (99 without `R50MATE`), halfm + plies to the tablebase position ≤ 100; otherwise no cutoff and no TT score, as on a miss (the TT move still orders). In the search and the quiescence search; off with `DEV8SEARCH`. Ablation `X25_noTTR50` | Default | +2.4 ± 11.8 (1020, 10+0.1, normal book, SPRT [−3, 1] stopped at LLR +0.37); every golden reference identical with it on (no change below that counter); with tables, no false tablebase loss at high counters (2 of 39 decided scores wrong without it, by a search to the end of the counter); `tests/t_ttr50.py` |
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
-| `SEE_PQ` | 0 | Prune quiet moves with SEE < −`SEE_QM` · d | Closed | tried, no gain |
+| `SEE_PQ` | 2 | Drop a quiet move (not a check) whose SEE is below a margin. 1: −`SEE_QM` · d at d ≤ `SEE_MAXD`. 2: −`SEE_QA` · lmrDepth², lmrDepth = the depth after the late move reduction, no depth limit; with `SEE_QNPM` only when the side to move has a piece besides pawns. 0 with `DEV8SEARCH`. Ablation `X26_noSEEPQ` | 1: Closed; 2: Default | 2: SPRT [0, 4] at 10+0.1 against the build without it: +9.5 ± 11.0 (1210 games, LLR +0.95); CPU time to depth on positions 41–60 of `tests/golden_depth8.json`, which were not used to choose `SEE_QA` (median of 9 runs): depth 13 −6.2 % .. −11.0 %, depth 14 −21.5 % (nodes −11.1 %, −26.4 %); pawn endings: the same move as the default (131 / 150 against 132; 118 without `SEE_QNPM`); tactics at 1 s, one run each: 799 of 1146 with and without it, mean depth 19.66 against 19.29; standard profile 487 against 490 of 646, quiet solution moves 70.3 % against 72.1 %. 1: tried, no gain (no record of the run; control `X27_SEEPQ1`); on the same positions at depth 13: nodes −10.6 %, CPU time ±0 |
+| `SEE_PQD` | 1 | With `SEE_PQ` 2: the SEE test only for a quiet move that LMP and futility keep (pre-make pruning) | Speed | same tree (depth 10, 60 positions); depth 13: CPU time −11.0 % against −5.1 % without it (one session) |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -216,7 +218,9 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 132 / 288 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
 | `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
-| `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` |
+| `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` 1 |
+| `SEE_QA` | 10 | 89 | `SEE_PQ` 2: centipawns per lmrDepth² |
+| `SEE_QNPM` | 1 | – | `SEE_PQ` 2 only when the side to move has a piece besides pawns and king |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
 | `EV_R50C` | 200 | 30 | `EV_R50` |
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
@@ -520,7 +524,7 @@ difference.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T88` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T89` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -632,7 +636,8 @@ All of these have only short time control or screening results; E31 has no game 
 Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T61 (`CH_PD`), T62, T63
 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79 (capture ordering split), T83,
 T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`, declared only when
-`EV_KS2` is on, the default). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
+`EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
+games). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
 1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).
