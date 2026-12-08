@@ -348,6 +348,19 @@ one rule. Threat ordering and the search constants of section 1.3 solve mostly t
   combination of the "best" parts regresses towards zero.
 - **Decide on long runs only.** A default needs 2 × 1000 games and then an SPRT at 10+0.1.
 
+### 1.5 Rules for search work
+
+- **A speed-only switch keeps the tree.** Score, nodes and move of every iteration must stay the same:
+  `python3 tests/prune_ab.py same build: build:-DNAME=0` (60 positions, depth 10). `tools/ci_invariants.sh` checks `PREPRUNE` and
+  `SEE_PQD` this way.
+- **Choose on positions 1–40, report on 41–60.** A parameter of a pruning rule is chosen on positions 1–40 of
+  `tests/golden_depth8.json`; the node and time numbers that are reported come from positions 41–60, which the choice did not see.
+- **Time is CPU time.** `prune_ab.py ttd`: interleaved runs (9 by default), the CPU time of the engine process, its median and
+  quartiles and the median of the per-run ratios. The wall-clock time of a few runs is noise at the size of these effects.
+- **Pawn endings for a rule that drops quiet moves.** `prune_ab.py pawn` against the build without the rule: a pawn sacrifice or a
+  waiting move is what such a rule can miss (`SEE_QNPM` came from this check).
+- **Elo only from games.** Nodes and time say where to look; a default needs the games above.
+
 ---
 
 ## 2. Evaluation

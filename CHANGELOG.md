@@ -27,6 +27,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     and `noklines` variants. The variants of the Zeval 1.0 search (`zeval10`, `sem2`, `nosing`) and `nosing_nocont`, `evalfull0` are
     built with `-DSEE_PQ=0` and keep their files; the `DEV8SEARCH` and 0x88 references are unchanged.
 - **`tools/spsa.py`**: the list of options that do nothing in the default `-DTUNE` build no longer names T87 / T88 (`EV_KS2` is on).
+- **`tests/prune_ab.py`** (new, a report): A / B measurements of a pruning change. `same`: the same tree at a fixed depth (every
+  iteration's score, nodes and move); `ttd`: CPU time to depth over interleaved runs, median, quartiles and per-run ratio, positions
+  41–60 of the golden set by default; `pawn`: the pawn endings of `tests/endgames.epd` against a reference build at a greater depth.
+  `tools/ci_invariants.sh` (search part) checks with `same` that `SEE_PQD` 0 and `PREPRUNE` 0 give the default tree (depth 10).
+  docs/README.md section 1.5: the rules for search measurements.
 - **`tests/t_pv.py`**: the currmove check accepts move number 1 again within one depth (an aspiration fail searches the depth
   again without an info line); the faster search reached such a re-search inside its 3 s window.
 
@@ -59,6 +64,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **`tests/t_smp.py`:** the movetime check and the stop latency use at most one thread per logical processor (8 on a larger machine,
   as before); on a 4-processor CI runner 8 threads measured the operating system's scheduling, not the engine (362 ms for a 200 ms
   movetime, 203 ms for a stop).
+- **`tests/_eng.py`:** the default engine is looked up only when a script asks for it (`from _eng import ENGINE`). `match.py` and
+  `tools/spsa.py` take their engines as arguments; on Windows every worker process printed "no engine found" when the checkout had no
+  `zeval.exe`.
 - **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
 
 ## 1.2 (2026-12-07)

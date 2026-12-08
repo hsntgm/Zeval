@@ -145,6 +145,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 |---|---|
 | `bench.py` | *report* Nodes, time and nps of fixed-depth searches. |
 | `bench_ab.py` | Alternating speed comparison of two builds; fails above a 3 % slowdown or when the work differs. |
+| `prune_ab.py` | *report* A / B of a pruning change (docs, section 1.5): `same` (the same tree at a fixed depth; `ci_invariants.sh` runs it for the speed-only switches), `ttd` (CPU time to depth, interleaved runs, positions 41–60), `pawn` (pawn endings against a reference build). |
 | `smp_scale.py` | *report* nps and time to depth for several thread counts. |
 | `smoke_switches.py` | Legal moves and a clean exit for a build with some switch changed. |
 | `threads_proxy.py` | Runs another test script with several search threads. |

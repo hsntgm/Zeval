@@ -38,9 +38,18 @@ def default_engine():
 
 NO_ENGINE = ("no engine found (zeval / zeval.exe in this folder, the root of the checkout or dist/): build it first with  sh build/build.sh"
              "  (Windows: build\\build.bat), or set ENGINE")
-ENGINE = resolve(os.environ.get("ENGINE") or default_engine())
-if not os.environ.get("ENGINE") and not os.path.isfile(ENGINE[0]):
-    sys.stderr.write("note: " + NO_ENGINE + "\n")
+_ENGINE = None
+def __getattr__(name):
+    """ENGINE (module attribute) is resolved when a script first asks for it (from _eng import ENGINE).  A script that is given its engines
+    (match.py, tools/spsa.py and their worker processes) never asks, so it prints no note about a missing default engine."""
+    global _ENGINE
+    if name != "ENGINE":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if _ENGINE is None:
+        _ENGINE = resolve(os.environ.get("ENGINE") or default_engine())
+        if not os.environ.get("ENGINE") and not os.path.isfile(_ENGINE[0]):
+            sys.stderr.write("note: " + NO_ENGINE + "\n")
+    return _ENGINE
 
 
 class EngineGone(Exception):

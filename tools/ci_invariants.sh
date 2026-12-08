@@ -74,6 +74,7 @@ if want search; then  # search and move generation invariants
   run tune       env ENGINE="$B/zeval_tune" python3 tests/t_tune.py
   run ttr50      python3 tests/t_ttr50.py $Q
   run golden_all python3 tests/t_syzygy_off.py --golden
+  run same_tree  python3 tests/prune_ab.py same build: build:-DSEE_PQD=0 build:-DPREPRUNE=0 --depth 10   # speed-only switches: the same tree
 fi
 if want eval; then  # the evaluation
   run b_ks2v     sh tests/build1.sh "$B/zeval_ks2v" -DKS2VERIFY
