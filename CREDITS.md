@@ -29,7 +29,7 @@ To everyone who has given their heart to chess programming: the researchers, eng
 
 This engine was shaped by what I learned from many open-source engines. Here I name those whose contribution I can point to specifically:
 
-- **Stockfish** and its developers: ideas for time management and Lazy SMP thread selection, and the reference for endgame knowledge and tactical comparisons.
+- **Stockfish** and its developers: ideas for time management and Lazy SMP thread selection, the reference for endgame knowledge and tactical comparisons, and, through its static evaluation (version 19, GPLv3), the reference values that the piece-pair table was fitted to (see WhiteBox below).
 - **Ethereal** (Andrew Grant) and **Stash** (Gediminas Masaitis): positions from their games were used as labelled data while tuning the evaluation. A sample of the tuning positions, without labels, gives the endgame start positions of `tests/endgames.epd`.
 - **Andrew Grant**'s paper *Evaluation & Tuning in Chess Engines* (2020): the method behind `tuner/resolve.py`, which builds training positions from the engine's own games by playing out the principal variation of a fixed-depth search.
 - **Zurichess** (Alexandru Mosoi): the quiet-labelled position set used as tuning data.
@@ -43,6 +43,7 @@ This engine was shaped by what I learned from many open-source engines. Here I n
 - **Texel tuning** (Peter Österlund): the method behind the evaluation tuner.
 - **Syzygy tablebases** (Ronald de Man): the table format the engine reads and probes, and the tables used to calibrate and fit the endgame evaluation.
 - **noob_3moves opening book**, from the book collection of the Stockfish project ([official-stockfish/books](https://github.com/official-stockfish/books), CC0 1.0): the start positions of the test matches and of the self-play data (`tests/books/noob_3moves.epd`, unchanged).
+- **WhiteBox** (JackYBT, GPLv3, [github.com/JackYBT/whitebox](https://github.com/JackYBT/whitebox)): the program that fits a table of piece-pair values (`fit_pairs`, scheme 2, locally modified) and the position corpus (1.55 million positions) it was run on. The reference values for those positions are Stockfish 19's static evaluations. The result is the table `pairs_pf` of `src/eval.asm` (17,280 integers, written by `tools/gen_pairs.py`, switch `EV_PAIRS`), a fitted summary applied on top of this engine's own evaluation; no Stockfish or WhiteBox source code is part of the engine.
 - **python-chess** (Niklas Fiekas): used throughout the test scripts.
 - **cutechess**, **fastchess**, **Arena**, **Lucas Chess**: the GUIs and tournament managers the engine was run with or is meant to run in.
 - **Chess-EPDs** (Chris Whittington): the test suites `bratko-kopec`, `hard-mates-blass-uri`, `kaufman`, `nolot` and `silent-but-deadly` in `tactics/suites_epd/` (public domain).
@@ -83,7 +84,7 @@ Gönlünü satranç programlamaya vermiş herkese: yarım asırdan uzun süredir
 
 Bu motor, pek çok açık kaynak motordan öğrendiklerimle şekillendi. Burada, katkısını somut olarak gösterebildiklerimi anıyorum:
 
-- **Stockfish** ve geliştiricileri: zaman yönetimi ile Lazy SMP'de thread seçimi için fikir kaynağı; oyun sonu bilgisi ve taktik karşılaştırmaları için başvuru noktası.
+- **Stockfish** ve geliştiricileri: zaman yönetimi ile Lazy SMP'de thread seçimi için fikir kaynağı; oyun sonu bilgisi ve taktik karşılaştırmaları için başvuru noktası; ayrıca statik değerlendirmesi (sürüm 19, GPLv3) üzerinden, taş-çifti tablosunun fit edildiği referans değerler (aşağıdaki WhiteBox'a bakın).
 - **Ethereal** (Andrew Grant) ve **Stash** (Gediminas Masaitis): oyunlarından alınan pozisyonlar, eval'i ayarlarken etiketli veri olarak kullanıldı. Bu pozisyonlardan etiketsiz bir örneklem, `tests/endgames.epd`'deki oyun sonu başlangıç pozisyonlarını oluşturuyor.
 - **Andrew Grant**'ın *Evaluation & Tuning in Chess Engines* (2020) makalesi: `tuner/resolve.py`'nin yöntemi; eğitim pozisyonları, motorun kendi oyunlarından sabit derinlikli bir aramanın ana varyantı oynanarak elde ediliyor.
 - **Zurichess** (Alexandru Mosoi): parametre ayarında kullanılan, "sessiz" (quiet) olarak etiketlenmiş pozisyon kümesi.
@@ -97,6 +98,7 @@ Bu motor, pek çok açık kaynak motordan öğrendiklerimle şekillendi. Burada,
 - **Texel yöntemi** (Peter Österlund): eval tuner'ının dayandığı parametre ayarı yöntemi.
 - **Syzygy tablebase'leri** (Ronald de Man): motorun okuyup sorguladığı tablo biçimi; ayrıca oyun sonu değerlendirmesini kalibre etmek ve ayarlamak için kullanıldı.
 - **noob_3moves açılış kitabı**, Stockfish projesinin kitap koleksiyonundan ([official-stockfish/books](https://github.com/official-stockfish/books), CC0 1.0): test maçlarının ve self-play verisinin başlangıç pozisyonları (`tests/books/noob_3moves.epd`, değiştirilmeden).
+- **WhiteBox** (JackYBT, GPLv3, [github.com/JackYBT/whitebox](https://github.com/JackYBT/whitebox)): taş-çifti değerleri tablosunu fit eden program (`fit_pairs`, scheme 2, yerelde değiştirildi) ve üzerinde çalıştırıldığı pozisyon külliyatı (1,55 milyon pozisyon). Bu pozisyonların referans değerleri Stockfish 19'un statik değerlendirmeleridir. Sonuç `src/eval.asm` içindeki `pairs_pf` tablosudur (17.280 tamsayı, `tools/gen_pairs.py` ile yazılır, `EV_PAIRS` anahtarı): motorun kendi değerlendirmesinin üstüne eklenen, fit edilmiş bir özet; motorda Stockfish ya da WhiteBox kaynak kodu yoktur.
 - **python-chess** (Niklas Fiekas): tüm test betiklerinde kullanıldı.
 - **cutechess**, **fastchess**, **Arena**, **Lucas Chess**: motoru çalıştırdığım ya da çalışmasını hedeflediğim arayüzler ve turnuva yöneticileri.
 - **Chess-EPDs** (Chris Whittington): `tactics/suites_epd/` içindeki `bratko-kopec`, `hard-mates-blass-uri`, `kaufman`, `nolot` ve `silent-but-deadly` test setleri (kamu malı).

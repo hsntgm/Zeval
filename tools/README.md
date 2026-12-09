@@ -15,6 +15,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `lint_scripts.sh` | Syntax, line endings and file modes of all scripts. | `python3`, `sh` |
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |
 | `gen_kpk.py` | Generates or checks the king + pawn vs king bitbase in `src/eval.asm`. | `python3` |
+| `gen_pairs.py` | Writes the piece-pair table (`pairs_pf`, `EV_PAIRS`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |
 | `spsa.py` | SPSA tuning of the search and evaluation constants of a `-DTUNE` build. | `python3`, `python-chess` |
 | `check_decb.py` | Checks that every comparison with `MATEB` in the sources is marked: `; DECB` (the decided bound, `TB_DECB` in the tablebase build) or `; MATEB:mate` (a true mate). | `python3` |
 | `tb_calibrate.py` | Measures the static evaluation against Syzygy tablebase verdicts, class by class. | `python3`, `python-chess`, Syzygy WDL files |
@@ -158,6 +159,18 @@ shared attack table and a shift. The search for magics uses a fixed seed, so the
 file. GCC or Clang is required. On Windows, stdout is switched to binary mode so that `>` does not write CRLF.
 
 Run it only when the magic scheme or the record layout changes, or to check the shipped file.
+
+### gen_pairs.py
+
+```sh
+python3 tools/gen_pairs.py WEIGHTS.w SCALE --pct 70 --write src/eval.asm
+```
+
+Replaces the block between `;;PAIRS-BEGIN` and `;;PAIRS-END` in `src/eval.asm` (`pairs_pf`, 17,280 `int16`: kind × type × type ×
+120 relative-position buckets × mg / eg) with the weights of a piece-pair fit, rounded to integers. `WEIGHTS.w` holds the float64
+weights of the fitter (scheme 2, no pawn-pawn pairs; the fit and its data are credited in `CREDITS.md`),
+`SCALE` the factor between Zeval centipawns and the units the weights were fitted in, `--pct` the strength of the table. Unused
+combinations and the zero offset are set to 0. Without `--write` the block is printed.
 
 ### gen_kpk.py
 

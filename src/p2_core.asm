@@ -260,6 +260,17 @@ recompute_all:
     add r10d, esi
     movzx esi, byte [phasew+rax]
     add r11d, esi
+%if EV_PAIRS
+    mov esi, eax                    ; the pairs of this piece with the pieces placed so far (bbp / bbc are filled in this loop)
+    push rax
+    call pair_sum
+    movsx edx, ax
+    sub eax, edx
+    sar eax, 16
+    add r9d, edx
+    add r10d, eax
+    pop rax
+%endif
     cmp eax, 6
     jne .k2
     mov [ksq], ecx
@@ -1127,7 +1138,103 @@ gen:
 ; ============================================================
 ; make / unmake
 ; ============================================================
-%macro PREM 0                   ; piece = esi, square = ecx
+%if EV_PAIRS
+; pair_sum: esi = piece code, ecx = 0x88 square.  eax = packed (mg + 65536 * eg) sum of pairtab over every piece the bitboards hold (the entry of
+; the piece with itself is 0, so it does not matter whether the piece is on the bitboards).  Clobbers rax and rdx only.
+pair_sum:
+    push rdi
+    push r8
+    push r9
+    push r10
+    mov eax, [pairra+rsi*4]
+    lea rdi, [pairtab+rax]          ; row of the piece: pairtab[a][..]
+    mov r9d, 119
+    sub r9d, ecx                    ; 119 - s
+    mov rax, [bbc]
+    or rax, [bbc+8]                 ; every piece
+    mov r10d, esi
+    and r10d, 7
+    cmp r10d, 1
+    jne .a
+    mov rdx, [bbp+8]
+    or rdx, [bbp+72]
+    not rdx
+    and rax, rdx                    ; a pawn: pawn-pawn pairs are worth 0, leave the pawns out
+.a: xor r8d, r8d
+    test rax, rax
+    jz .d
+.l: bsf rdx, rax
+    lea r10, [rax-1]
+    and rax, r10                    ; next piece (off the chain of the bit scan)
+    mov r10d, edx
+    and r10d, 56
+    add edx, r10d                   ; 0..63 -> 0x88 square t
+    movzx r10d, byte [board+rdx]
+    mov r10d, [pairrb+r10*4]
+    add edx, r9d                    ; t - s + 119
+    add r10, rdi
+    add r8d, [r10+rdx*4]
+    test rax, rax
+    jnz .l
+.d: mov eax, r8d
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    ret
+; pair_move: a piece leaves one square and a piece arrives on another, in one pass over the other pieces (the mover is on neither square: it
+; is off the bitboards).  esi = piece that arrives (its code after a promotion), edi = piece that leaves, ecx = square it leaves, edx = square it arrives
+; on.  eax = packed (mg + 65536 * eg) change of the pair sum.  Clobbers rax and rdx; ecx, esi, edi and every other register are kept.
+pair_move:
+    push rsi
+    push rdi
+    push r8
+    push r10
+    mov r10d, esi
+    or r10d, edi
+    and r10d, 7                     ; 1 = both are pawns (no promotion): pawn-pawn pairs are worth 0, so the pawns are left out
+    mov eax, [pairra+rsi*4]
+    lea rsi, [pairtab+rax]          ; row of the piece that arrives
+    mov eax, 119
+    sub eax, edx                    ; 119 - to
+    lea rsi, [rsi+rax*4]            ; so that  [rsi + 1024 * b + 4 * t]  = pairtab[a][b][t - to + 119]
+    mov eax, [pairra+rdi*4]
+    lea rdi, [pairtab+rax]          ; row of the piece that leaves
+    mov eax, 119
+    sub eax, ecx
+    lea rdi, [rdi+rax*4]
+    mov rax, [bbc]
+    or rax, [bbc+8]
+    cmp r10d, 1
+    jne .a
+    mov rdx, [bbp+8]
+    or rdx, [bbp+72]
+    not rdx
+    and rax, rdx                    ; every piece but the pawns
+.a: xor r8d, r8d
+    test rax, rax
+    jz .d
+.l: bsf rdx, rax
+    lea r10, [rax-1]
+    and rax, r10                    ; next piece (off the chain of the bit scan)
+    mov r10d, edx
+    and r10d, 56
+    add edx, r10d                   ; 0..63 -> 0x88 square t
+    movzx r10d, byte [board+rdx]
+    mov r10d, [pairrb+r10*4]
+    lea r10, [r10+rdx*4]
+    add r8d, [rsi+r10]
+    sub r8d, [rdi+r10]
+    test rax, rax
+    jnz .l
+.d: mov eax, r8d
+    pop r10
+    pop r8
+    pop rdi
+    pop rsi
+    ret
+%endif
+%macro PREMNP 0                 ; piece = esi, square = ecx: PREM without the pair sum
     mov rdx, rsi
     shl edx, 7
     add edx, ecx
@@ -1144,7 +1251,18 @@ gen:
 %endif
     mov byte [board+rcx], 0
 %endmacro
-%macro PADD 0
+%macro PREM 0                   ; piece = esi, square = ecx
+%if EV_PAIRS
+    call pair_sum                   ; the pairs of this piece with every piece still on the board
+    movsx edx, ax
+    sub eax, edx
+    sar eax, 16
+    sub r13d, edx
+    sub r14d, eax
+%endif
+    PREMNP
+%endmacro
+%macro PADDNP 0                ; piece = esi, square = ecx: PADD without the pair sum
     mov rdx, rsi
     shl edx, 7
     add edx, ecx
@@ -1160,6 +1278,17 @@ gen:
     BBX rsi, ecx, rax, eax, rdx
 %endif
     mov [board+rcx], sil
+%endmacro
+%macro PADD 0
+%if EV_PAIRS
+    call pair_sum
+    movsx edx, ax
+    sub eax, edx
+    sar eax, 16
+    add r13d, edx
+    add r14d, eax
+%endif
+    PADDNP
 %endmacro
 
 ; domove(edi = move) -> eax = 1 if the move was legal (own king not attacked)
@@ -1255,7 +1384,11 @@ domove:
 .moveit:
     movzx esi, byte [r11+28]
     mov ecx, ebx
+%if EV_PAIRS
+    PREMNP                          ; the pairs of the mover are changed in one pass at .place (pair_move)
+%else
     PREM
+%endif
     mov eax, esi
     and eax, 7
     cmp eax, 1
@@ -1270,8 +1403,22 @@ domove:
     lea esi, [r10+2]
     or esi, r9d
 .place:
+%if EV_PAIRS
+    mov ecx, ebx                    ; esi = piece that arrives (promoted piece), edi = the mover, from ebx to ebp
+    mov edx, ebp
+    movzx edi, byte [r11+28]
+    call pair_move
+    movsx edx, ax
+    sub eax, edx
+    sar eax, 16
+    add r13d, edx
+    add r14d, eax
+    mov ecx, ebp
+    PADDNP
+%else
     mov ecx, ebp
     PADD
+%endif
     movzx eax, byte [r11+28]
     and eax, 7
     cmp eax, 6
@@ -1292,11 +1439,25 @@ domove:
     lea r8d, [rbx+1]
 .rk:mov esi, 4
     or esi, r9d
+%if EV_PAIRS
+    PREMNP
+    mov edi, esi                    ; the rook leaves ecx and arrives on r8d
+    mov edx, r8d
+    call pair_move
+    movsx edx, ax
+    sub eax, edx
+    sar eax, 16
+    add r13d, edx
+    add r14d, eax
+    mov ecx, r8d
+    PADDNP
+%else
     PREM
     mov ecx, r8d
     mov esi, 4
     or esi, r9d
     PADD
+%endif
 .nking:
     ; castling rights
     mov eax, [castle]

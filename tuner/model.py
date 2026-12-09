@@ -89,7 +89,7 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2", "EV_SCTIE", "EV_ENDG3"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 
@@ -1257,6 +1257,50 @@ def ks2_offset(fen, mob):
     return tuple(ks2.offset(b, mob[0], mob[1], cr))
 
 
+_PF = None
+
+
+def pairs_pf(asm=ASM):
+    """pairs_pf of src/eval.asm (EV_PAIRS): numpy int array [kind][type a][type b][bucket 0..119][mg, eg]"""
+    global _PF
+    if _PF is None:
+        src = open(asm).read()
+        m = re.search(r";;PAIRS-BEGIN.*?;;PAIRS-END", src, re.S)
+        if not m:
+            raise SystemExit("EV_PAIRS: no pairs_pf block in " + asm)
+        v = [int(x) for line in re.findall(r"^\s*dw\s+([-\d,]+)", m.group(0), re.M) for x in line.split(",")]
+        if len(v) != 2 * 6 * 6 * 120 * 2:
+            raise SystemExit(f"EV_PAIRS: pairs_pf has {len(v)} values")
+        _PF = np.array(v, dtype=np.int64).reshape(2, 6, 6, 120, 2)
+    return _PF
+
+
+def pair_offset(fen):
+    """EV_PAIRS: (mg, eg) White's view the engine keeps in mgsc / egsc besides material and PST.  Written from the definition (ordered pairs of
+    pieces, tools/gen_pairs.py), not from the engine's lookup table: the check of init_pairs and pair_sum in src/p2_core.asm.  Not linear in the
+    tuned parameters: a fixed offset."""
+    pf = pairs_pf()
+    pcs = []
+    for r, row in enumerate(fen.split()[0].split("/")):
+        f = 0
+        for ch in row:
+            if ch.isdigit():
+                f += int(ch)
+            else:
+                pcs.append((0 if ch.isupper() else 1, "pnbrqk".index(ch.lower()), f, 7 - r))
+                f += 1
+    mg = eg = 0
+    for i, (ci, ti, fi, ri) in enumerate(pcs):
+        sg = 1 if ci == 0 else -1
+        for j, (cj, tj, fj, rj) in enumerate(pcs):
+            if i == j:
+                continue
+            dy = rj - ri if ci == 0 else ri - rj
+            v = pf[0 if ci == cj else 1][ti][tj][abs(fj - fi) * 15 + dy + 7]
+            mg += sg * int(v[0]); eg += sg * int(v[1])
+    return mg, eg
+
+
 def eval_sums(F, t):
     """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the EV_KS2 offset, White's view"""
     mg = F.ks2[0] + F.ks2[2]; eg = F.ks2[1] + F.ks2[3]
@@ -1284,8 +1328,9 @@ def int_eval(fen, t):
             F = F._replace(ks2=ks2_offset(fen, mob))
     phase, wtm, sf = F.phase, F.wtm, F.sf
     ph = min(phase, 24)
+    po = pair_offset(fen) if CFG.get("EV_PAIRS") else (0, 0)
     if CFG.get("EV_LAZY"):
-        mg = eg = 0                                         # lazy evaluation: material + PST + bishop pair, unscaled
+        mg, eg = po                                         # lazy evaluation: material + PST + pairs + bishop pair, unscaled
         for c, v in zip(F.cols, F.vals):
             if c == BP:
                 mg += v * t["bp_mg"]; eg += v * t["bp_eg"]
@@ -1298,6 +1343,7 @@ def int_eval(fen, t):
         if abs(e) > EV_LAZYT:
             return (e if wtm else -e) + t["tempo"]
     mg, eg = eval_sums(F, t)
+    mg += po[0]; eg += po[1]
     def total(m, g):                                        # src/eval.asm EVTOTAL: initiative, scale factor, taper, grain
         g0 = g                                              # the strong side goes by eg before the EV_INIT correction
         if CFG.get("EV_INIT"):

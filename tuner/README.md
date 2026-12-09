@@ -337,3 +337,9 @@ A term that is a product of two features cannot be tuned directly. Express it as
 | `apply_params.py` refuses | The tuned values do not beat the current tables on validation. Use more data or a larger prior. |
 | An old `.npz` or `params.json` fails to load or apply | It was made for another set of terms (`EV_N`). Re-extract and retune. |
 | Out of memory | About 260 MB per million positions. Use `--limit` / `--per-game` in `extract.py`, or a subset. |
+
+## Builds with `EV_PAIRS`
+
+The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, not a parameter of the linear model. `model.py`
+adds them in `int_eval` (`pair_offset`), so `check_eval.py` is exact for a build with `-DEV_PAIRS=1`, but `extract.py` / `tune.py` do not see
+them: tune with the switch off, and re-check the scale (`--norm-scale asm`) before a game test with it on.

@@ -4,6 +4,24 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Evaluation
+
+- **Piece-pair values** (`EV_PAIRS`, off by default; `tools/gen_pairs.py`). Every pair of pieces except pawn-pawn is worth a value that depends
+  on the two piece types, their colours and their exact relative position (file difference mirrored, rank difference from the owner's side). The
+  table (`pairs_pf`, 17,280 `int16`) was fitted to reference evaluations of 1.55 million positions (source and credits: `CREDITS.md`), on top of this
+  engine's evaluation, and is used at 70 %. `init_pairs` expands it into `pairtab` (144 × 256 packed dwords); the
+  sum is kept in `mgsc` / `egsc`: `PREM` / `PADD` add and remove the pairs of a captured piece (`pair_sum`), a move changes them in one pass
+  (`pair_move`), `recompute_all` builds them from scratch. Undo needs nothing (the scores come back from `ustack`).
+  - Held-out positions (67,576): KL to the reference evaluation −14.7 % with the table (−7.4 % on a classical base evaluation). Results of Zeval's own
+    self-play (690 games, 56,918 positions, the table never saw them): MSE −0.6 … −1.2 % at 50 % strength, by how the endgame part is weighted.
+  - Games, build with `EV_PAIRS=1` against the default: fixed 20,000 nodes +81.7 ± 17.8 (1000 games, LLR +5.6); 40 ms per move +54.7 ± 20.2
+    (800 games, LLR +2.9). **No SPRT at 10+0.1 or longer yet**; the gain is expected to shrink with the time control.
+  - Cost: nps 0.89× (fixed 200,000 nodes, 30 positions, 11 runs); the first version, with one loop for the removal and one for the placement,
+    was 0.77×. Mean |eval| +9.6 %, standard deviation +4.8 % (60,000 positions): the scale of the evaluation moved, a normalisation has not been tried.
+  - `check_eval.py` 0 mismatches in 4,500 positions (the Python model computes the pairs from the definition, not from the engine's table),
+    `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
+    switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes).
+
 ### Search
 
 - **Quiescence: SEE limit and stand pat from the table** (`QS_SEEM` 36 and `QS_TTSP` 1, on by default; ablation `X28_noQS`; 0 with

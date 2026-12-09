@@ -213,6 +213,18 @@ section .bss  align=64
 %define BB 1
 %endif
 
+; ---- EV_PAIRS 0 (default).  1: piece-pair values: every pair of pieces on the board (pawn-pawn excluded) is worth a value that depends on the
+; ---- two piece types, their colours and their exact relative position (src/eval.asm pairs_pf; fitted offline, written by tools/gen_pairs.py).
+; ---- The sum is kept in mgsc / egsc together with the piece-square values: PREM / PADD (src/p2_core.asm) add and remove the pairs of the piece
+; ---- they take off or put on the board.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py pair_offset).  Needs BB=1.
+%ifndef EV_PAIRS
+%define EV_PAIRS 0
+%endif
+%if !BB
+%undef EV_PAIRS
+%define EV_PAIRS 0
+%endif
+
 ; ---- PREPRUNE 1 (speed only, same tree): a late quiet move that LMP, futility or SEE_PQ may prune is judged by pp_ok (p2b_bb.asm), which
 ; ---- answers "legal? gives check?" from the bitboards without making the move; king moves and castling are made, tested and unmade.
 ; ---- Needs BB=1.  0 = every such move is made, tested and unmade.
@@ -989,6 +1001,12 @@ rookoff:    db 1,-1,16,-16
 ptab:       dq 0,0,knightoff,bishoff,rookoff,kingoff,kingoff
 pcnt:       dd 0,0,8,4,4,8,8
 phasew:     db 0,0,1,1,2,4,0,0, 0,0,1,1,2,4,0,0
+%if EV_PAIRS
+; piece code -> row offsets of the pair lookup pairtab[a][b][256] (dword entries): a: index * 12 * 1024 bytes, b: index * 1024 bytes.
+; index = piece type - 1 (White 0..5), + 6 for Black; the codes that are no piece (0, 7, 8, 15) are never looked up
+pairra:     dd 0, 0*12288, 1*12288, 2*12288, 3*12288, 4*12288, 5*12288, 0, 0, 6*12288, 7*12288, 8*12288, 9*12288, 10*12288, 11*12288, 0
+pairrb:     dd 0, 0*1024, 1*1024, 2*1024, 3*1024, 4*1024, 5*1024, 0, 0, 6*1024, 7*1024, 8*1024, 9*1024, 10*1024, 11*1024, 0
+%endif
 pchars:     db ".PNBRQK..pnbrqk."
 pvalue:     dd 0,100,320,330,500,900,0,0, 0,100,320,330,500,900,0,0
 ch_pofs:    dw 0,0,64,128,192,256,320,0, 0,384,448,512,576,640,704,0   ; CONTHIST: piece code -> (piece index 0..11) * 64
@@ -1132,6 +1150,10 @@ zobe:       resq 8
 zobs:       resq 1
 mgt:        resw 2048
 egt:        resw 2048
+%if EV_PAIRS
+alignb 64
+pairtab:    resd 12*12*256      ; EV_PAIRS: value of a pair (piece a, piece b), packed mg + 65536 * eg, [a*12+b][(t - s) + 119] with 0x88 squares s, t
+%endif
 lmrtab:     resb 64*64
 optr:       resq 1
 obuf:       resb 16384
@@ -1266,6 +1288,9 @@ SHARED tunetab
 SHARED chbase
 %endif
 SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
+%if EV_PAIRS
+SHARED pairtab, pairra, pairrb
+%endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if SYZYGY
