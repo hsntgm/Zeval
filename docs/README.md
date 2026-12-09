@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T89`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T90`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -61,7 +61,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | Mate distance pruning | At every node except the root | |
 | Check extension | A node in check is searched one ply deeper | |
 | Internal iterative reduction | Without a TT move: depth − 1 from depth `IIR_D` | `IIR_D` 4 (T77) |
-| Quiescence search | Captures and promotions; all evasions when in check; stand pat | |
+| Quiescence search | Captures and promotions with SEE ≥ −36; all evasions when in check; stand pat, the TT score when its bound allows it | `QS_SEEM` 36 (T90), `QS_TTSP` |
 | Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
 | Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 5 (T76), up to depth `PR_MAXD` 6 (T74) |
 | Futility pruning | eval + 95 + 92 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 95 (T4), `FUT_M` 92 (T5) |
@@ -89,13 +89,15 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `EVAL_TT` | 1 | Eval used by pruning = TT score when its bound allows it | Default | +56.1 ± 35 alone (200, 30 ms) |
 | `NMP_CUT` | 1 | Null move only at expected cut nodes | Default | +10.4 ± 35 alone (200, 30 ms) |
 | `SEE_PC` | 1 | Prune captures with SEE < −`SEE_CM` · d² (non-PV, not in check, depth ≤ `SEE_MAXD` 6) | Default | the SEE group against no SEE: +41.7 ± 31 (310, 40 ms) |
-| `SEE_QS` | 1 | Quiescence skips captures with SEE < 0 (not in check) | Default | SEE group |
+| `SEE_QS` | 1 | Quiescence skips captures with SEE < −`QS_SEEM` (not in check) | Default | SEE group (with the limit 0) |
 | `CH_PRUNE` | 1 | Prune late quiet moves with continuation history < −`CH_PM` · d at depth ≤ `CH_PD` | Default | part of continuation history; ablation `X6_CHNOPRUNE` |
 | `TT_R50` | 1 | A decided score from the TT (a mate; with `SYZYGY` a tablebase score) is used only when the node's fifty-move counter leaves room for it: halfm + plies to the mate ≤ 100 (99 without `R50MATE`), halfm + plies to the tablebase position ≤ 100; otherwise no cutoff and no TT score, as on a miss (the TT move still orders). In the search and the quiescence search; off with `DEV8SEARCH`. Ablation `X25_noTTR50` | Default | +2.4 ± 11.8 (1020, 10+0.1, normal book, SPRT [−3, 1] stopped at LLR +0.37); every golden reference identical with it on (no change below that counter); with tables, no false tablebase loss at high counters (2 of 39 decided scores wrong without it, by a search to the end of the counter); `tests/t_ttr50.py` |
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
 | `SEE_PQ` | 2 | Drop a quiet move (not a check) whose SEE is below a margin. 1: −`SEE_QM` · d at d ≤ `SEE_MAXD`. 2: −`SEE_QA` · lmrDepth², lmrDepth = the depth after the late move reduction, no depth limit; with `SEE_QNPM` only when the side to move has a piece besides pawns. 0 with `DEV8SEARCH`. Ablation `X26_noSEEPQ` | 1: Closed; 2: Default | 2: SPRT [0, 4] at 10+0.1 against the build without it: +9.5 ± 11.0 (1210 games, LLR +0.95); CPU time to depth on positions 41–60 of `tests/golden_depth8.json`, which were not used to choose `SEE_QA` (median of 9 runs): depth 13 −6.2 % .. −11.0 %, depth 14 −21.5 % (nodes −11.1 %, −26.4 %); pawn endings: the same move as the default (131 / 150 against 132; 118 without `SEE_QNPM`); tactics at 1 s, one run each: 799 of 1146 with and without it, mean depth 19.66 against 19.29; standard profile 487 against 490 of 646, quiet solution moves 70.3 % against 72.1 %. 1: tried, no gain (no record of the run; control `X27_SEEPQ1`); on the same positions at depth 13: nodes −10.6 %, CPU time ±0 |
 | `SEE_PQD` | 1 | With `SEE_PQ` 2: the SEE test only for a quiet move that LMP and futility keep (pre-make pruning) | Speed | same tree (depth 10, 60 positions); depth 13: CPU time −11.0 % against −5.1 % without it (one session) |
+| `QS_SEEM` | 36 | Quiescence searches a capture whose SEE is at least −`QS_SEEM` cp (0: only a capture that loses nothing); with `QSSEE` the mark of `score_moves` is set only for a threshold ≤ −`QS_SEEM`. T90 in a `-DTUNE` build. 0 with `DEV8SEARCH`; ablation of both: `X28_noQS` | Default | with `QS_TTSP`: SPRT [0, 4] at 10+0.1 against the build without both: +3.8 ± 6.5 (3600 games, LLR +0.64); tactics at 1 s, two runs: 812 against 800 and 812 against 801 of 1146 (the hard sets 521 against 509 and 510), at 500 ms 770 against 746 (485 against 461); same tree with `QSSEE` and `CAPIDX` off, with `PREPRUNE` 0, with `SEE_PQD` 0 and in a `-DTUNE` build (depth 10, 60 positions); `QSSEEVERIFY`, `INCHKVERIFY` and `PPVERIFY` silent. Positions 41–60, CPU time to depth (median of 9 runs): depth 13 −10.5 % (nodes −11.0 %); depth 14 (5 runs) +1.5 % (nodes −0.9 %). Earlier version, 3+0.03: +4.9 ± 12.7 (1000) alone (section 1.4, batch 5) |
+| `QS_TTSP` | 1 | Quiescence stand pat from the table: the score of the node's TT entry, when it is not a decided score, replaces the static eval as the stand-pat value if its bound allows it (a lower bound above the eval, an upper bound below it); delta pruning keeps the static eval. 0 with `DEV8SEARCH` | Default | with `QS_SEEM` 36: see that row; the tablebase search checks pass (`t_tbsearch.py`); pawn endings (150, depth 14): 120 against 127 with the default at depth 22 as the reference, 126 against 115 with `QS_TTSP` at depth 22 as the reference (no loss in both directions; `QS_SEEM` alone changes nothing there). Earlier version, 3+0.03: +2.4 ± 16.5 (710) alone |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -221,6 +223,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` 1 |
 | `SEE_QA` | 10 | 89 | `SEE_PQ` 2: centipawns per lmrDepth² |
 | `SEE_QNPM` | 1 | – | `SEE_PQ` 2 only when the side to move has a piece besides pawns and king |
+| `QS_SEEM` | 36 | 90 | quiescence SEE limit −`QS_SEEM` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
 | `EV_R50C` | 200 | 30 | `EV_R50` |
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
@@ -262,8 +265,9 @@ The search margins were tuned for the current eval scale; see the rule in sectio
 ### 1.4 Search experiments removed from the code
 
 Four groups of search changes were implemented, each part behind its own switch. With every switch at 0 the build was
-byte-identical to the default. Every part was measured and then removed from the source, so these ideas have no switch
-today.
+byte-identical to the default. Every part was measured and then removed from the source. The history feedback of batch 2 was
+written again as `B2_TTH`, `B2_BEST` and `B2_PRM` (the default), and two parts of batch 5 came back as `QS_SEEM` and `QS_TTSP`
+(section 1.2, on by default); the other ideas have no switch today.
 
 The tables use these measures:
 
@@ -299,14 +303,14 @@ alone, but none beat the integer default.
 
 | Part | What it did | Nodes | Screen | Long run | Status |
 |---|---|---|---|---|---|
-| TT-cutoff update | On a TT cutoff, a bonus for the quiet TT move and a malus for the parent's early quiet move | +1.9 % | +33.7, +10.4 (about +22 in 600) | +7.5 | Retest |
-| Exact-node update | PV nodes update the histories as a cutoff does | −5.9 % | +17.4 | +3.0 | Low priority |
-| Refuted parent move | Continuation malus for the parent's first move when it was refuted early | +5.2 % | +11.6 | +11.8 ± 10.0 (LOS 99 %); +10.4 ± 12.5 on a third seed | Retest: failed the 10+0.1 SPRT with the current thresholds; an SPSA of `CH_PM`, `CH_PD`, `LMR_HT` with the malus moved them by less than one step (8,200 games) |
+| TT-cutoff update | On a TT cutoff, a bonus for the quiet TT move and a malus for the parent's early quiet move | +1.9 % | +33.7, +10.4 (about +22 in 600) | +7.5 | Done in another form: `B2_TTH` (section 1.2) |
+| Exact-node update | PV nodes update the histories as a cutoff does | −5.9 % | +17.4 | +3.0 | Done in another form: `B2_BEST` |
+| Refuted parent move | Continuation malus for the parent's first move when it was refuted early | +5.2 % | +11.6 | +11.8 ± 10.0 (LOS 99 %); +10.4 ± 12.5 on a third seed | Done in another form: `B2_PRM`. This version failed the 10+0.1 SPRT with the thresholds of then; an SPSA of `CH_PM`, `CH_PD`, `LMR_HT` with the malus moved them by less than one step (8,200 games) |
 | Continuation rows 3 and 4 plies back | Two more continuation rows in ordering and update | −0.2 % | +8.1 | – | Low priority (screen only) |
 | Fail-low bonus | A node that fails low rewards the parent's quiet move | +5.1 % | −4.6 | – | Low priority (screen only) |
-| TT-cutoff + exact + refuted | Three parts together | – | – | −12.5 | Closed |
+| TT-cutoff + exact + refuted | Three parts together | – | – | −12.5 | Closed for this version; the `B2_*` versions together are the default |
 | The same + rows 3 and 4 | Four parts together | +5.6 % | −20.9, −10.4 | −31.2 | Closed |
-| Smaller maluses | TT-cutoff malus 500, exact nodes bonus only, refuted malus × 0.5 | – | – | +10.8 ± 8.1 (3000) | Retest: the strongest long-run result of the batches |
+| Smaller maluses | TT-cutoff malus 500, exact nodes bonus only, refuted malus × 0.5 | – | – | +10.8 ± 8.1 (3000) | Retested on the `B2_*` base: `B2_BEST` 2 with smaller maluses +4.4 ± 12.2 (950, 10+0.1); the malus sizes T85, T86 are not tuned yet |
 
 The parts win alone and lose together: the combinations of three and four parts are proven negative. `HSTAT` showed why: the extra maluses push the history values below the fixed
 thresholds that read them. `CH_PRUNE` dropped 1.7 % of its tested moves in the default, 16.5 % with the refuted-move malus
@@ -316,11 +320,11 @@ and 52 % with three parts together. A change of the history scoring needs a retu
 
 | Part | What it did | Nodes | Screen | Long run | Status |
 |---|---|---|---|---|---|
-| TT stand pat | Stand pat from the TT score when its bound allows it | +2.9 % | +1.2 | +2.4 ± 16.5 (710) | Low priority |
+| TT stand pat | Stand pat from the TT score when its bound allows it | +2.9 % | +1.2 | +2.4 ± 16.5 (710) | Back as `QS_TTSP`, on by default (section 1.2) |
 | Fail-high averaging | A fail high returns (value + beta) / 2 | +16.7 % | +12.7 | −6.7 ± 19.9 (520) | Low priority |
-| SEE threshold | Captures with SEE ≥ −36 cp are searched (instead of ≥ 0) | +7.7 % | +11.6 | +4.9 ± 12.7 (1000) | Retest |
+| SEE threshold | Captures with SEE ≥ −36 cp are searched (instead of ≥ 0) | +7.7 % | +11.6 | +4.9 ± 12.7 (1000) | Back as `QS_SEEM`, on by default (section 1.2) |
 | Capture futility | For captures that are no recapture and no promotion, with base = static eval + 150: skip from the third such capture on, when base + victim ≤ alpha, or when SEE < alpha − base; a capture that gives check is searched | −3.6 % | +11.6 | −7.7 ± 15.1 (770) | Low priority |
-| Refuted-move malus + SEE threshold + TT stand pat | The three parts together | +6.5 % | – | +8.6 ± 12.0 (1300, LOS 92 %) | Retest: the strongest result of the quiescence batch |
+| Refuted-move malus + SEE threshold + TT stand pat | The three parts together | +6.5 % | – | +8.6 ± 12.0 (1300, LOS 92 %) | The malus is `B2_PRM`, the default since Zeval 1.1; the other two parts are on by default as `QS_SEEM` 36 and `QS_TTSP` (section 1.2) |
 
 **Batch 6: ordering and pruning for tactics.** The aim was the hard tactics set (`arasan2026`, 200 positions), where most of
 the positions the engine misses are piece sacrifices that lose material by SEE. Screen here: positions solved at 1 s per move
@@ -358,7 +362,8 @@ one rule. Threat ordering and the search constants of section 1.3 solve mostly t
 - **Time is CPU time.** `prune_ab.py ttd`: interleaved runs (9 by default), the CPU time of the engine process, its median and
   quartiles and the median of the per-run ratios. The wall-clock time of a few runs is noise at the size of these effects.
 - **Pawn endings for a rule that drops quiet moves.** `prune_ab.py pawn` against the build without the rule: a pawn sacrifice or a
-  waiting move is what such a rule can miss (`SEE_QNPM` came from this check).
+  waiting move is what such a rule can miss (`SEE_QNPM` came from this check). The deep reference favours a build that searches
+  like it, so the check runs both ways (each build as the reference); only a loss in both directions counts.
 - **Elo only from games.** Nodes and time say where to look; a default needs the games above.
 
 ---
@@ -448,7 +453,7 @@ The other numbers are not evaluation switches:
 | `TTFIRST` | 0 (on with `STAGED`) | A TT move that `tt_pseudo` accepts is searched before any move is generated or scored; the rest is generated only if it does not cut. Changes move ordering (later scoring sees the TT subtree's history), so node counts differ; `BB` 1 only | Stage 1 of `STAGED`. Alone (`S3_TTFIRST` = `-DSTAGED=0 -DTTFIRST=1`): −2.4 % instructions per node, tree size unchanged; +1.7 ± 9.2 Elo (2 × 1000 games, 3+0.03) |
 | `STAGED` | 1 | Staged move picking (implies `TTFIRST`): the TT move, then the good captures (generated alone), the killers (checked with `tt_pseudo`), then the full list for the rest, with the earlier picks swapped to its front as `pick()` leaves them. Same band order; the quiet moves are scored later. No stages at the root, in an exclusion search, or when `tt_pseudo` rejects the TT move | Default: +16.5 ± 9.2 Elo against `STAGED` 0 (2 × 1000 games, 3+0.03); −6.2 % instructions per node, tree size unchanged (900 positions, depth 11: +0.3 ± 1.9 %), +5.2 % nps in the tactics suite with the same solve rate (`S5_NOSTAGED` turns it off) |
 | `CAPIDX` | 1 | `score_moves` keeps the capture-history value from the SEE-threshold lookup instead of looking it up a second time (`CAPHIST` 2, `SEE_ORD`) | Speed, same search (golden identical); −1.0 % instructions |
-| `QSSEE` | 1 | Quiescence skips the second `see_ge` for a capture that `score_moves` already found to have SEE < t ≤ 0 (implies `CAPIDX`; `SEE_QS`, `CAPHIST` 2, `CAP_SEEPOS` 1, no `TUNE`) | Speed, same search (golden identical); −0.3 % more instructions; both together −0.9 % time on the target machine (`S4_NOSEEREUSE` turns both off) |
+| `QSSEE` | 1 | Quiescence skips the second `see_ge` for a capture that `score_moves` already found to have SEE < t ≤ −`QS_SEEM` (implies `CAPIDX`; `SEE_QS`, `CAPHIST` 2, `CAP_SEEPOS` 1, no `TUNE`) | Speed, same search (golden identical); −0.3 % more instructions; both together −0.9 % time on the target machine (`S4_NOSEEREUSE` turns both off) |
 | `EV_ATTMAPS` | auto | Attack maps of both sides and the second evaluation pass; forced on by every second-pass term | – |
 | `EV_TUNEMODE` | 0 | Turns off every non-linear part (lazy, initiative, grain) for tuning builds | Diagnostic |
 | `EV_OSCALE` | 1024 | Scales the normal evaluation by N/1024 (test builds) | Diagnostic |
@@ -537,7 +542,7 @@ difference.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T89` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T90` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -612,13 +617,11 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 
 All of these have only short time control or screening results; E31 has no game result yet.
 
-**Search experiments to retest** (section 1.4), each as a switch again, 2 × 1000 games and then an SPRT at 10+0.1 or longer:
+**Search work left** (sections 1.2 and 1.4):
 
-- the smaller history maluses (+10.8 ± 8.1 in 3000 games);
-- the refuted-parent-move malus (+11.8 ± 10.0 in 2000 games; failed the 10+0.1 SPRT);
-- the TT-cutoff history update (+7.5 in 2000 games);
-- the refuted-move malus together with the quiescence SEE threshold of −36 cp and the TT stand pat (+8.6 ± 12.0 in 1300
-  games), and the SEE threshold alone (+4.9 ± 12.7 in 1000 games).
+- the history malus sizes T85 (`B2_TTM`) and T86 (`B2_PRMS`) were in no SPSA run: an SPSA of them (with T89 `SEE_QA` and T90
+  `QS_SEEM`, which had no full run either), then an SPRT;
+- the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them.
 
 **Borderline, for package tests or a retune:**
 
@@ -650,7 +653,7 @@ Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T
 (singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79 (capture ordering split), T83,
 T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`, declared only when
 `EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
-games). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
+games) and T90 (`QS_SEEM`). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
 1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).

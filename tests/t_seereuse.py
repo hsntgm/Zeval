@@ -31,7 +31,7 @@ def golden(engine, ref=None):
 
 BREAKS = [   # (name, file, text, replacement): each marks a capture that see_ge(0) accepts
     ("mark without the threshold test (t > 0 too)", "p4_search.asm",
-     "    jl .nmk                     ; captab >> CAP_SEESH < CAP_SEEB: t > 0, SEE < 0 is not known\n", ""),
+     "    jl .nmk                     ; captab >> CAP_SEESH < CAP_SEEB + QS_SEEM: t > -QS_SEEM, SEE < -QS_SEEM is not known\n", ""),
     ("mark the good captures as well", "p4_search.asm",
      "%if CAPIDX_ON\n    add esi, ebp                ; the value kept at .ch0 (= what caph_add would look up)\n",
      "%if QSSEE_ON\n    cmp dword [smq], 0\n    je .nmk2\n    or dword [r8+rbx*4], 0x10000\n.nmk2:\n%endif\n"

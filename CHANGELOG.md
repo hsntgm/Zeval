@@ -6,6 +6,29 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- **Quiescence: SEE limit and stand pat from the table** (`QS_SEEM` 36 and `QS_TTSP` 1, on by default; ablation `X28_noQS`; 0 with
+  `DEV8SEARCH`). Two parts of search batch 5 written again for the current quiescence search. `QS_SEEM`: a capture whose SEE is at
+  least −`QS_SEEM` is searched (before: at least 0; T90 in a `-DTUNE` build); the `QSSEE` mark of `score_moves` follows the limit.
+  `QS_TTSP`: the score of the node's TT entry, when it is not decided, replaces the static eval as the stand-pat value if its bound
+  allows it; delta pruning keeps the static eval.
+  - SPRT [0, 4] at 10+0.1 against the build without both: +3.8 ± 6.5 Elo (3600 games, LLR +0.64).
+  - Tactics at 1 s, two runs: 812 against 800 and 812 against 801 of 1146 (the hard sets 521 against 509 and 510; standard profile
+    501 against 487 and 500 against 488); at 500 ms 770 against 746 (the hard sets 485 against 461).
+  - With `-DQS_SEEM=0 -DQS_TTSP=0` the build is byte-identical to the one before. Same tree with `QSSEE` and `CAPIDX` off, with
+    `PREPRUNE` 0, with `SEE_PQD` 0 and in a `-DTUNE` build (depth 10, 60 positions); `QSSEEVERIFY`, `INCHKVERIFY` and `PPVERIFY`
+    silent; a mark left at the old limit is caught by both checks. `t_tbsearch.py` with the tables, `t_uci`, `t_robust`, `t_pv`,
+    `t_memsafety`, `t_stress`, `t_smp` pass.
+  - Positions 41–60, CPU time to depth: depth 13 −10.5 % (nodes −11.0 %, 9 runs), depth 14 +1.5 % (nodes −0.9 %, 5 runs). Pawn
+    endings: no loss when the check is run both ways.
+  - Golden references re-recorded: `tests/golden_depth8.json` 2,215,530 → 2,245,015 nodes, and the `noscmg`, `nostaged`, `ttfirst`
+    and `noklines` variants. The variants of the Zeval 1.0 search, `nosing_nocont` and `evalfull0` are built with
+    `-DQS_SEEM=0 -DQS_TTSP=0` and keep their files; the `DEV8SEARCH` and 0x88 references are unchanged.
+  - `t_seereuse.py --selftest`: the text of its first broken mark follows the new comment.
+- **`tests/prune_ab.py pawn`**: the docstring and docs section 1.5 say to run the check both ways, because the deep reference
+  favours a build that searches like it.
+- **docs/README.md**, section 1.4: batch 2 points to `B2_TTH`, `B2_BEST`, `B2_PRM`, which replaced it; batch 5 to `QS_SEEM` and
+  `QS_TTSP`. Section 3: the search work left (an SPSA of T85, T86, T89, T90; the two SPRTs stopped before a decision).
+
 - **SEE pruning of quiet moves** (`SEE_PQ` 2, on by default; ablation `X26_noSEEPQ`): a quiet move that does not give check is
   dropped when its SEE is below −`SEE_QA` · lmrDepth² (`SEE_QA` 10, option T89 of a `-DTUNE` build), lmrDepth being the depth it would
   be searched at after the late move reduction; no depth limit. Non-PV nodes, not in check, after the first legal move. `SEE_QNPM`

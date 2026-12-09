@@ -1066,13 +1066,14 @@ score_moves:
     jmp .next
 .bad:
 %if QSSEE_ON
-    ; QSSEE: SEE < t = CAP_SEEB - (captab >> CAP_SEESH).  With t <= 0 the capture is one that quiescence prunes (SEE < 0): mark it (bit 16 of its list entry)
+    ; QSSEE: SEE < t = CAP_SEEB - (captab >> CAP_SEESH).  With t <= -QS_SEEM the capture is one that quiescence prunes (SEE < -QS_SEEM): mark it
+    ; (bit 16 of its list entry)
     cmp dword [smq], 0
     je .nmk
     mov eax, ebp
     sar eax, CAP_SEESH
-    cmp eax, CAP_SEEB
-    jl .nmk                     ; captab >> CAP_SEESH < CAP_SEEB: t > 0, SEE < 0 is not known
+    cmp eax, CAP_SEEB + QS_SEEM
+    jl .nmk                     ; captab >> CAP_SEESH < CAP_SEEB + QS_SEEM: t > -QS_SEEM, SEE < -QS_SEEM is not known
     or dword [r8+rbx*4], 0x10000
 .nmk:
 %endif
@@ -1582,7 +1583,8 @@ cap_update:
 %define Q_TTMV   40
 %define Q_BMV    44
 %define Q_TTEV   48             ; eval code of this position from the table (EVCACHE): eval + 32768, 0 = unknown
-%define Q_LOSE   52             ; QSSEE: the move picked last is marked "SEE < 0" by score_moves (quiescence skips its see_ge)
+%define Q_LOSE   52             ; QSSEE: the move picked last is marked "SEE < -QS_SEEM" by score_moves (quiescence skips its see_ge)
+%define Q_TTD    56             ; QS_TTSP: the data qword of the TT hit, 0 = none (bound 0)
 ; EVGET slot: eax = static eval of the node; with EVCACHE taken from the code in [rbp+slot] if known, else computed (and its code kept in the slot)
 %macro EVGET 1
 %if EVCACHE
@@ -1658,6 +1660,9 @@ qsearch:
     mov dword [rbp+Q_TTMV], 0
     mov dword [rbp+Q_TTEV], 0
     mov dword [rbp+Q_BMV], 0
+%if QS_TTSP
+    mov qword [rbp+Q_TTD], 0
+%endif
     inc qword [nodes]
     mov eax, [ply]                  ; seldepth: deepest ply reached
     cmp eax, [seldep]
@@ -1679,6 +1684,9 @@ qsearch:
     jz .nottq
     movzx ecx, dx                   ; rdx = copy of the data qword: move = bits 0-15
     mov [rbp+Q_TTMV], ecx
+%if QS_TTSP
+    mov [rbp+Q_TTD], rdx            ; for the stand pat from the table (also at a node with a wide window)
+%endif
 %if EVCACHE
     mov eax, edx                    ; eval code = bits 16-31
     shr eax, 16
@@ -1766,6 +1774,30 @@ qsearch:
     EVGET Q_TTEV
     EVADJ
     mov [rbp+Q_STAND], eax
+%if QS_TTSP
+    mov rdx, [rbp+Q_TTD]            ; stand pat from the table when its bound allows it (Q_STAND keeps the eval for delta pruning)
+    mov rcx, rdx
+    shr rcx, 32
+    movsx ecx, cx                   ; TT score = bits 32-47
+    cmp ecx, DECB_P                 ; DECB: a decided score is no stand-pat value
+    jg .sp0
+    cmp ecx, DECB_N
+    jl .sp0
+    shr rdx, 56
+    and edx, 3                      ; bound: 1 lower, 2 upper, 3 exact, 0 no entry
+    cmp ecx, eax
+    je .sp0
+    jl .spu
+    test edx, 1
+    jz .sp0
+    mov eax, ecx                    ; a lower bound above the eval
+    jmp .sp0
+.spu:
+    test edx, 2
+    jz .sp0
+    mov eax, ecx                    ; an upper bound below the eval
+.sp0:
+%endif
     mov [rbp+Q_BEST], eax
     cmp eax, [rbp+Q_BETA]
     jge .done
@@ -1857,18 +1889,38 @@ qsearch:
 %ifdef QSSEEVERIFY
     je .qsee                    ; test build: ask see_ge anyway; a marked move must get "no", else exit code 14
     mov edi, [rbp+Q_MV]
+%if QS_SEEM
+%ifdef TUNE
+    TUSE 90
+    mov esi, [tunetab+90*4]     ; T90
+    neg esi
+%else
+    mov esi, -QS_SEEM           ; the SEE limit of quiescence
+%endif
+%else
     xor esi, esi
+%endif
     call see_ge
     test eax, eax
     jnz .qsvf
     jmp .loop
 .qsee:
 %else
-    jne .loop                   ; score_moves found SEE < t <= 0: the answer of see_ge below would be "no"
+    jne .loop                   ; score_moves found SEE < t <= -QS_SEEM: the answer of see_ge below would be "no"
 %endif
 %endif
-    mov edi, [rbp+Q_MV]         ; static exchange: a capture that loses material is not searched
+    mov edi, [rbp+Q_MV]         ; static exchange: a capture that loses more than QS_SEEM is not searched
+%if QS_SEEM
+%ifdef TUNE
+    TUSE 90
+    mov esi, [tunetab+90*4]     ; T90
+    neg esi
+%else
+    mov esi, -QS_SEEM           ; the SEE limit of quiescence
+%endif
+%else
     xor esi, esi
+%endif
     call see_ge
     test eax, eax
     jz .loop

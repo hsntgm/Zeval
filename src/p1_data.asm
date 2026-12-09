@@ -96,6 +96,26 @@ section .bss  align=64
 %ifndef SEE_QS
 %define SEE_QS 1            ; quiescence: skip captures with SEE < 0 (never when in check)
 %endif
+; ---- QS_SEEM (default 36; 0 with DEV8SEARCH): with SEE_QS, quiescence searches a capture whose SEE is at least -QS_SEEM centipawns (0 = only
+; ----   a capture that loses nothing).  T90 in a -DTUNE build.  With QSSEE the mark of score_moves is set only when its threshold is <= -QS_SEEM.
+; ---- QS_TTSP (default 1; 0 with DEV8SEARCH): stand pat from the table.  The score of a TT entry of the node that is not a decided score replaces the static eval
+; ----   as the stand-pat value when its bound allows it: a lower bound above the eval, an upper bound below it.  The static eval stays the
+; ----   base of delta pruning.
+%ifdef DEV8SEARCH
+%define QSDEF 0                     ; the reference search predates them
+%else
+%define QSDEF 1
+%endif
+%ifndef QS_SEEM
+%if QSDEF
+%define QS_SEEM 36
+%else
+%define QS_SEEM 0
+%endif
+%endif
+%ifndef QS_TTSP
+%define QS_TTSP QSDEF
+%endif
 %ifndef SEE_ORD
 %define SEE_ORD 1           ; capture ordering: good / bad split by SEE (asked only when the attacker is worth more than the victim)
 %endif
@@ -263,7 +283,7 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50 and SEE_PQ default to 0 there): the reference search of
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM and QS_TTSP default to 0 there): the reference search of
 ; ----   tests/golden_depth8_dev8search.json.
 ; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT.
 ; ---- Description of the switches:
@@ -315,7 +335,7 @@ section .bss  align=64
 ; ----              bitboards; eval += entry / 8.  At the end of a search node (not in check, best move not a capture, no mate score, the bound
 ; ----              does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8), +-CORR_BMAX), entry += bonus - entry * |bonus| /
 ; ----              CORR_LIMIT (clamped to +-CORR_LIMIT = 1024 = 128 cp).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T89 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T90 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -577,8 +597,8 @@ section .bss  align=64
 %ifndef CAPIDX
 %define CAPIDX 1
 %endif
-; ---- QSSEE 1 (speed only, same search): quiescence prunes a capture with SEE < 0 (SEE_QS) AFTER score_moves has asked see_ge for the same capture
-; ---- whether SEE >= t, t = CAP_SEEB - (captab >> CAP_SEESH).  When that answer is "no" and t <= 0, then SEE < t <= 0 and the capture is pruned
+; ---- QSSEE 1 (speed only, same search): quiescence prunes a capture with SEE < -QS_SEEM (SEE_QS) AFTER score_moves has asked see_ge for the same
+; ---- capture whether SEE >= t, t = CAP_SEEB - (captab >> CAP_SEESH).  When that answer is "no" and t <= -QS_SEEM, the capture is pruned
 ; ---- anyway: score_moves marks such a move (bit 16 of its entry in the move list, only while quiescence scores: [smq] = 1) and quiescence skips the
 ; ---- second see_ge for it.  Needs SEE_QS, SEE_ORD, CAPHIST 2, CAP_SEEPOS 1 and no TUNE build (the threshold is then a constant of the table value).
 ; ---- Default 1 (0 = quiescence asks see_ge for every capture).  CAPIDX and QSSEE together: -0.9 % time at the same nodes on the target machine.

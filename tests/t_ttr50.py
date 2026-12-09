@@ -29,12 +29,12 @@ MATE, TBW = 30000, 29799
 GOLDEN = {"golden_depth8.json": "", "golden_depth8_noscmg.json": "-DEV_SCMG=0", "golden_depth8_nostaged.json": "-DEV_SCMG=0 -DSTAGED=0",
           "golden_depth8_ttfirst.json": "-DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1",
           "golden_depth8_noklines.json": "-DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0",
-          "golden_depth8_zeval10.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 -DSEE_PQ=0",
+          "golden_depth8_zeval10.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0",
           "golden_depth8_sem2.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 "
-                                     "-DSEE_PQ=0 -DSE_M=2 -DSE_TTD=3",
-          "golden_depth8_nosing.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 -DSEE_PQ=0 -DSING=0",
-          "golden_depth8_nosing_nocont.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 -DEV_KS2=0 -DSEE_PQ=0",
-          "golden_depth8_evalfull0.json": "-DSTAGED=0 -DCAPHIST=0 -DEVAL_FULL=0 -DSING=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DSEE_PQ=0",
+                                     "-DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0 -DSE_M=2 -DSE_TTD=3",
+          "golden_depth8_nosing.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0 -DSING=0",
+          "golden_depth8_nosing_nocont.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0",
+          "golden_depth8_evalfull0.json": "-DSTAGED=0 -DCAPHIST=0 -DEVAL_FULL=0 -DSING=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0",
           "golden_depth8_dev8search.json": "-DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0",
           "golden_depth8_0x88.json": "-DBB=0 -DDEV8SEARCH",
           "golden_depth8_0x88_nosee.json": "-DBB=0 -DDEV8SEARCH -DSEE_QS=0 -DSEE_ORD=0 -DSEE_BADLAST=0 -DSEE_PC=0 -DSEE_CM=0 -DSEE_PQ=0 "

@@ -14,7 +14,8 @@ usage:
   prune_ab.py pawn A [B ...] --ref R [--depth 14] [--ref-depth 22] [--n 150]
         The pawn endings of tests/endgames.epd (lines marked '# pawn'): the best move of each build at --depth against the best move of R
         (usually the build without the change) at --ref-depth.  A pruning that drops quiet moves can miss a pawn sacrifice or a waiting
-        move: fewer agreements than R at the same depth show it.
+        move: fewer agreements than R at the same depth show it.  The reference favours a build that searches like it: run the check
+        both ways (each build as the reference); only a loss in both directions counts.
 
 A build (A, B, ...) is an engine path, or build:FLAGS for a single-unit Linux build of this checkout made with tests/build1.sh, e.g.
   build:                       the default build
