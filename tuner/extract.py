@@ -227,6 +227,44 @@ def work_epd(args):
     return acc.arrays(), st
 
 
+def code_stamp():
+    """a hash of everything the features of a position depend on besides the switches: the model code and the tables / pair table it reads"""
+    h = hashlib.sha1()
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in (os.path.join(here, "model.py"), os.path.join(here, "ks2.py"), model.ASM, os.path.join(os.path.dirname(model.ASM), "p1_data.asm")):
+        try:
+            h.update(open(f, "rb").read())
+        except OSError:
+            pass
+    return h.hexdigest()
+
+
+def work_epd_cached(args):
+    """work_epd with a per-chunk cache (--cache-dir): the chunk is keyed by its lines, the options that change the features and code_stamp, and
+    stored with chunk-local group numbers (base 0), so another source order, another --limit or a re-run after an interruption reuses it"""
+    lines, base_group, o, cdir, stamp = args
+    h = hashlib.sha1(stamp.encode())
+    h.update(repr(sorted((k, o[k]) for k in ("cfg", "min_pieces", "stm", "qsearch", "filter_check"))).encode())
+    for ln in lines:
+        h.update(ln.encode("utf-8", "replace")); h.update(b"\n")
+    fn = os.path.join(cdir, h.hexdigest() + ".npz")
+    arr = None
+    if os.path.exists(fn):
+        try:
+            z = np.load(fn)
+            arr = {k: z[k] for k in z.files if k != "_stats"}; st = json.loads(str(z["_stats"][0]))
+        except Exception:
+            arr = None                                              # a damaged file (interrupted write): compute again
+    if arr is None:
+        arr, st = work_epd((lines, 0, o))
+        tmp = fn + f".{os.getpid()}.tmp.npz"
+        np.savez(tmp, _stats=np.array([json.dumps(st)]), **arr)
+        os.replace(tmp, fn)
+    g = arr["group"]
+    arr["group"] = np.where(g < (1 << 62), g + base_group, g)         # "game=" tags are hashed (bit 62 set), the others number the lines
+    return arr, st
+
+
 def chunks(path, size, limit):
     buf = []; n = 0
     with open(path, "r", errors="replace") as fh:
@@ -251,6 +289,9 @@ def main():
     ap.add_argument("--switches", default="", help="evaluation switches of the engine to be tuned, e.g. EV_THREATS=1,EV_KING2=1 (default: the defaults of "
                     "src/eval.asm; must match the build that the tuned values go into)")
     ap.add_argument("--compress", action="store_true")
+    ap.add_argument("--cache-dir", default="", help="EPD input: keep the features of every chunk of 20000 lines in this directory (keyed by the lines, the "
+                    "switches and the model code), so that an interrupted run resumes, and sources that share chunks (a --limit that is a multiple of 20000, "
+                    "another source order) are not extracted twice.  The output is the same as without it")
     ap.add_argument("--qsearch", action="store_true", help="resolve every position to the end of its quiescence PV (python-chess, a few hundred positions/s per core).  "
                     "Needed only for data that is NOT already quiet.  Uses the eval of src/eval.asm")
     ap.add_argument("--keep-noisy", action="store_true", help="game data: do not drop positions whose chosen move is a capture / check; resolve them with the capture-only quiescence search instead (python-chess).  "
@@ -269,6 +310,7 @@ def main():
     if not srcs:
         raise SystemExit("no input files")
     t0 = time.time(); parts = []; tot = {}
+    stamp = code_stamp() if a.cache_dir else ""
     with Pool(a.workers) as pool:
         base = 0
         for path, stm, limit in srcs:
@@ -279,6 +321,9 @@ def main():
             for ch in chunks(path, 400 if is_games else 20000, limit):
                 jobs.append((ch, base, o)); base += len(ch)
             fn = work_games if is_games else work_epd
+            if a.cache_dir and not is_games:
+                os.makedirs(a.cache_dir, exist_ok=True)
+                jobs = [(ch, b, o, a.cache_dir, stamp) for ch, b, o in jobs]; fn = work_epd_cached
             n = 0
             for arr, st in pool.imap(fn, jobs):
                 parts.append(arr); n += len(arr["y"])

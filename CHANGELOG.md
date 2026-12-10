@@ -29,7 +29,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   `tune.py` (`Data.off`, `--norm-scale`, K), `fit_scale.py` and `fit_init.py` (their caches now record the switches) see the same evaluation as
   the engine. `model.load_cfg` reads `src/p1_data.asm` too (the default of `EV_PAIRS` lives there). `micro_tests.py` and `selftest.py` run
   the extraction with the engine's switches (before, a `-DEV_PAIRS=1` engine was tested against a feature set without pairs); new test
-  `M4`. Feature sets extracted with `EV_PAIRS` on before this change must be extracted again.
+  `M4`. Feature sets extracted with `EV_PAIRS` on before this change must be extracted again. `extract.py --cache-dir` (chunk cache, resumable
+  extraction) and `pairs_report.py` (does the pair table predict the results?).
 
 ### Search
 

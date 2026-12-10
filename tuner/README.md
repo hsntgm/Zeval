@@ -357,4 +357,10 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   switches; a cache made with other switches is refused (delete it).
 - `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the
   engine's switches to the extraction it runs, `selftest.py` takes them from the engine.
+- `extract.py --cache-dir DIR` keeps the features of every chunk of 20000 EPD lines (keyed by the lines, the switches and the model code): an
+  interrupted extraction resumes, and `--sources` files that share chunks (a `--limit` that is a multiple of 20000, another source order) do not
+  extract them twice. The output is identical to a run without it.
+- `pairs_report.py DATA.npz` (a pair-switch feature set) prints the loss with and without the pair table, per source (own `game=` groups and
+  external), with a game-bootstrap interval, and a scan of `eval = linear + alpha * pairs`. Result data measures quiet positions: the pair table
+  made the Texel loss worse (alpha about 0.25 fits best) although it won Elo in games, so the loss is not the judge of the table.
 - A pair offset is data of the position, not of the tables: the apply step (`apply_params.py`) never touches `pairs_pf`.
