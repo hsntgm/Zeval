@@ -125,7 +125,7 @@ def qsearch_leaf(board):
 class Acc:
     def __init__(self):
         self.lens = []; self.idx = []; self.val = []; self.phase = []; self.stm = []; self.y = []; self.cp = []; self.grp = []; self.h = []; self.sf = []
-        self.ks2mg = []; self.ks2eg = []
+        self.ks2mg = []; self.ks2eg = []; self.pmg = []; self.peg = []
 
     def add(self, fen, y, cp, grp):
         """False (nothing stored) for a position of a special evaluation: it is outside the linear model"""
@@ -136,13 +136,15 @@ class Acc:
         self.phase.append(F.phase); self.stm.append(1 if F.wtm else -1); self.y.append(y); self.cp.append(cp); self.grp.append(grp)
         self.h.append(key_hash(fen)); self.sf.append(F.sf)
         self.ks2mg.append(F.ks2[0] + F.ks2[2]); self.ks2eg.append(F.ks2[1] + F.ks2[3])
+        self.pmg.append(F.po[0]); self.peg.append(F.po[1])
         return True
 
     def arrays(self):
         return {"lens": np.array(self.lens, np.int32), "indices": np.array(self.idx, np.int16), "data": np.array(self.val, np.int16),
                 "phase": np.array(self.phase, np.uint8), "stm": np.array(self.stm, np.int8), "y": np.array(self.y, np.float32),
                 "cp": np.array(self.cp, np.float32), "group": np.array(self.grp, np.int64), "hash": np.array(self.h, np.uint64),
-                "sf": np.array(self.sf, np.uint8), "ks2mg": np.array(self.ks2mg, np.int32), "ks2eg": np.array(self.ks2eg, np.int32)}
+                "sf": np.array(self.sf, np.uint8), "ks2mg": np.array(self.ks2mg, np.int32), "ks2eg": np.array(self.ks2eg, np.int32),
+                "pmg": np.array(self.pmg, np.int32), "peg": np.array(self.peg, np.int32)}
 
 
 def npieces(fen):
@@ -305,6 +307,8 @@ def main():
                group=cat["group"][first], sf=cat["sf"][first], cfg=np.array([model.cfg_mask()], np.int64))
     if model.CFG.get("EV_KS2"):                                         # the EV_KS2 offset (mg, eg; White's view), outside the linear model
         out["ks2mg"] = cat["ks2mg"][first]; out["ks2eg"] = cat["ks2eg"][first]
+    if model.CFG.get("EV_PAIRS"):                                       # the EV_PAIRS offset (mg, eg; White's view), outside the linear model
+        out["pmg"] = cat["pmg"][first]; out["peg"] = cat["peg"][first]
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])
     print(f"stats: {tot}")

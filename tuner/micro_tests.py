@@ -47,7 +47,14 @@ def nonspecial(fens):
     return [f for f in fens if not model.fen_features(f).special]
 
 
+def switch_spec():
+    """the evaluation switches of the model in this process (the engine's, see main) as an extract.py --switches value: the subprocess would
+    otherwise use the source defaults (EV_PAIRS and the others of a -D build would be lost)"""
+    return ",".join(f"{n}={int(model.CFG.get(n, 0))}" for n in model.FLAG_BITS)
+
+
 def run_extract(out, inputs, *args):
+    if "--switches" not in args: args = (*args, "--switches", switch_spec())
     cmd = [sys.executable, os.path.join(HERE, "extract.py"), out, *inputs, "--workers", "1", *args]
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
     if r.returncode: raise AssertionError("extract.py failed:\n" + r.stdout.decode()[-800:])
@@ -96,8 +103,20 @@ def _():
     for f in check_eval.positions(N, 23):
         F = model.fen_features(f); G = model.fen_features(chess.Board(f).mirror().fen())
         da = {int(c): int(v) for c, v in zip(F.cols, F.vals)}; db = {int(c): -int(v) for c, v in zip(G.cols, G.vals)}
-        if da != db or F.phase != G.phase or F.sf != G.sf or F.special != G.special or F.wtm == G.wtm:
+        if da != db or F.phase != G.phase or F.sf != G.sf or F.special != G.special or F.wtm == G.wtm or tuple(F.po) != (-G.po[0], -G.po[1]):
             bad.append(f)
+    ok(not bad, f"{len(bad)} positions, e.g. {bad[:2]}")
+
+
+@test("M4", "model: pair_offset (numpy) == the plain-loop definition, antisymmetric under colour mirroring, zero for pawn-pawn / same-square entries")
+def _():
+    pf = model.pairs_pf()
+    ok(not pf[:, 0, 0].any(), "pf has pawn-pawn entries (gen_pairs.py must write zeros)")
+    ok(not pf[0, np.arange(6), np.arange(6), 7].any(), "pf has same-square entries of one piece type (offset 0, rank 0, same type)")
+    bad = []
+    for f in check_eval.FIXED + check_eval.positions(max(N // 3, 200), 41):
+        a = model.pair_offset(f); b = model.pair_offset_ref(f); m = model.pair_offset(chess.Board(f).mirror().fen())
+        if a != b or m != (-a[0], -a[1]): bad.append((f, a, b, m))
     ok(not bad, f"{len(bad)} positions, e.g. {bad[:2]}")
 
 

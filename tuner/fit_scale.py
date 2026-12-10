@@ -195,6 +195,9 @@ def main():
         z = np.load(a.cache); rows = {k: z[k] for k in z.files}
         if "h" not in rows:
             raise SystemExit(f"{a.cache} was written by an older fit_scale.py: delete it and reduce again")
+        if ("cfg" in rows and int(rows["cfg"][0]) != CFG_MASK) or ("cfg" not in rows and model.CFG.get("EV_PAIRS")):
+            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without EV_PAIRS in its record, before the pair offset entered "
+                             "the reduction): delete it and reduce again")
     else:
         items = [(f, y, 1.0, 0) for f, y in data_positions(a.data, a.n, a.seed)] if a.data else []
         if a.tb:
@@ -206,7 +209,9 @@ def main():
         cols = list(zip(*[r for r, _, _ in keep]))
         rows = {n: np.array(v) for n, v in zip(("mg", "eg", "ph", "wtm", "kind", "x1", "x2", "one", "sf1", "y", "h"), cols)}
         rows["wt"] = np.array([w for _, w, _ in keep]); rows["src"] = np.array([s for _, _, s in keep])
+        rows["cfg"] = np.array([CFG_MASK], np.int64)
         if a.cache: np.savez(a.cache, **rows)
+    rows.pop("cfg", None)                                   # only the cache check needs it (the arrays are per position)
     n = len(rows["y"]); src = rows["src"]
     va = rows["h"] < int(round(a.val * 10000)); tr = ~va
     print(f"{n} positions: data {int((src == 0).sum())}, tablebase {int((src == 1).sum())}; by rule: "

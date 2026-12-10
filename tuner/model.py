@@ -94,8 +94,12 @@ CFG = {}
 
 
 def load_cfg(asm=ASM):
-    """the default switch values of src/eval.asm (%ifndef NAME / %define NAME value)"""
+    """the default switch values (%ifndef NAME / %define NAME value) of src/eval.asm and of the other source parts that define one (EV_PAIRS
+    lives in src/p1_data.asm).  The default build (magic bitboards) is assumed: p1_data.asm forces EV_PAIRS to 0 for BB = 0"""
     src = open(asm).read()
+    d1 = os.path.join(os.path.dirname(os.path.abspath(asm)), "p1_data.asm")
+    if os.path.exists(d1):
+        src += "\n" + open(d1).read()
 
     def value(n, depth=0):
         m = re.search(r"^%ifndef\s+" + n + r"\s*\n%define\s+" + n + r"\s+(\w+)", src, re.M)
@@ -1115,7 +1119,7 @@ def asm_tables():
 
 
 # ------------------------------------------------------------------------------------------------ FEN -> features
-Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2")
+Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2 po", defaults=[(0, 0)])   # po = the EV_PAIRS offset (mg, eg), White view
 
 
 def fen_features(fen):
@@ -1208,7 +1212,8 @@ def fen_features(fen):
             if v:
                 acc[EVP0 + i] = acc.get(EVP0 + i, 0) + v
     cols = [c for c, v in acc.items() if v]
-    F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux, ks2)
+    po = pair_offset(fen) if CFG.get("EV_PAIRS") and not special else (0, 0)       # a fixed offset like ks2; special positions bypass it
+    F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux, ks2, po)
     if "sinfo" in aux and not special:                     # the data set keeps the sf of the engine with the tables of src/eval.asm
         mg, eg = eval_sums(F, asm_tables())
         eg0 = eg                                           # the strong side goes by eg before the EV_INIT correction (EVTOTAL)
@@ -1275,11 +1280,8 @@ def pairs_pf(asm=ASM):
     return _PF
 
 
-def pair_offset(fen):
-    """EV_PAIRS: (mg, eg) White's view the engine keeps in mgsc / egsc besides material and PST.  Written from the definition (ordered pairs of
-    pieces, tools/gen_pairs.py), not from the engine's lookup table: the check of init_pairs and pair_sum in src/p2_core.asm.  Not linear in the
-    tuned parameters: a fixed offset."""
-    pf = pairs_pf()
+def _pair_pieces(fen):
+    """(colour 0/1, type 0..5, file, rank) of every piece of the placement field"""
     pcs = []
     for r, row in enumerate(fen.split()[0].split("/")):
         f = 0
@@ -1289,6 +1291,15 @@ def pair_offset(fen):
             else:
                 pcs.append((0 if ch.isupper() else 1, "pnbrqk".index(ch.lower()), f, 7 - r))
                 f += 1
+    return pcs
+
+
+def pair_offset_ref(fen):
+    """EV_PAIRS: (mg, eg) White's view the engine keeps in mgsc / egsc besides material and PST.  Written from the definition (ordered pairs of
+    pieces, tools/gen_pairs.py), not from the engine's lookup table: the check of init_pairs and pair_sum in src/p2_core.asm.  Not linear in the
+    tuned parameters: a fixed offset.  Plain loops: the reference of pair_offset"""
+    pf = pairs_pf()
+    pcs = _pair_pieces(fen)
     mg = eg = 0
     for i, (ci, ti, fi, ri) in enumerate(pcs):
         sg = 1 if ci == 0 else -1
@@ -1301,9 +1312,27 @@ def pair_offset(fen):
     return mg, eg
 
 
+def pair_offset(fen):
+    """pair_offset_ref with numpy (about 30 us instead of milliseconds per position): the same sum over the ordered pairs i != j"""
+    pf = pairs_pf()
+    a = np.array(_pair_pieces(fen), dtype=np.int64).reshape(-1, 4)
+    n = len(a)
+    if n < 2:
+        return 0, 0
+    c, t, f, r = a[:, 0], a[:, 1], a[:, 2], a[:, 3]
+    dy = np.where(c[:, None] == 0, r[None, :] - r[:, None], r[:, None] - r[None, :])
+    idx = np.abs(f[None, :] - f[:, None]) * 15 + dy + 7
+    v = pf[(c[:, None] != c[None, :]).astype(np.int64), t[:, None], t[None, :], idx]      # (n, n, 2)
+    sg = np.where(c == 0, 1, -1)[:, None, None]
+    w = v * sg
+    w[np.arange(n), np.arange(n)] = 0                                                      # i == j is not a pair
+    s = w.sum(axis=(0, 1))
+    return int(s[0]), int(s[1])
+
+
 def eval_sums(F, t):
-    """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the EV_KS2 offset, White's view"""
-    mg = F.ks2[0] + F.ks2[2]; eg = F.ks2[1] + F.ks2[3]
+    """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the fixed offsets (EV_KS2, EV_PAIRS), White's view"""
+    mg = F.ks2[0] + F.ks2[2] + F.po[0]; eg = F.ks2[1] + F.ks2[3] + F.po[1]
     for c, v in zip(F.cols, F.vals):
         if c == BP:
             mg += v * t["bp_mg"]; eg += v * t["bp_eg"]
@@ -1328,7 +1357,7 @@ def int_eval(fen, t):
             F = F._replace(ks2=ks2_offset(fen, mob))
     phase, wtm, sf = F.phase, F.wtm, F.sf
     ph = min(phase, 24)
-    po = pair_offset(fen) if CFG.get("EV_PAIRS") else (0, 0)
+    po = F.po                                               # the EV_PAIRS offset (already in eval_sums)
     if CFG.get("EV_LAZY"):
         mg, eg = po                                         # lazy evaluation: material + PST + pairs + bishop pair, unscaled
         for c, v in zip(F.cols, F.vals):
@@ -1343,7 +1372,6 @@ def int_eval(fen, t):
         if abs(e) > EV_LAZYT:
             return (e if wtm else -e) + t["tempo"]
     mg, eg = eval_sums(F, t)
-    mg += po[0]; eg += po[1]
     def total(m, g):                                        # src/eval.asm EVTOTAL: initiative, scale factor, taper, grain
         g0 = g                                              # the strong side goes by eg before the EV_INIT correction
         if CFG.get("EV_INIT"):

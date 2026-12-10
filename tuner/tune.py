@@ -32,23 +32,29 @@ from model import NF, NPAR, TEMPO_IDX
 
 class Data:
     """a set of positions: X (csr, white-minus-black counts), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64),
-    the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2).
-    The eval is  mgw * (mg + ks2mg) + egw * (eg + ks2eg) + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper,
+    the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2) and the fixed EV_PAIRS offset po (same form; zeros without
+    EV_PAIRS: the piece-pair table is not tuned here, it is a given part of the eval).
+    The eval is  mgw * (mg + ks2mg + pmg) + egw * (eg + ks2eg + peg) + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper,
     src/eval.asm; m = model.mg_factor: 64, or with EV_SCMG the scale factor carried over to the mg part at low phase)"""
-    def __init__(self, X, ph, stm, y, cp, grp, sf=None, ks2=None):
+    def __init__(self, X, ph, stm, y, cp, grp, sf=None, ks2=None, po=None):
         self.X, self.ph, self.stm, self.y, self.cp, self.grp = X, ph, stm, y, cp, grp
         self.sf = np.full(X.shape[0], 64.0) if sf is None else np.asarray(sf, np.float64)
         if ks2 is None:
             ks2 = (np.zeros(X.shape[0]), np.zeros(X.shape[0]))
         self.ks2 = (np.asarray(ks2[0], np.float64), np.asarray(ks2[1], np.float64))
+        if po is None:
+            po = (np.zeros(X.shape[0]), np.zeros(X.shape[0]))
+        self.po = (np.asarray(po[0], np.float64), np.asarray(po[1], np.float64))
         self.egw = (1.0 - ph) * self.sf / 64.0
         phase = np.rint(ph * 24).astype(np.int64)
         self.mgw = ph * model.mg_factor(self.sf.astype(np.int64), phase) / 64.0
-        self.off = self.mgw * self.ks2[0] + self.egw * self.ks2[1]           # the EV_KS2 part of the eval (fixed)
+        self.off_po = self.mgw * self.po[0] + self.egw * self.po[1]           # the EV_PAIRS part of the eval (fixed)
+        self.off = self.mgw * self.ks2[0] + self.egw * self.ks2[1] + self.off_po   # EV_KS2 + EV_PAIRS: the fixed part of the eval
         self.n = X.shape[0]
 
     def subset(self, sel):
-        return Data(self.X[sel], self.ph[sel], self.stm[sel], self.y[sel], self.cp[sel], self.grp[sel], self.sf[sel], (self.ks2[0][sel], self.ks2[1][sel]))
+        return Data(self.X[sel], self.ph[sel], self.stm[sel], self.y[sel], self.cp[sel], self.grp[sel], self.sf[sel], (self.ks2[0][sel], self.ks2[1][sel]),
+                    (self.po[0][sel], self.po[1][sel]))
 
 
 def load(path, dtype):
@@ -63,7 +69,10 @@ def load(path, dtype):
     ks2 = (z["ks2mg"], z["ks2eg"]) if "ks2mg" in z.files else None
     if model.CFG.get("EV_KS2") and ks2 is None:
         raise SystemExit(f"{path}: extracted without the EV_KS2 offset while EV_KS2 is on - extract it again")
-    return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf, ks2)
+    po = (z["pmg"], z["peg"]) if "pmg" in z.files else None
+    if model.CFG.get("EV_PAIRS") and po is None:
+        raise SystemExit(f"{path}: extracted without the EV_PAIRS offset while EV_PAIRS is on - extract it again")
+    return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf, ks2, po)
 
 
 def split(d, val_frac, seed):
@@ -339,6 +348,10 @@ def main():
         log("WARNING: the eval hardly correlates with the labels. Wrong label side (use --stm-wdl for side-to-move labels) or garbage data?")
     K = a.k if a.k > 0 else fit_k(train, s_tr)
     log(f"K = {K:.4f}  (sigmoid(K * cp / 400))   mean|eval| {np.mean(np.abs(s_tr)):.1f} cp")
+    if np.any(d.po[0]) or np.any(d.po[1]):
+        s0_va = s_va - val.off_po
+        log(f"EV_PAIRS offset (fixed, not tuned): mean|pairs part| {np.mean(np.abs(train.off_po)):.1f} cp; start validation loss {mse(val, s_va, K):.6f} with the pair table, "
+            f"{mse(val, s0_va, K):.6f} without it (same K)")
 
     tgt_tr = tgt_va = None
     if a.lam > 0:

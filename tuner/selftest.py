@@ -53,6 +53,8 @@ def _model_eval(fen, t):
 
 def t_model(engine):
     import check_eval
+    c = check_eval.engine_cfg(engine)
+    if c is not None: model.set_cfg(c)                              # the switches of the engine build (EV_PAIRS of a -D build)
     t = model.load_tables()
     fens = check_eval.positions(1500, 11)
     ev = check_eval.engine_evals(engine, fens)
@@ -124,7 +126,7 @@ def synth(n, workdir, seed=9):
         cols, vals, ph, wtm, sf = F.cols, F.vals, F.phase, F.wtm, F.sf
         W = truth
         mg = sum(v * W[c] for c, v in zip(cols, vals)); eg = sum(v * W[model.NF + c] for c, v in zip(cols, vals))
-        mg += F.ks2[0] + F.ks2[2]; eg += F.ks2[1] + F.ks2[3]                 # the fixed EV_KS2 offset (zero without EV_KS2)
+        mg += F.ks2[0] + F.ks2[2] + F.po[0]; eg += F.ks2[1] + F.ks2[3] + F.po[1]      # the fixed EV_KS2 / EV_PAIRS offsets (zero without the switch)
         p = min(ph, 24) / 24
         ev.append(p * model.mg_factor(sf, min(ph, 24)) / 64 * mg + (1 - p) * sf / 64 * eg + (1 if wtm else -1) * W[model.TEMPO_IDX])
     ev = np.array(ev)
@@ -140,7 +142,8 @@ def synth(n, workdir, seed=9):
 def t_recovery(n, workdir):
     epd, truth, v0, ev, prob, y, Ktrue = synth(n, workdir)
     npz = os.path.join(workdir, "synth.npz")
-    r = subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), npz, epd, "--min-pieces", "6", "--workers", "2"], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), npz, epd, "--min-pieces", "6", "--workers", "2",
+                        "--switches", ",".join(f"{k}={int(model.CFG.get(k, 0))}" for k in model.FLAG_BITS)], capture_output=True, text=True)
     check(r.returncode == 0, "recovery: extract.py ran on a synthetic EPD file")
     d = tune.load(npz, np.float64)
     train, val = tune.split(d, 0.1, 1)

@@ -340,6 +340,21 @@ A term that is a product of two features cannot be tuned directly. Express it as
 
 ## Builds with `EV_PAIRS`
 
-The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, not a parameter of the linear model. `model.py`
-adds them in `int_eval` (`pair_offset`), so `check_eval.py` is exact for a build with `-DEV_PAIRS=1`, but `extract.py` / `tune.py` do not see
-them: tune with the switch off, and re-check the scale (`--norm-scale asm`) before a game test with it on.
+The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, like the `EV_KS2` offset: the tuner does not tune the
+table, it tunes the other parameters on an eval that contains it. `model.pair_offset` (numpy; `pair_offset_ref` is the plain-loop definition)
+computes it from the table in `src/eval.asm`, `fen_features` stores it in `Features.po`, and `eval_sums` / `int_eval` add it, so the scale
+factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` all see the same eval as the engine.
+
+- `extract.py --switches EV_PAIRS=1` (or the engine's `evalcfg` mask) stores the offset as `pmg` / `peg` in the `.npz`; `tune.load` refuses a
+  file whose switches have `EV_PAIRS` on but which has no offset (extract it again). Extraction takes about 10 % longer.
+- `tune.Data.off` = the `EV_KS2` offset + the pair offset (`Data.off_po` is the pair part). `scores()`, `scale_to` and the `--norm-scale`
+  reference therefore include the pairs: `--norm-scale asm` means the mean|eval| of the START tables **with** the pair table. For a
+  game-tested scale reference give the number (`--norm-scale CP`) measured on the engine build the search margins were tuned with.
+- `tune.py` prints the start validation loss with and without the pair table (same K).
+- K is fitted on the start eval (tables + pairs) unless `--k` is given; pass the same `--k` to `fit_scale.py`, `fit_init.py`, `fit_special.py`
+  and `eg_report.py` (their default is the fixed 3.1544). The prior pulls the parameters towards the START tables.
+- `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use a `-DEV_PAIRS=1` build. Their `--cache` files record the
+  switches; a cache made with other switches is refused (delete it).
+- `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the
+  engine's switches to the extraction it runs, `selftest.py` takes them from the engine.
+- A pair offset is data of the position, not of the tables: the apply step (`apply_params.py`) never touches `pairs_pf`.

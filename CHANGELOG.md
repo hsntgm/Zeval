@@ -22,6 +22,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
     switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes).
 
+### Tuner
+
+- **`EV_PAIRS` in the model:** the piece-pair table is a fixed offset per position like `EV_KS2` (`model.pair_offset`, now vectorised;
+  `pair_offset_ref` is the plain-loop definition). `eval_sums`, `fen_features` (the stored scale factor), `extract.py` (`pmg` / `peg`),
+  `tune.py` (`Data.off`, `--norm-scale`, K), `fit_scale.py` and `fit_init.py` (their caches now record the switches) see the same evaluation as
+  the engine. `model.load_cfg` reads `src/p1_data.asm` too (the default of `EV_PAIRS` lives there). `micro_tests.py` and `selftest.py` run
+  the extraction with the engine's switches (before, a `-DEV_PAIRS=1` engine was tested against a feature set without pairs); new test
+  `M4`. Feature sets extracted with `EV_PAIRS` on before this change must be extracted again.
+
 ### Search
 
 - **Quiescence: SEE limit and stand pat from the table** (`QS_SEEM` 36 and `QS_TTSP` 1, on by default; ablation `X28_noQS`; 0 with
