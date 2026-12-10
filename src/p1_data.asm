@@ -1002,6 +1002,8 @@ ptab:       dq 0,0,knightoff,bishoff,rookoff,kingoff,kingoff
 pcnt:       dd 0,0,8,4,4,8,8
 phasew:     db 0,0,1,1,2,4,0,0, 0,0,1,1,2,4,0,0
 %if EV_PAIRS
+; 0..63 -> 0x88 square (rank * 16 + file): the bit scan of pair_sum / pair_move gives 0..63
+sq88tab:    db 0,1,2,3,4,5,6,7,16,17,18,19,20,21,22,23,32,33,34,35,36,37,38,39,48,49,50,51,52,53,54,55,64,65,66,67,68,69,70,71,80,81,82,83,84,85,86,87,96,97,98,99,100,101,102,103,112,113,114,115,116,117,118,119
 ; piece code -> row offsets of the pair lookup pairtab[a][b][256] (dword entries): a: index * 12 * 1024 bytes, b: index * 1024 bytes.
 ; index = piece type - 1 (White 0..5), + 6 for Black; the codes that are no piece (0, 7, 8, 15) are never looked up
 pairra:     dd 0, 0*12288, 1*12288, 2*12288, 3*12288, 4*12288, 5*12288, 0, 0, 6*12288, 7*12288, 8*12288, 9*12288, 10*12288, 11*12288, 0
@@ -1289,7 +1291,7 @@ SHARED chbase
 %endif
 SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
 %if EV_PAIRS
-SHARED pairtab, pairra, pairrb
+SHARED pairtab, pairra, pairrb, sq88tab
 %endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time

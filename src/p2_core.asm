@@ -1166,9 +1166,7 @@ pair_sum:
 .l: bsf rdx, rax
     lea r10, [rax-1]
     and rax, r10                    ; next piece (off the chain of the bit scan)
-    mov r10d, edx
-    and r10d, 56
-    add edx, r10d                   ; 0..63 -> 0x88 square t
+    movzx edx, byte [sq88tab+rdx]   ; 0..63 -> 0x88 square t
     movzx r10d, byte [board+rdx]
     mov r10d, [pairrb+r10*4]
     add edx, r9d                    ; t - s + 119
@@ -1217,9 +1215,7 @@ pair_move:
 .l: bsf rdx, rax
     lea r10, [rax-1]
     and rax, r10                    ; next piece (off the chain of the bit scan)
-    mov r10d, edx
-    and r10d, 56
-    add edx, r10d                   ; 0..63 -> 0x88 square t
+    movzx edx, byte [sq88tab+rdx]   ; 0..63 -> 0x88 square t
     movzx r10d, byte [board+rdx]
     mov r10d, [pairrb+r10*4]
     lea r10, [r10+rdx*4]
