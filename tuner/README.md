@@ -364,3 +364,13 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   external), with a game-bootstrap interval, and a scan of `eval = linear + alpha * pairs`. Result data measures quiet positions: the pair table
   made the Texel loss worse (alpha about 0.25 fits best) although it won Elo in games, so the loss is not the judge of the table.
 - A pair offset is data of the position, not of the tables: the apply step (`apply_params.py`) never touches `pairs_pf`.
+- **A retune with the pair offset moves the threat terms.** The pair table holds the geometry of an attacked piece, so `thr_minor`, `thr_rook` and
+  `threat_pawn` shrink (E33: `thr_minor[4]` mg 31 → −49 and `threat_pawn` mg 14 → −55 on 196,381 positions; with `--bootstrap 30`
+  both are > 5 sd). The same tune with `pmg` / `peg` set to zero leaves them within 1 sd and finds nothing in the old tables (rounded loss change
+  +0.00005 against −0.0020 with the offset). A large move of these terms in a pair build is the double count being undone, not over-fit; the
+  eg parts of the queen threats moved most (`thr_minor[4]` eg 8 → −76) and have the larger bootstrap sd (8 against 4.5 for the mg part): a larger prior keeps them closer.
+- Reading the output of such a run: the `K refitted` line falls (−8.8 % in E33, −1.0 % without the pair part), because the pair part adds spread
+  (rms 45 cp on the data) that the labels reward only partly, so judge the scale by mean |eval|. The `coverage` line counts terms the configuration
+  does not read (E33: 294 of 420: `mob` with `EV_PINS`, `king` / `kdanger` with `EV_KS2`, and every switch that is off): they only change by
+  the `--norm-scale` factor. Run `pairs_report.py` first: on result data from other engines the table is worse at alpha 1 (alpha 0.25 fits best,
+  196,381 positions of depth-12 games) and on own self-play it helps (start loss 0.058169 → 0.057134 on the E33 mix).

@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number is `E32`.
+Evaluation candidates keep a fixed number, `E1` .. `E33`. The next free number is `E34`.
 
 ---
 
@@ -437,8 +437,12 @@ The other numbers are not evaluation switches:
 - **E23** was a separate scale rule for pawn endings and for pieces against pawns: −8.1 ± 14.9 (690, 3+0.03). **E24** was E22 + E23:
   +6.1 ± 9.1 (2000), less than E22 alone, so the gain came from E22. Both closed.
 - **E25** is the retune of all tables on 4.8 million positions, the engine's own self-play games and the external sets (prior 500,
-  `--norm-scale asm`): +9.7 ± 9.6 (2000, 3+0.03). Default. A retune on the own games alone moved the tables the same way, about six
+  `--norm-scale asm`): +9.7 ± 9.6 (2000, 3+0.03). Default; E33 replaces these tables. A retune on the own games alone moved the tables the same way, about six
   times as far: +5.0 ± 9.6 (2000).
+- **E33** is the retune of all tables with `EV_PAIRS=1`, the pair table as a fixed offset, on 4.35 million positions (own games, external sets and the
+  pair corpus with soft labels; prior 300, `--norm-scale asm`): +20.6 ± 9.8 against the pair build with the old tables (1810 games, 10+0.1, LLR +2.91
+  of 2.94). The explicit threat terms had counted what the pair table already holds; without the pair offset the same tune moves nothing
+  (`tuner/README.md`, section "Builds with `EV_PAIRS`"). The tables are tuned for `EV_PAIRS=1`.
 
 ### 2.3 Infrastructure switches
 
@@ -455,7 +459,7 @@ The other numbers are not evaluation switches:
 | `STAGED` | 1 | Staged move picking (implies `TTFIRST`): the TT move, then the good captures (generated alone), the killers (checked with `tt_pseudo`), then the full list for the rest, with the earlier picks swapped to its front as `pick()` leaves them. Same band order; the quiet moves are scored later. No stages at the root, in an exclusion search, or when `tt_pseudo` rejects the TT move | Default: +16.5 ± 9.2 Elo against `STAGED` 0 (2 × 1000 games, 3+0.03); −6.2 % instructions per node, tree size unchanged (900 positions, depth 11: +0.3 ± 1.9 %), +5.2 % nps in the tactics suite with the same solve rate (`S5_NOSTAGED` turns it off) |
 | `CAPIDX` | 1 | `score_moves` keeps the capture-history value from the SEE-threshold lookup instead of looking it up a second time (`CAPHIST` 2, `SEE_ORD`) | Speed, same search (golden identical); −1.0 % instructions |
 | `QSSEE` | 1 | Quiescence skips the second `see_ge` for a capture that `score_moves` already found to have SEE < t ≤ −`QS_SEEM` (implies `CAPIDX`; `SEE_QS`, `CAPHIST` 2, `CAP_SEEPOS` 1, no `TUNE`) | Speed, same search (golden identical); −0.3 % more instructions; both together −0.9 % time on the target machine (`S4_NOSEEREUSE` turns both off) |
-| `EV_PAIRS` | 0 | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, the colours and the exact relative position (`pairs_pf`, 17,280 integers, 12,692 non-zero; fitted to reference evaluations on top of this evaluation (`CREDITS.md`), table at 70 %). The sum lives in `mgsc` / `egsc` (`PREM` / `PADD`, one pass per move in `pair_move`). Not in the linear model: `tuner/model.py` `pair_offset` is a fixed offset, so do not tune with this switch on | Experimental, off. Fixed 20,000 nodes: +81.7 ± 17.8 (1000 games); 40 ms per move: +54.7 ± 20.2 (800 games, the speed cost included); speed 0.89× (nps, fixed nodes); mean \|eval\| +9.6 %. No SPRT at 10+0.1 yet |
+| `EV_PAIRS` | 0 | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, the colours and the exact relative position (`pairs_pf`, 17,280 integers, 12,692 non-zero; fitted to reference evaluations on top of this evaluation (`CREDITS.md`), table at 70 %). The sum lives in `mgsc` / `egsc` (`PREM` / `PADD`, one pass per move in `pair_move`). Not in the linear model: `tuner/model.py` `pair_offset` is a fixed offset; the tables of `src/eval.asm` were retuned with this switch on (E33) | Experimental, off. Fixed 20,000 nodes: +81.7 ± 17.8 (1000 games); 40 ms per move: +54.7 ± 20.2 (800 games, the speed cost included); speed 0.89× (nps, fixed nodes); mean \|eval\| +9.6 %. No SPRT at 10+0.1 yet (the retuned tables, E33: +20.6 ± 9.8 at 10+0.1 against the old tables) |
 | `EV_ATTMAPS` | auto | Attack maps of both sides and the second evaluation pass; forced on by every second-pass term | – |
 | `EV_TUNEMODE` | 0 | Turns off every non-linear part (lazy, initiative, grain) for tuning builds | Diagnostic |
 | `EV_OSCALE` | 1024 | Scales the normal evaluation by N/1024 (test builds) | Diagnostic |

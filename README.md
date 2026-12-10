@@ -82,7 +82,7 @@ A classical evaluation, tapered between middlegame and endgame:
 - **Endgame scale factor:** drawish material, opposite-coloured bishops, wrong bishop, typical drawn single-pawn endings, rook endings, few pawns.
 - **Special endgame knowledge:** mating patterns against a bare king (including KBNK), a KPK bitbase built into the binary, KQ-KR, KR-KB and KR-KN.
 
-Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.8 million quiet positions; the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
+Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.3 million quiet positions, with the piece-pair values (`EV_PAIRS`) as a fixed part of the evaluation; the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
 
 ### Building the Engine
 
@@ -266,7 +266,7 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 - **Oyun sonu ölçek faktörü:** beraberliğe yakın materyal, zıt renkli filler, yanlış fil, tipik berabere tek piyonlu oyun sonları, kale oyun sonları, az piyon.
 - **Özel oyun sonu bilgisi:** yalnız şaha karşı mat kalıpları (KBNK dahil), binary'ye gömülü bir KPK bitbase'i, KQ-KR, KR-KB ve KR-KN.
 
-Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,8 milyon sessiz pozisyon üzerinde ayarlandı; şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
+Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,3 milyon sessiz pozisyon üzerinde, taş-çifti değerleri (`EV_PAIRS`) değerlendirmenin sabit bir parçası olarak ayarlandı; şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
 
 ### Derleme
 

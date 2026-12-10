@@ -31,7 +31,27 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     must be stopped. `tbp_verify` adds a pending pair sum before its snapshot (with `EV_PAIRS` a probe after a capture stopped the `-DTBVERIFY` build).
   - `check_eval.py` 0 mismatches in 4,500 positions (the Python model computes the pairs from the definition, not from the engine's table),
     `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
-    switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes).
+    switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes, before the retune below).
+
+- **Retuned evaluation tables for `EV_PAIRS=1`** (piece-square tables, material, tempo and all terms; `tuner/tune.py` with the pair table as the fixed
+  offset, `--free pst,bp,full --prior 300 --norm-scale asm --k 3.1544`, applied with `apply_params.py`). Data: 4,347,684 positions (4,634,371 before
+  duplicates): own self-play 0.90 M, the external quiet set 1.28 M, game sets of two other engines 0.97 M and the pair corpus with soft labels 1.49 M
+  (`CREDITS.md`). Validation loss of the rounded tables 0.057134 → 0.056406 (−0.000729, game bootstrap 95 % [−0.000825, −0.000631]); prior 100 and 300
+  give the same loss, 300 (less over-fit) is used. 1,245 of 1,611 parameters changed (mean |change| 9.6 cp); the mean piece values rose by the norm-scale
+  factor 1.022 (the whole evaluation is scaled to the mean |eval| of the old tables). **+20.6 ± 9.8 Elo against the same build with the old tables (1810 games at 10+0.1, +399 =1119 −292, LLR +2.91 of the bound 2.94
+  for [0, 4])**; mean |eval| −0.1 %, q95 +3 %, q99 +4 % (40,000 positions of the depth-12 sets); the search margins are not retuned.
+  - Why the tables moved: the pair table already holds the geometry of an attacked piece (a knight a knight's move from the queen is worth +88 mg to its
+    owner, a pawn that attacks the queen +96), which the explicit threat terms counted a second time. Tuning with the pair offset set to zero leaves them
+    inside the noise (`thr_minor[4]` mg 31 → 31; with the offset 31 → −49, 18 sd; `threat_pawn` mg 14 → −55, 5.5 sd), and the old tables are then
+    already the optimum (rounded loss change +0.00005, not different from zero; with the offset −0.0020). Control run on 196,381 positions of two
+    depth-12 sets with the pair part on and off (`tuner/README.md`).
+  - The tables are tuned for `EV_PAIRS=1`; a build without it carries them without the pair part (the default switch follows in the next change).
+  - `K` refitted on the tuned evaluation is 8.8 % lower (1.0 % without the pair part): the pair part adds a spread (rms 45 cp) that the labels reward only
+    partly. 294 of the 420 evaluation terms do not occur in the data of this configuration (`EV_PINS` replaces `mob`, `EV_KS2` replaces `king` and
+    `kdanger`, `EV_SHELTER`, `EV_IMBAL`, `EV_PAWNS2`, the `EV_P*` pieces and `EV_SPACE` are off): they changed only by the scale factor.
+  - Golden references re-recorded (all 13 files; default 2,245,015 → 2,110,632 nodes). `check_eval` 0 mismatches in 1,500 positions (default build and
+    `-DEV_PAIRS=1`), `t_eval`, `t_golden` and `tools/ci_invariants.sh` (parts `eval`, `search`, `smp`, and `tuner` with `--full`) pass; the release exe built from this tree is
+    byte-identical to the one that was played.
 
 ### Tuner
 
