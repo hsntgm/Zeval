@@ -6,7 +6,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
-- **Piece-pair values** (`EV_PAIRS`, off by default; `tools/gen_pairs.py`). Every pair of pieces except pawn-pawn is worth a value that depends
+- **Piece-pair values** (`EV_PAIRS`, on by default; `-DEV_PAIRS=0` switches them off; `tools/gen_pairs.py`). Every pair of pieces except pawn-pawn is worth a value that depends
   on the two piece types, their colours and their exact relative position (file difference mirrored, rank difference from the owner's side). The
   table (`pairs_pf`, 17,280 `int16`) was fitted to reference evaluations of 1.55 million positions (source and credits: `CREDITS.md`), on top of this
   engine's evaluation, and is used at 70 %. `init_pairs` expands it into `pairtab` (144 × 256 packed dwords); the
@@ -14,10 +14,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   (`pair_move`), `recompute_all` builds them from scratch. Undo needs nothing (the scores come back from `ustack`).
   - Held-out positions (67,576): KL to the reference evaluation −14.7 % with the table (−7.4 % on a classical base evaluation). Results of Zeval's own
     self-play (690 games, 56,918 positions, the table never saw them): MSE −0.6 … −1.2 % at 50 % strength, by how the endgame part is weighted.
-  - Games, build with `EV_PAIRS=1` against the default: fixed 20,000 nodes +81.7 ± 17.8 (1000 games, LLR +5.6); 40 ms per move +54.7 ± 20.2
-    (800 games, LLR +2.9). **No SPRT at 10+0.1 or longer yet**; the gain is expected to shrink with the time control.
-  - Cost: nps 0.89× (fixed 200,000 nodes, 30 positions, 11 runs); the first version, with one loop for the removal and one for the placement,
-    was 0.77×. Mean |eval| +9.6 %, standard deviation +4.8 % (60,000 positions): the scale of the evaluation moved, a normalisation has not been tried.
+  - Games, build with `EV_PAIRS=1` against the build without it (the tables of before the retune below): fixed 20,000 nodes +81.7 ± 17.8 (1000 games,
+    LLR +5.6); 40 ms per move +54.7 ± 20.2 (800 games, LLR +2.9); **10+0.1: +46.5 ± 15.2 (1000 games, +319 =495 −186)**, the lazy build with the old tables. The retune
+    below (+20.6 ± 9.8 at 10+0.1) is a test of the tables with the pair table on.
+  - Cost: the first version (nps 0.89× at fixed 200,000 nodes, 30 positions, 11 runs; one loop for the removal and one for the placement was 0.77×) is
+    superseded by the speed work below. Mean |eval| +9.6 % with the old tables (60,000 positions); the retune below normalises it (−0.1 %).
   - Speed: the two pair loops convert the bit index to the 0x88 square with a 64-byte table (`sq88tab`), and `PAIRS_LAZY` (1, only with `EV_PAIRS`;
     ablation `-DPAIRS_LAZY=0`) updates the pair sum of a plain move or capture only when the position is evaluated or extended (`pair_flush`, called by
     `eval`, `domove`, `domove_null` and `verify_state`; `pend` is in the state block that helper units copy). Castling, en passant and promotions update at once.
@@ -44,14 +45,23 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     owner, a pawn that attacks the queen +96), which the explicit threat terms counted a second time. Tuning with the pair offset set to zero leaves them
     inside the noise (`thr_minor[4]` mg 31 → 31; with the offset 31 → −49, 18 sd; `threat_pawn` mg 14 → −55, 5.5 sd), and the old tables are then
     already the optimum (rounded loss change +0.00005, not different from zero; with the offset −0.0020). Control run on 196,381 positions of two
-    depth-12 sets with the pair part on and off (`tuner/README.md`).
-  - The tables are tuned for `EV_PAIRS=1`; a build without it carries them without the pair part (the default switch follows in the next change).
+    depth-12 sets with the pair part on and off (`tuner/README.md`, section "Piece-pair values").
+  - The tables are tuned for `EV_PAIRS=1`; a build with `-DEV_PAIRS=0` carries them without the pair part (not tuned for that, see `X29_NOPAIRS`).
   - `K` refitted on the tuned evaluation is 8.8 % lower (1.0 % without the pair part): the pair part adds a spread (rms 45 cp) that the labels reward only
     partly. 294 of the 420 evaluation terms do not occur in the data of this configuration (`EV_PINS` replaces `mob`, `EV_KS2` replaces `king` and
     `kdanger`, `EV_SHELTER`, `EV_IMBAL`, `EV_PAWNS2`, the `EV_P*` pieces and `EV_SPACE` are off): they changed only by the scale factor.
   - Golden references re-recorded (all 13 files; default 2,245,015 → 2,110,632 nodes). `check_eval` 0 mismatches in 1,500 positions (default build and
     `-DEV_PAIRS=1`), `t_eval`, `t_golden` and `tools/ci_invariants.sh` (parts `eval`, `search`, `smp`, and `tuner` with `--full`) pass; the release exe built from this tree is
     byte-identical to the one that was played.
+
+- **`EV_PAIRS` is on by default** (`src/p1_data.asm`; `PAIRS_LAZY` follows it; `BB=0` still forces it off, the pair loops need the bitboards).
+  The build is byte-identical (without the debug path) to the former `-DEV_PAIRS=1` build, and `-DEV_PAIRS=0` to the former default.
+  Cost without the pair part: 3,590 → 3,888 instructions per node (+8 %, callgrind, 895,223 nodes; `tests/bench_ab.py` measures the nps); memory +144 KB
+  `pairtab` (shared by the thread units), `init_pairs` at start-up. Depth-8 golden nodes 2,110,632 → 2,072,136.
+  - Tests: `golden_depth8*.json` recorded again for the 11 bitboard variants (the two 0x88 ones are unchanged); `golden_depth8_nopairs.json` (new,
+    `-DEV_PAIRS=0`) is the former default reference and keeps the build without pairs covered (`t_golden`, `t_syzygy_off --golden`, `t_ttr50`).
+    `tools/ci_invariants.sh`: `same_pairs` compares the default with `-DPAIRS_LAZY=0`. `candidates/FLAGS.txt`: `E32_PAIRS` (the default now) is replaced by
+    the ablation `X29_NOPAIRS`.
 
 ### Tuner
 

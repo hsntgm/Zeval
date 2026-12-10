@@ -4,7 +4,7 @@
 PAIRS_LAZY leaves the pair change of a plain move or capture out of mgsc / egsc (flag pend) and adds it later (pair_flush) at eval, the next
 domove, domove_null, verify_state.  The faults that design can have are timing faults: a path that reads or saves the scores while a sum is
 still pending, a flag that survives an undo or a new position, a move class marked lazy that pair_flush cannot handle.  t_perft (verify)
-flushes at every node and never searches; t_golden runs the default build (no pairs).  This test runs the search itself under a checker.
+flushes at every node and never searches; t_golden compares only the search output of the default build.  This test runs the search itself under a checker.
 
 Linux only (nasm, ld, tests/build1.sh).  Builds in a temp dir:
   lazy   -DEV_PAIRS=1                         (the engine under test)

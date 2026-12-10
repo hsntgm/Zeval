@@ -3,7 +3,7 @@
 tablebase score) is used only when the fifty-move counter of the node leaves room for it (halfm + d <= 100 for a mate d plies
 away, 99 without R50MATE; halfm + k <= 100 for a tablebase position k plies away).
 
-  golden   the switch changes no search that does not reach such a node: every golden reference (13 variants, with their flags
+  golden   the switch changes no search that does not reach such a node: every golden reference (14 variants, with their flags
            plus -DTT_R50=1; the default one also with -DSYZYGY=1; the DEV8SEARCH ones have it off by default) is reproduced exactly
   verify   test build -DTT_R50=1 -DTTR50VERIFY (every decision recomputed in another way, exit code 21 on a difference), also with
            -DR50MATE=0 (limit 99): mate positions are searched at counter 0 and then, with the table kept, at counters around the
@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 from _eng import start, expect, finish
 FAILS = []
 MATE, TBW = 30000, 29799
-GOLDEN = {"golden_depth8.json": "", "golden_depth8_noscmg.json": "-DEV_SCMG=0", "golden_depth8_nostaged.json": "-DEV_SCMG=0 -DSTAGED=0",
+GOLDEN = {"golden_depth8.json": "", "golden_depth8_nopairs.json": "-DEV_PAIRS=0", "golden_depth8_noscmg.json": "-DEV_SCMG=0", "golden_depth8_nostaged.json": "-DEV_SCMG=0 -DSTAGED=0",
           "golden_depth8_ttfirst.json": "-DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1",
           "golden_depth8_noklines.json": "-DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0",
           "golden_depth8_zeval10.json": "-DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0",

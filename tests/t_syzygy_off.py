@@ -27,6 +27,7 @@ FAILS = []
 # golden variants (tests/t_golden.py) that the tablebase build supports (SYZYGY needs BB 1): file -> build flags
 GOLDEN = {
     "golden_depth8.json": "",
+    "golden_depth8_nopairs.json": "-DEV_PAIRS=0",
     "golden_depth8_noscmg.json": "-DEV_SCMG=0",
     "golden_depth8_nostaged.json": "-DEV_SCMG=0 -DSTAGED=0",
     "golden_depth8_ttfirst.json": "-DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1",

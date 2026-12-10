@@ -338,22 +338,23 @@ A term that is a product of two features cannot be tuned directly. Express it as
 | An old `.npz` or `params.json` fails to load or apply | It was made for another set of terms (`EV_N`). Re-extract and retune. |
 | Out of memory | About 260 MB per million positions. Use `--limit` / `--per-game` in `extract.py`, or a subset. |
 
-## Builds with `EV_PAIRS`
+## Piece-pair values (`EV_PAIRS`)
 
-The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, like the `EV_KS2` offset: the tuner does not tune the
+`EV_PAIRS` is on in the default build, so the default switches of the tuner include the pair offset; a build or an extraction with `-DEV_PAIRS=0` /
+`--switches EV_PAIRS=0` leaves it out (the tables of `src/eval.asm` are tuned for it on). The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, like the `EV_KS2` offset: the tuner does not tune the
 table, it tunes the other parameters on an eval that contains it. `model.pair_offset` (numpy; `pair_offset_ref` is the plain-loop definition)
 computes it from the table in `src/eval.asm`, `fen_features` stores it in `Features.po`, and `eval_sums` / `int_eval` add it, so the scale
 factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` all see the same eval as the engine.
 
-- `extract.py --switches EV_PAIRS=1` (or the engine's `evalcfg` mask) stores the offset as `pmg` / `peg` in the `.npz`; `tune.load` refuses a
-  file whose switches have `EV_PAIRS` on but which has no offset (extract it again). Extraction takes about 10 % longer.
+- `extract.py` (default switches, or the engine's `evalcfg` mask) stores the offset as `pmg` / `peg` in the `.npz`; `tune.load` refuses a
+  file whose switches have `EV_PAIRS` on but which has no offset (an `.npz` from before the pair values: extract it again). Extraction takes about 10 % longer.
 - `tune.Data.off` = the `EV_KS2` offset + the pair offset (`Data.off_po` is the pair part). `scores()`, `scale_to` and the `--norm-scale`
   reference therefore include the pairs: `--norm-scale asm` means the mean|eval| of the START tables **with** the pair table. For a
   game-tested scale reference give the number (`--norm-scale CP`) measured on the engine build the search margins were tuned with.
 - `tune.py` prints the start validation loss with and without the pair table (same K).
 - K is fitted on the start eval (tables + pairs) unless `--k` is given; pass the same `--k` to `fit_scale.py`, `fit_init.py`, `fit_special.py`
   and `eg_report.py` (their default is the fixed 3.1544). The prior pulls the parameters towards the START tables.
-- `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use a `-DEV_PAIRS=1` build. Their `--cache` files record the
+- `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use an engine built with the same switches as the data (the default build has `EV_PAIRS` on). Their `--cache` files record the
   switches; a cache made with other switches is refused (delete it).
 - `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the
   engine's switches to the extraction it runs, `selftest.py` takes them from the engine.

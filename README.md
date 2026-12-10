@@ -74,6 +74,7 @@ Lazy SMP with up to 32 threads.
 A classical evaluation, tapered between middlegame and endgame:
 
 - **Base:** material and piece-square tables (incremental), mobility over a pin-aware mobility area, bishop pair, tempo.
+- **Piece-pair values:** every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, their colours and their relative position, kept incrementally (`EV_PAIRS`, on by default, bitboard build; the table is credited in [CREDITS.md](CREDITS.md)).
 - **Pawn structure:** doubled, isolated, supported and phalanx pawns.
 - **Passed pawns:** rank, king distances, file, free and defended path.
 - **Pieces:** rooks on open and semi-open files, knight outposts.
@@ -258,6 +259,7 @@ Iterative deepening ve aspiration window'larla Principal Variation Search.
 Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir değerlendirme:
 
 - **Temel:** materyal ve taş-kare tabloları (artımlı), açmazları hesaba katan bir hareket alanında mobilite, fil çifti, tempo.
+- **Taş-çifti değerleri:** her taş çifti (piyon-piyon hariç), iki taşın türüne, renklerine ve göreli konumuna bağlı bir değer taşır; artımlı tutulur (`EV_PAIRS`, varsayılan olarak açık, bitboard derlemesi; tablo [CREDITS.md](CREDITS.md#türkçe) içinde anılmıştır).
 - **Piyon yapısı:** çift, izole, desteklenen ve yan yana (phalanx) piyonlar.
 - **Geçer piyonlar:** yatay sıra, şah mesafeleri, dikey, serbest ve korunan yol.
 - **Taşlar:** açık ve yarı açık dikeylerde kaleler, at karakolları (outpost).

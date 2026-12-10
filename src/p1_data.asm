@@ -213,12 +213,12 @@ section .bss  align=64
 %define BB 1
 %endif
 
-; ---- EV_PAIRS 0 (default).  1: piece-pair values: every pair of pieces on the board (pawn-pawn excluded) is worth a value that depends on the
+; ---- EV_PAIRS 1 (default).  0: no piece-pair values.  1: piece-pair values: every pair of pieces on the board (pawn-pawn excluded) is worth a value that depends on the
 ; ---- two piece types, their colours and their exact relative position (src/eval.asm pairs_pf; fitted offline, written by tools/gen_pairs.py).
 ; ---- The sum is kept in mgsc / egsc together with the piece-square values: PREM / PADD (src/p2_core.asm) add and remove the pairs of the piece
 ; ---- they take off or put on the board.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py pair_offset).  Needs BB=1.
 %ifndef EV_PAIRS
-%define EV_PAIRS 0
+%define EV_PAIRS 1
 %endif
 %if !BB
 %undef EV_PAIRS
