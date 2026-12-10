@@ -15,7 +15,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   - Held-out positions (67,576): KL to the reference evaluation −14.7 % with the table (−7.4 % on a classical base evaluation). Results of Zeval's own
     self-play (690 games, 56,918 positions, the table never saw them): MSE −0.6 … −1.2 % at 50 % strength, by how the endgame part is weighted.
   - Games, build with `EV_PAIRS=1` against the build without it (the tables of before the retune below): fixed 20,000 nodes +81.7 ± 17.8 (1000 games,
-    LLR +5.6); 40 ms per move +54.7 ± 20.2 (800 games, LLR +2.9); **10+0.1: +46.5 ± 15.2 (1000 games, +319 =495 −186)**, the lazy build with the old tables. The retune
+    LLR +5.6); 40 ms per move +54.7 ± 20.2 (800 games, LLR +2.9); **10+0.1: +46.5 ± 15.2 (1000 games, +319 =495 −186)**, the eager build (before `PAIRS_LAZY`) with the old tables. The retune
     below (+20.6 ± 9.8 at 10+0.1) is a test of the tables with the pair table on.
   - Cost: the first version (nps 0.89× at fixed 200,000 nodes, 30 positions, 11 runs; one loop for the removal and one for the placement was 0.77×) is
     superseded by the speed work below. Mean |eval| +9.6 % with the old tables (60,000 positions); the retune below normalises it (−0.1 %).
