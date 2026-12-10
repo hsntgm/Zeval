@@ -234,6 +234,20 @@ section .bss  align=64
 %undef PAIRS_LAZY
 %define PAIRS_LAZY 0
 %endif
+; ---- -DPAIRVERIFY (test build, tests/t_pairs.py): pair_verify (src/p2_core.asm) runs after every domove, undomove, domove_null and undomove_null
+; ---- and at the entry of eval: it adds a pending pair sum on a copy of the position block, rebuilds the block from the board (recompute_all) and
+; ---- compares the two (scores, key, counts, bitboards, king squares), checks the flag pend (0 or 1; 1 only with gply >= 1 and the lazy mark of
+; ---- ustack[gply - 1]), then puts the block back as it was.  Any difference: exit code 22.  The tree is not changed; about 5x slower.
+; ---- -DPAIRBREAK=k (test build, with PAIRVERIFY: the self-test of tests/t_pairs.py): a deliberate fault of the lazy pair sum that the test must
+; ---- find.  1 domove_null does not add the pending sum, 2 undomove does not clear pend, 3 pair_flush drops the pair of the captured piece with
+; ---- the mover, 4 en passant counts as a plain move, 5 a promotion counts as a plain move, 6 recompute_all does not clear pend, 7 the pawns are
+; ---- left out of a pawn's capture of a piece, 8 domove does not add the pending sum of the position it leaves.
+%ifndef PAIRBREAK
+%define PAIRBREAK 0
+%endif
+%if PAIRBREAK && !PAIRS_LAZY
+%error "PAIRBREAK needs PAIRS_LAZY=1 (and EV_PAIRS=1)"
+%endif
 
 ; ---- PREPRUNE 1 (speed only, same tree): a late quiet move that LMP, futility or SEE_PQ may prune is judged by pp_ok (p2b_bb.asm), which
 ; ---- answers "legal? gives check?" from the bitboards without making the move; king moves and castling are made, tested and unmade.
@@ -1267,6 +1281,10 @@ alignb 64
 pvtab:      resd (MAXPLY+2)*MAXPLY
 alignb 64
 ustack:     resb 32*MAXGAME
+%ifdef PAIRVERIFY
+alignb 64
+pvsave:     resb 2*(pos_end - pos_start)    ; PAIRVERIFY: the block as it was, the block with the pending pair sum added
+%endif
 alignb 64
 %if EV_CORR
 corrtab:    resw 2 << CORR_BITS     ; pawn correction history of this unit (EV_CORR): [side to move][pawn index]
@@ -1320,6 +1338,15 @@ SHARED os_syscall                   ; (test build) the probe check of every unit
 %ifndef TBVERIFY
 %ifdef WIN
 SHARED os_syscall                   ; (test build) the TT_R50 check of every unit ends the process through the Windows layer
+%endif
+%endif
+%endif
+%ifdef PAIRVERIFY
+%ifndef TBVERIFY
+%ifndef TTR50VERIFY
+%ifdef WIN
+SHARED os_syscall                   ; (test build) pair_verify of every unit ends the process through the Windows layer
+%endif
 %endif
 %endif
 %endif

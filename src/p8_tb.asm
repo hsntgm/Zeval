@@ -2907,6 +2907,14 @@ tbp_wdl_core:
 ; ply, fifty-move counter, side to move, castling, incremental scores, piece counts, occupancy); else exit code 20.  Returns the
 ; probe's eax / edx.
 tbp_verify:
+%if PAIRS_LAZY
+    cmp byte [pend], 0              ; the probe's domove adds a pending pair sum (pair_flush): add it before the snapshot, so that
+    je .pf                          ; the scores compared are the complete ones on both sides
+    push rax                        ; the probe to run (pair_flush clobbers rax rcx rdx rsi)
+    call pair_flush
+    pop rax
+.pf:
+%endif
     sub rsp, 72                     ; [rsp]: the state before (entry rsp = 8 mod 16 -> the call below starts aligned)
     mov rcx, [hashk]
     mov [rsp], rcx

@@ -75,6 +75,7 @@ if want search; then  # search and move generation invariants
   run ttr50      python3 tests/t_ttr50.py $Q
   run golden_all python3 tests/t_syzygy_off.py --golden
   run same_tree  python3 tests/prune_ab.py same build: build:-DSEE_PQD=0 build:-DPREPRUNE=0 --depth 10   # speed-only switches: the same tree
+  run same_pairs python3 tests/prune_ab.py same "build:-DEV_PAIRS=1 -DPAIRS_LAZY=0" "build:-DEV_PAIRS=1" --depth 10   # PAIRS_LAZY: the same tree
 fi
 if want eval; then  # the evaluation
   run b_ks2v     sh tests/build1.sh "$B/zeval_ks2v" -DKS2VERIFY
@@ -85,6 +86,7 @@ if want eval; then  # the evaluation
   run phash      python3 tests/t_phash.py
   run evselftest python3 tests/t_eval.py --engine "$B/zeval_one" --selftest
   run evbound    python3 tests/t_evbound.py
+  run pairs      python3 tests/t_pairs.py --quick
 fi
 if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"

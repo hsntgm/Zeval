@@ -25,6 +25,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     positions) and 30 random games give identical nodes, scores and best moves with 0, 1 and 2 helper units as without; callgrind (8 positions, 895,223
     nodes): 4,288 -> 3,888 instructions per node (pair engine 3,590 without pairs). `t_perft` with `verify` (every `domove` against `recompute_all`),
     `check_eval`, `t_eval`, `t_mirror` and `t_units` pass.
+  - `tests/t_pairs.py` (new): the lazy pair sum under a checker build (`-DPAIRVERIFY`: after every make, unmake, null move and at eval the position
+    block with the pending sum added must equal `recompute_all`, exit code 22) on roots that end with each of 85 move classes, two position commands in a
+    row, a game past the history limit, helper units and `Threads`; lazy against `-DPAIRS_LAZY=0` (eval, search); 8 deliberate faults (`-DPAIRBREAK`)
+    must be stopped. `tbp_verify` adds a pending pair sum before its snapshot (with `EV_PAIRS` a probe after a capture stopped the `-DTBVERIFY` build).
   - `check_eval.py` 0 mismatches in 4,500 positions (the Python model computes the pairs from the definition, not from the engine's table),
     `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
     switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes).

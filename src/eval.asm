@@ -6760,6 +6760,9 @@ ev_eval%1:
 ; eval -> eax = static evaluation, side-to-move view.  Preserves every register except rax, rcx, rdx, rsi.
 ; ============================================================
 eval:
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
 %if PAIRS_LAZY
     cmp byte [pend], 0
     je .pf
@@ -6841,6 +6844,9 @@ EVCODE 1
 ; eval -> eax = static evaluation, side-to-move view (EVAL_FULL = 0: material + PST + bishop pair + tempo).  clobbers rcx, rdx, rsi
 ; ============================================================
 eval:
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
 %if PAIRS_LAZY
     cmp byte [pend], 0
     je .pf

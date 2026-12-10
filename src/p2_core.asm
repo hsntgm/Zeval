@@ -217,6 +217,13 @@ init_lmr:
 ; ============================================================
 ; state recomputation (used after FEN loading and by the verifier)
 ; ============================================================
+%endif                          ; UNIT == 0 (opened again after pair_verify: with PAIRVERIFY every unit has recompute_all and pair_verify)
+%ifdef PAIRVERIFY
+%define PV_ALLUNITS 1
+%else
+%define PV_ALLUNITS 0
+%endif
+%if (UNIT == 0) || PV_ALLUNITS
 recompute_all:
 %if BB
     push rdi
@@ -294,13 +301,91 @@ recompute_all:
     mov [mgsc], r9d
     mov [egsc], r10d
     mov [phase], r11d
-%if PAIRS_LAZY
+%if PAIRS_LAZY && PAIRBREAK != 6
     mov byte [pend], 0
 %endif
 %if BB
     pop rdi
 %endif
     ret
+
+%ifdef PAIRVERIFY
+; pair_verify (test build -DPAIRVERIFY): the position block with its pending pair sum added must equal the block recompute_all builds from the
+; board; pend is 0 or 1, and 1 only after a move domove marked lazy.  The block is put back as it was (pend and the incomplete scores
+; included), so the search goes on unchanged.  Keeps every register and the flags; exit code 22 on a difference.
+%define PVBLK (pos_end - pos_start)
+pair_verify:
+    pushfq
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    cld
+%if PAIRS_LAZY
+    movzx eax, byte [pend]
+    cmp eax, 1
+    ja .bad
+    jb .inv
+    mov eax, [gply]
+    test eax, eax
+    jz .bad                         ; a pending sum without a move behind it
+    dec eax
+    shl eax, 5
+    cmp byte [ustack+rax+29], 1
+    jne .bad                        ; pending, but ustack[gply - 1] is no lazy move
+.inv:
+%endif
+    mov esi, pos_start
+    mov edi, pvsave
+    mov ecx, PVBLK / 8
+    rep movsq                       ; S = the block as it is
+%if PAIRS_LAZY
+    cmp byte [pend], 0
+    je .nf
+    call pair_flush
+.nf:
+%endif
+    mov esi, pos_start
+    mov edi, pvsave + PVBLK
+    mov ecx, PVBLK / 8
+    rep movsq                       ; T = the block with the pending sum added
+    call recompute_all
+    mov esi, pos_start
+    mov edi, pvsave + PVBLK
+    mov ecx, PVBLK / 8
+    repe cmpsq
+    jne .bad
+    mov esi, pvsave
+    mov edi, pos_start
+    mov ecx, PVBLK / 8
+    rep movsq                       ; back to S
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    popfq
+    ret
+.bad:
+%ifdef WIN
+    mov eax, 60                     ; exit -> ExitProcess
+%else
+    mov eax, 231                    ; exit_group
+%endif
+    mov edi, 22
+    syscall
+%endif
+%endif                          ; (UNIT == 0) || PV_ALLUNITS
+%if UNIT == 0
 
 verify_state:
 %if PAIRS_LAZY
@@ -1281,6 +1366,9 @@ pair_flush:
     and r10d, 7
     cmp r10d, 1
     jne .a                          ; pawn-pawn pairs are worth 0: the pawns can be left out when the mover is a pawn and nothing but a pawn is captured
+%if PAIRBREAK == 7
+    jmp .xp
+%endif
     test edi, edi
     jz .xp
     mov r10d, edi
@@ -1319,7 +1407,10 @@ pair_flush:
     sub esi, [rdi+rcx]
     test rax, rax
     jnz .lc
-.c: sub esi, r10d
+.c:
+%if PAIRBREAK != 3
+    sub esi, r10d
+%endif
     jmp .d
 .quiet:
     xor esi, esi
@@ -1409,7 +1500,10 @@ pair_flush:
 ; domove(edi = move) -> eax = 1 if the move was legal (own king not attacked)
 ; The move is ALWAYS applied; the caller must call undomove afterwards.
 domove:
-%if PAIRS_LAZY
+%ifdef PAIRVERIFY
+    call pair_verify                ; before pair_flush reads ustack[gply - 1]: a stale pend is stopped here, not by a wild read
+%endif
+%if PAIRS_LAZY && PAIRBREAK != 8
     cmp byte [pend], 0
     je .pn
     call pair_flush                 ; the position being left must carry its complete scores (they go to ustack); clobbers rax rcx rdx rsi, not rdi
@@ -1470,16 +1564,21 @@ domove:
     je .lzk
     cmp eax, 1
     jne .lzo
+%if PAIRBREAK != 4
     test r8d, r8d               ; a pawn: en passant (the code below: epsq set and 'to' = epsq) or a move to the last rank
     jz .lzp
     cmp ebp, r8d
     je .lzx
-.lzp:mov eax, ebp
+%endif
+.lzp:
+%if PAIRBREAK != 5
+    mov eax, ebp
     and eax, 0xF0
     cmp eax, 0x70
     je .lzx
     test eax, eax
     jz .lzx
+%endif
     jmp .lzo
 .lzk:mov eax, ebp            ; a king: castling moves it two squares
     sub eax, ebx
@@ -1687,6 +1786,9 @@ domove:
     mov esi, [stm]
     call attacked
     xor eax, 1
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
     pop r15
     pop r14
     pop r13
@@ -1717,7 +1819,7 @@ undomove:
     mov [mgsc], eax
     mov eax, [r11+12]
     mov [egsc], eax
-%if PAIRS_LAZY
+%if PAIRS_LAZY && PAIRBREAK != 2
     mov byte [pend], 0              ; the scores of ustack are complete (domove added the pending pair sum of the position it left before saving them)
 %endif
     mov eax, [r11+24]
@@ -1805,6 +1907,9 @@ undomove:
     BBX rsi, edx, rax, eax, r10 ; ... and goes back to the corner
 %endif
 .done:
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
 %if BB
     pop r10
 %endif
@@ -1813,7 +1918,10 @@ undomove:
     ret
 
 domove_null:
-%if PAIRS_LAZY
+%ifdef PAIRVERIFY
+    call pair_verify                ; before pair_flush reads ustack[gply - 1]: a stale pend is stopped here, not by a wild read
+%endif
+%if PAIRS_LAZY && PAIRBREAK != 1
     cmp byte [pend], 0
     je .pn
     call pair_flush                 ; ustack[gply] of the null move is not a move: the pending pair sum must be added before it
@@ -1847,6 +1955,9 @@ domove_null:
     mov dword [epsq], 0
     inc dword [halfm]
     xor dword [stm], 8
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
     ret
 
 undomove_null:
@@ -1861,6 +1972,9 @@ undomove_null:
     movzx eax, word [r11+22]
     mov [halfm], eax
     xor dword [stm], 8
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
     ret
 
 ; ============================================================
