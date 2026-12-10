@@ -294,12 +294,21 @@ recompute_all:
     mov [mgsc], r9d
     mov [egsc], r10d
     mov [phase], r11d
+%if PAIRS_LAZY
+    mov byte [pend], 0
+%endif
 %if BB
     pop rdi
 %endif
     ret
 
 verify_state:
+%if PAIRS_LAZY
+    cmp byte [pend], 0
+    je .pf
+    call pair_flush                 ; the sums to compare are the complete ones
+.pf:
+%endif
     push rbx
     push rbp
     push r12
@@ -1229,6 +1238,116 @@ pair_move:
     pop rdi
     pop rsi
     ret
+%if PAIRS_LAZY
+; pair_flush: add the pair sum of the last move to mgsc / egsc (pend = 1: domove left it out; the move was a plain move or capture, no castling, en passant or
+; promotion).  The position is the one the move produced: the board and the bitboards are current, ustack[gply - 1] holds the move (+16), the captured piece (+18)
+; and the mover (+28).  With B = the pieces the move did not touch, the change of the pair sum is  p(mover on 'to', B) - p(mover on 'from', B) - p(captured, B)
+; - v(captured on 'to', mover on 'from'): the three row sums run in one pass over B (the mover is taken off the occupancy), v is one lookup.  The same
+; integers as the immediate update of domove, in another order.  Clobbers rax, rcx, rdx and rsi; every other register is kept.
+pair_flush:
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    mov byte [pend], 0
+    mov eax, [gply]
+    dec eax
+    shl eax, 5
+    lea r11, [ustack+rax]
+    movzx ecx, word [r11+16]
+    mov edx, ecx
+    shr edx, 7
+    and edx, 127                    ; to
+    and ecx, 127                    ; from
+    movzx esi, byte [r11+28]        ; the mover (the same piece arrives: no promotion)
+    movzx edi, byte [r11+18]        ; the captured piece, 0 = none
+    mov eax, [pairra+rsi*4]
+    lea r8, [pairtab+rax]           ; row of the mover
+    mov eax, 119
+    sub eax, edx
+    lea r9, [r8+rax*4]              ; arrives on 'to':  [r9 + 1024 * b + 4 * t] = pairtab[mover][b][t - to + 119]
+    mov eax, 119
+    sub eax, ecx
+    lea r8, [r8+rax*4]              ; leaves 'from'
+    mov rax, [bbc]
+    or rax, [bbc+8]                 ; every piece, the mover on 'to' among them
+    mov r10d, edx
+    and r10d, 7
+    add r10d, edx
+    shr r10d, 1                     ; 'to' as 0..63
+    btr rax, r10                    ; B plus the captured piece's square is empty now: only B is left
+    mov r10d, esi
+    and r10d, 7
+    cmp r10d, 1
+    jne .a                          ; pawn-pawn pairs are worth 0: the pawns can be left out when the mover is a pawn and nothing but a pawn is captured
+    test edi, edi
+    jz .xp
+    mov r10d, edi
+    and r10d, 7
+    cmp r10d, 1
+    jne .a
+.xp:mov r10, [bbp+8]
+    or r10, [bbp+72]
+    not r10
+    and rax, r10
+.a: test edi, edi
+    jz .quiet
+    mov r10d, [pairra+rdi*4]        ; the captured piece: its row sums over B, and its pair with the mover on 'from'
+    lea r11, [pairtab+r10]
+    mov r10d, 119
+    sub r10d, edx
+    lea rdi, [r11+r10*4]            ; captured piece on 'to'
+    mov r10d, [pairrb+rsi*4]        ; the mover's column
+    lea r11, [r11+r10]
+    mov r10d, ecx
+    sub r10d, edx
+    movsxd r10, r10d                ; from - to is negative or positive
+    mov r10d, [r11+r10*4+119*4]     ; pairtab[captured][mover][from - to + 119]
+    xor esi, esi
+    test rax, rax
+    jz .c
+.lc:bsf rdx, rax
+    lea rcx, [rax-1]
+    and rax, rcx
+    movzx edx, byte [sq88tab+rdx]
+    movzx ecx, byte [board+rdx]
+    mov ecx, [pairrb+rcx*4]
+    lea rcx, [rcx+rdx*4]
+    add esi, [r9+rcx]
+    sub esi, [r8+rcx]
+    sub esi, [rdi+rcx]
+    test rax, rax
+    jnz .lc
+.c: sub esi, r10d
+    jmp .d
+.quiet:
+    xor esi, esi
+    test rax, rax
+    jz .d
+.lq:bsf rdx, rax
+    lea rcx, [rax-1]
+    and rax, rcx
+    movzx edx, byte [sq88tab+rdx]
+    movzx ecx, byte [board+rdx]
+    mov ecx, [pairrb+rcx*4]
+    lea rcx, [rcx+rdx*4]
+    add esi, [r9+rcx]
+    sub esi, [r8+rcx]
+    test rax, rax
+    jnz .lq
+.d: movsx edx, si
+    sub esi, edx
+    sar esi, 16
+    add [mgsc], edx
+    add [egsc], esi
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    ret
+%endif
 %endif
 %macro PREMNP 0                 ; piece = esi, square = ecx: PREM without the pair sum
     mov rdx, rsi
@@ -1290,6 +1409,12 @@ pair_move:
 ; domove(edi = move) -> eax = 1 if the move was legal (own king not attacked)
 ; The move is ALWAYS applied; the caller must call undomove afterwards.
 domove:
+%if PAIRS_LAZY
+    cmp byte [pend], 0
+    je .pn
+    call pair_flush                 ; the position being left must carry its complete scores (they go to ustack); clobbers rax rcx rdx rsi, not rdi
+.pn:
+%endif
     push rbx
     push rbp
     push r12
@@ -1337,6 +1462,34 @@ domove:
     mov eax, esi
     and eax, 8
     mov r9d, eax                ; mover colour bits
+%if PAIRS_LAZY
+    mov byte [r11+29], 0        ; 1 = this move leaves its pair sum to pair_flush: a plain move or capture (not castling, en passant, promotion)
+    mov eax, esi
+    and eax, 7
+    cmp eax, 6
+    je .lzk
+    cmp eax, 1
+    jne .lzo
+    test r8d, r8d               ; a pawn: en passant (the code below: epsq set and 'to' = epsq) or a move to the last rank
+    jz .lzp
+    cmp ebp, r8d
+    je .lzx
+.lzp:mov eax, ebp
+    and eax, 0xF0
+    cmp eax, 0x70
+    je .lzx
+    test eax, eax
+    jz .lzx
+    jmp .lzo
+.lzk:mov eax, ebp            ; a king: castling moves it two squares
+    sub eax, ebx
+    cmp eax, 2
+    je .lzx
+    cmp eax, -2
+    je .lzx
+.lzo:mov byte [r11+29], 1
+.lzx:
+%endif
     ; halfmove clock
     inc edx
     mov eax, esi
@@ -1376,6 +1529,13 @@ domove:
     mov [r11+18], dil
     mov esi, edi
     mov ecx, ebp
+%if PAIRS_LAZY
+    cmp byte [r11+29], 0
+    je .cpm
+    PREMNP                          ; the pair sum of the capture is added by pair_flush
+    jmp .moveit
+.cpm:
+%endif
     PREM
 .moveit:
     movzx esi, byte [r11+28]
@@ -1399,6 +1559,14 @@ domove:
     lea esi, [r10+2]
     or esi, r9d
 .place:
+%if PAIRS_LAZY
+    cmp byte [r11+29], 0
+    je .pme
+    mov ecx, ebp                    ; pair_flush adds the pair sum of this move
+    PADDNP
+    jmp .pmd
+.pme:
+%endif
 %if EV_PAIRS
     mov ecx, ebx                    ; esi = piece that arrives (promoted piece), edi = the mover, from ebx to ebp
     mov edx, ebp
@@ -1414,6 +1582,9 @@ domove:
 %else
     mov ecx, ebp
     PADD
+%endif
+%if PAIRS_LAZY
+.pmd:
 %endif
     movzx eax, byte [r11+28]
     and eax, 7
@@ -1498,6 +1669,10 @@ domove:
     mov [mgsc], r13d
     mov [egsc], r14d
     mov [phase], r15d
+%if PAIRS_LAZY
+    movzx eax, byte [r11+29]
+    mov [pend], al                  ; 1: the pair sum of this move is still missing in mgsc / egsc
+%endif
 %if TTPREFETCH
     mov eax, r12d                   ; start loading the transposition table bucket of the new position now (same index arithmetic as tt_probe);
     and eax, [ttmaskv]              ; the child node probes it a moment later.  A prefetch never faults, never changes the tree.
@@ -1542,6 +1717,9 @@ undomove:
     mov [mgsc], eax
     mov eax, [r11+12]
     mov [egsc], eax
+%if PAIRS_LAZY
+    mov byte [pend], 0              ; the scores of ustack are complete (domove added the pending pair sum of the position it left before saving them)
+%endif
     mov eax, [r11+24]
     mov [phase], eax
     movzx eax, byte [r11+19]
@@ -1635,6 +1813,12 @@ undomove:
     ret
 
 domove_null:
+%if PAIRS_LAZY
+    cmp byte [pend], 0
+    je .pn
+    call pair_flush                 ; ustack[gply] of the null move is not a move: the pending pair sum must be added before it
+.pn:
+%endif
     mov eax, [gply]
     shl eax, 5
     lea r11, [ustack+rax]

@@ -224,6 +224,16 @@ section .bss  align=64
 %undef EV_PAIRS
 %define EV_PAIRS 0
 %endif
+; ---- PAIRS_LAZY 1 (speed only, same tree; only with EV_PAIRS): domove leaves the pair sum of a plain move or capture out of mgsc / egsc and sets
+; ---- the unit's flag pend; eval, the next domove (and domove_null, verify_state) add it first (pair_flush).  A position that is never evaluated and
+; ---- never extended costs no pair update.  Castling, en passant and promotions are updated at once, as with 0.  0 = every move updates at once.
+%ifndef PAIRS_LAZY
+%define PAIRS_LAZY 1
+%endif
+%if !EV_PAIRS
+%undef PAIRS_LAZY
+%define PAIRS_LAZY 0
+%endif
 
 ; ---- PREPRUNE 1 (speed only, same tree): a late quiet move that LMP, futility or SEE_PQ may prune is judged by pp_ok (p2b_bb.asm), which
 ; ---- answers "legal? gives check?" from the bitboards without making the move; king moves and castling are made, tested and unmade.
@@ -1211,6 +1221,9 @@ mgsc:       resd 1
 egsc:       resd 1
 phase:      resd 1
 gply:       resd 1
+%if PAIRS_LAZY
+pend:       resq 1              ; PAIRS_LAZY: byte 0 = 1 while the pair sum of the last move is not in mgsc / egsc yet (pair_flush adds it); a qword keeps the block a multiple of 8
+%endif
 cnt:        resb 16
 %if BB
 bbp:        resq 16             ; bitboard of each piece code (1..6 white, 9..14 black)

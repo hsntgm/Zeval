@@ -18,6 +18,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     (800 games, LLR +2.9). **No SPRT at 10+0.1 or longer yet**; the gain is expected to shrink with the time control.
   - Cost: nps 0.89× (fixed 200,000 nodes, 30 positions, 11 runs); the first version, with one loop for the removal and one for the placement,
     was 0.77×. Mean |eval| +9.6 %, standard deviation +4.8 % (60,000 positions): the scale of the evaluation moved, a normalisation has not been tried.
+  - Speed: the two pair loops convert the bit index to the 0x88 square with a 64-byte table (`sq88tab`), and `PAIRS_LAZY` (1, only with `EV_PAIRS`;
+    ablation `-DPAIRS_LAZY=0`) updates the pair sum of a plain move or capture only when the position is evaluated or extended (`pair_flush`, called by
+    `eval`, `domove`, `domove_null` and `verify_state`; `pend` is in the state block that helper units copy). Castling, en passant and promotions update at once.
+    The values are the same integers added in another order, so the tree is the same: 210 positions at depth 8 (the 60 golden ones and 150 endgame
+    positions) and 30 random games give identical nodes, scores and best moves with 0, 1 and 2 helper units as without; callgrind (8 positions, 895,223
+    nodes): 4,288 -> 3,888 instructions per node (pair engine 3,590 without pairs). `t_perft` with `verify` (every `domove` against `recompute_all`),
+    `check_eval`, `t_eval`, `t_mirror` and `t_units` pass.
   - `check_eval.py` 0 mismatches in 4,500 positions (the Python model computes the pairs from the definition, not from the engine's table),
     `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
     switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes).

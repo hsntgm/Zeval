@@ -183,6 +183,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E31`. The next free number i
 | `PREPRUNE` | 1 | Legality and check test of quiet moves from bitboards before making them |
 | `SIMDPICK` | 5 | SIMD selection of the best remaining move (SSE4.1 / SSE2 chosen at start-up); same tree, +32.5 ± 13.1 (1414, 20 ms) from speed alone |
 | `INCHKHINT` | 1 | The parent passes the in-check state to the child |
+| `PAIRS_LAZY` | 1 | With `EV_PAIRS`: a plain move or capture leaves its pair sum out of `mgsc` / `egsc`; `pair_flush` adds it when `eval`, the next `domove` or `domove_null` needs the position's scores (castling, en passant and promotions update at once). Same tree; callgrind, 895,223 nodes: 4,288 -> 3,888 instructions per node |
 | `TTPREFETCH` | 1 | Prefetch of the TT bucket after a move |
 | `TT_HUGE` | 1 | Transparent huge pages for the TT (Linux) |
 | `DEV8SEARCH` | off | Reference search: turns the accepted search switches, continuation history, capture history and singular extension off (candidate `A0_DEV8`) |
