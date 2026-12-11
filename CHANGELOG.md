@@ -96,7 +96,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **`tests/prune_ab.py pawn`**: the docstring and docs section 1.5 say to run the check both ways, because the deep reference
   favours a build that searches like it.
 - **docs/README.md**, section 1.4: batch 2 points to `B2_TTH`, `B2_BEST`, `B2_PRM`, which replaced it; batch 5 to `QS_SEEM` and
-  `QS_TTSP`. Section 3: the search work left (an SPSA of T85, T86, T89, T90; the two SPRTs stopped before a decision).
+  `QS_TTSP`. Section 4: the search work left (the search constants that no SPSA run has tuned; the two SPRTs stopped before a decision).
 
 - **SEE pruning of quiet moves** (`SEE_PQ` 2, on by default; ablation `X26_noSEEPQ`): a quiet move that does not give check is
   dropped when its SEE is below −`SEE_QA` · lmrDepth² (`SEE_QA` 10, option T89 of a `-DTUNE` build), lmrDepth being the depth it would

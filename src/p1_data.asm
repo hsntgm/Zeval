@@ -94,7 +94,7 @@ section .bss  align=64
 
 ; ---- SEE (static exchange evaluation) switches.  Build time: nasm -DSEE_QS=0 ...   0 = off; all of them 0 = a search without SEE.
 %ifndef SEE_QS
-%define SEE_QS 1            ; quiescence: skip captures with SEE < 0 (never when in check)
+%define SEE_QS 1            ; quiescence: skip captures with SEE < -QS_SEEM (never when in check)
 %endif
 ; ---- QS_SEEM (default 36; 0 with DEV8SEARCH): with SEE_QS, quiescence searches a capture whose SEE is at least -QS_SEEM centipawns (0 = only
 ; ----   a capture that loses nothing).  T90 in a -DTUNE build.  With QSSEE the mark of score_moves is set only when its threshold is <= -QS_SEEM.
@@ -161,7 +161,7 @@ section .bss  align=64
 %define SEE_PC 1            ; main search: skip captures with SEE < -SEE_CM*depth^2 (non-PV, not in check, depth <= SEE_MAXD)
 %endif
 %ifndef DELTA_M
-%define DELTA_M 180         ; qsearch delta pruning: skip a capture when stand pat + captured value (+ 800 for a promotion) + DELTA_M <= alpha
+%define DELTA_M 180         ; qsearch delta pruning: skip a capture when the static eval + captured value (+ 800 for a promotion) + DELTA_M <= alpha
 %endif
 %ifndef SEE_CM
 %define SEE_CM 21
@@ -215,8 +215,9 @@ section .bss  align=64
 
 ; ---- EV_PAIRS 1 (default).  0: no piece-pair values.  1: piece-pair values: every pair of pieces on the board (pawn-pawn excluded) is worth a value that depends on the
 ; ---- two piece types, their colours and their exact relative position (src/eval.asm pairs_pf; fitted offline, written by tools/gen_pairs.py).
-; ---- The sum is kept in mgsc / egsc together with the piece-square values: PREM / PADD (src/p2_core.asm) add and remove the pairs of the piece
-; ---- they take off or put on the board.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py pair_offset).  Needs BB=1.
+; ---- The sum is kept in mgsc / egsc together with the piece-square values (src/p2_core.asm): PREM / PADD add and remove the pairs of a piece taken
+; ---- off or put on the board (pair_sum), pair_move changes the pairs of a moving piece in one pass, pair_flush adds a pending sum (PAIRS_LAZY),
+; ---- recompute_all builds the sum from scratch.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py pair_offset).  Needs BB=1.
 %ifndef EV_PAIRS
 %define EV_PAIRS 1
 %endif

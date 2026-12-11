@@ -1,16 +1,18 @@
 
 ; ============================================================================================
 ; Static evaluation.  Everything the evaluation uses lives in this file: the parameters (material, piece-square tables, the
-; terms of the full evaluation, bishop pair, tempo), init_eval and the eval routine itself.
+; terms of the full evaluation, bishop pair, tempo, the piece-pair table of EV_PAIRS), init_eval and the eval routine itself.
 ;
 ; Score of a position, White's view, then negated for Black to move and the tempo added:
-;   mg = sum of material + PST (kept incrementally in mgsc by domove)  + bishop pair  + terms of the full evaluation (mg part)
+;   mg = sum of material + PST + piece-pair values (EV_PAIRS; all kept incrementally in mgsc by domove, the pairs through pair_move /
+;        pair_flush in src/p2_core.asm)  + bishop pair  + terms of the full evaluation (mg part)
 ;   eg = the same with the endgame values
 ;   e  = trunc((64 * mg * ph + sf * eg * (24 - ph)) / 1536),  ph = min(phase, 24), sf = endgame scale 0..64 (64 = unscaled; with sf = 64
 ;        this is trunc((mg * ph + eg * (24 - ph)) / 24)).  The division is a multiplication by a reciprocal, exact for every int32 numerator
 ;        (tests/t_div.py checks the constant over the whole numerator range).
 ;   eval = (White to move ? e : -e) + TEMPO
-; Every term is LINEAR in its parameters: tuner/model.py reproduces this routine exactly (tuner/check_eval.py) and tunes all of them.
+; Every term is LINEAR in its parameters: tuner/model.py reproduces this routine exactly (tuner/check_eval.py) and tunes all of them;
+; the piece-pair values and the switches marked "not linear" below are fixed offsets or outside the model.
 ;
 ; Terms of the full evaluation (EVAL_FULL = 1, needs BB = 1), each computed for both sides, White minus Black:
 ;   mobility        knights, bishops, rooks, queens: one value per number of attacked squares that are neither occupied by an own piece nor
@@ -175,6 +177,15 @@
 ;              the pawn's span, only squares our pawns defend, none on its own file, not the square in front) and w when the square in front is
 ;              defended by us or our rook / queen stands behind the pawn.  Unsafe = attacked by them or occupied by them; with an enemy rook / queen
 ;              behind the pawn every span square is unsafe.
+;   EV_KLINES  1 (default since Zeval 1.1).  Lines against their king (second pass, attacker's view).  Files: their king's file clamped to b..g, with its two
+;              neighbours; "below" = the ranks between their king and us.  kl_open per file without a pawn of either side below their
+;              king; kl_storm per file where our pawn nearest to their king stands at most 3 ranks below it and is not blocked by their
+;              pawn; kl_heavy per rook / queen of ours on a file without their pawn below their king.  Fitted on the tuning data
+;              (Zeval 1.1): mg only.
+;   EV_PAIRS   1 (default; src/p1_data.asm; needs BB = 1; not linear: a fixed offset of the tuner, tuner/model.py pair_offset).  Piece-pair
+;              values: every pair of pieces except pawn-pawn is worth pairs_pf[kind][type][type][relative position] (kind 0 same colour,
+;              1 opposite colours; below, written by tools/gen_pairs.py), expanded by init_pairs into pairtab.  The sum lives in mgsc /
+;              egsc with material + PST, so eval only reads it (src/p2_core.asm: PREM / PADD, pair_move, pair_flush with PAIRS_LAZY).
 ;   Off by default (terms of the linear model unless noted; exact definitions: the code below and tuner/model.py, which reproduces every term):
 ;   EV_PAWNS2  more pawn terms (pawn cache part): backward, weak unopposed, weak lever, connected per rank, blocked on rank 5 / 6.
 ;   EV_SHELTER king shelter / pawn storm tables on the three files around the own king (replace the king shield; with castling rights the
@@ -184,11 +195,6 @@
 ;   EV_IMBAL   quadratic material imbalance over the piece counts of both sides (42 entries).  (pair x pair) and (bishop x pair) stay 0:
 ;              they would repeat the bishop-pair term.
 ;   EV_SPACE   space in the middlegame: safe central squares behind the own pawns, weighted by the number of own pieces.
-;   EV_KLINES  1 (default since Zeval 1.1).  Lines against their king (second pass, attacker's view).  Files: their king's file clamped to b..g, with its two
-;              neighbours; "below" = the ranks between their king and us.  kl_open per file without a pawn of either side below their
-;              king; kl_storm per file where our pawn nearest to their king stands at most 3 ranks below it and is not blocked by their
-;              pawn; kl_heavy per rook / queen of ours on a file without their pawn below their king.  Fitted on the tuning data
-;              (Zeval 1.1): mg only.
 ;   EV_INIT    initiative / complexity correction of mg and eg (not linear, outside the tuner; forced to 0 by EV_TUNEMODE).  'Almost
 ;              unwinnable' = no passed pawn, outflanking < 0 and pawns on one flank only.
 ;   EV_GRAIN   0 (default; forced to 0 by EV_TUNEMODE).  1: the tapered score is truncated to a multiple of EV_GRAINS (8) before sign and tempo.
@@ -741,8 +747,9 @@ align 16
 matmg:      dw 0,82,337,365,477,1025,0
 mateg:      dw 0,94,281,297,512,936,0
 
-; The values below were tuned with tuner/tune.py (4.8 million quiet positions: the engine's own self-play games and external sets, K 3.154,
-; prior 500, --norm-scale asm); the tables hold pst = tuned(pst + material) - material.  Fitted separately: EG2_* (tuner/fit_special.py),
+; The values below were tuned with tuner/tune.py (E33: 4.35 million quiet positions, the engine's own self-play games, external sets and the
+; pair corpus with soft labels, K 3.154, prior 300, --norm-scale asm, with the piece-pair values of EV_PAIRS as a fixed offset: the tables
+; are tuned for EV_PAIRS 1); the tables hold pst = tuned(pst + material) - material.  Fitted separately: EG2_* (tuner/fit_special.py),
 ; SC_* (tuner/fit_scale.py), IN_* (tuner/fit_init.py).  imb_* were tuned alone (--free imbalance --from-zero, prior 100).  Hand-set:
 ; KD_* (an integer search over them, with the danger table refitted, found no better set), EV_LAZYT*.
 ; (tuned by tuner/tune.py: 2026-12-10, 4347684 positions, K 3.154, prior 300, free 'pst,bp,full'; the tables below are pst = tuned(pst + material) - material, BP 15/68, tempo 18)
@@ -2991,7 +2998,8 @@ init_eval:
 ; init_pairs: expands pairs_pf into pairtab.  pairtab[a*12 + b][(t - s) + 119] (a, b = piece index 0..11: type - 1, + 6 for Black; s, t = 0x88
 ; squares of the pieces, so t - s = 16 * rank difference + file difference) = packed (mg + 65536 * eg) value of the pair, White's view:
 ;   sign(a) * pf(a -> b) + sign(b) * pf(b -> a)           sign = +1 White, -1 Black
-; with pf(x -> y) = pairs_pf[kind][type x][type y][|file difference| * 15 + (rank difference seen from the colour of x) + 7]
+; with pf(x -> y) = pairs_pf[kind][type x][type y][|file difference| * 15 + (rank difference seen from the colour of x) + 7], kind 0 when
+; x and y have the same colour, 1 when not
 init_pairs:
     push rbx
     push rbp

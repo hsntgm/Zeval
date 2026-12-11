@@ -26,7 +26,7 @@ switch that is off is not offered. In the tables below, the `T` column gives the
 | Borderline | Off. The results are close to zero; it is a candidate for a package test or a retune. |
 | Low priority | Off. No proof either way: only a 300-game screen, or a long run close to zero. |
 | Closed | Off. Clearly negative, or no signal in the data. Do not retest without a new idea. |
-| Speed | Does not change the search tree; it is measured with `tests/bench_ab.py`, not in games. |
+| Speed | Does not change the search tree; it is measured with `tests/bench_ab.py` or `tests/prune_ab.py ttd`, not in games. |
 | Diagnostic | For analysis and test builds only. |
 
 **Results** are self-play Elo against the default build of the time, with Threads 1 unless noted. They are written as
@@ -356,8 +356,8 @@ one rule. Threat ordering and the search constants of section 1.3 solve mostly t
 ### 1.5 Rules for search work
 
 - **A speed-only switch keeps the tree.** Score, nodes and move of every iteration must stay the same:
-  `python3 tests/prune_ab.py same build: build:-DNAME=0` (60 positions, depth 10). `tools/ci_invariants.sh` checks `PREPRUNE` and
-  `SEE_PQD` this way.
+  `python3 tests/prune_ab.py same build: build:-DNAME=0` (60 positions, depth 10). `tools/ci_invariants.sh` checks `PREPRUNE`,
+  `SEE_PQD` and `PAIRS_LAZY` this way.
 - **Choose on positions 1–40, report on 41–60.** A parameter of a pruning rule is chosen on positions 1–40 of
   `tests/golden_depth8.json`; the node and time numbers that are reported come from positions 41–60, which the choice did not see.
 - **Time is CPU time.** `prune_ab.py ttd`: interleaved runs (9 by default), the CPU time of the engine process, its median and
@@ -424,6 +424,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | E22 | `EV_SCMG` | The endgame scale factor acts on the mg part too, more the less material is left (`m = sf + (64 − sf) · ph / 24`); without it a draw rule (sf 0) leaves ph / 24 of the mg score | 1 | Default | +8.2 ± 9.3 (2000, 3+0.03); tactics +11 positions of the hard set; ablation `X17_NOSCMG` |
 | – | `EV_SCTIE` | The strong side of the scale factor when eg is exactly 0: the sign of mg instead of Black, so a position and its colour mirror get the same value (with 0, 934 of 5.2 million positions differed, by up to 56 cp) | 1 | Default | correctness fix: bench nodes and the depth-8 golden search unchanged; `tests/t_mirror.py` finds no asymmetry |
 | E26 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 1 | Default | +10.1 ± 10.9 (10+0.1); predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py`; ablation `X20_NOKS2` |
+| E32 | `EV_PAIRS` | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, the colours and the exact relative position (`pairs_pf`, 17,280 integers, 12,692 non-zero; fitted to reference evaluations on top of this evaluation (`CREDITS.md`), table at 70 %; written by `tools/gen_pairs.py`, expanded into `pairtab` by `init_pairs`). The sum lives in `mgsc` / `egsc`: `PREM` / `PADD` for a piece taken off or put on (`pair_sum`), one pass per move in `pair_move`, added late by `pair_flush` with `PAIRS_LAZY` (section 1.2). Not in the linear model: `tuner/model.py` `pair_offset` is a fixed offset; the tables of `src/eval.asm` were retuned with this switch on (E33). Needs `BB` 1 | 1 | Default | with the old tables, against none: fixed 20,000 nodes +81.7 ± 17.8 (1000 games); 40 ms per move +54.7 ± 20.2 (800 games, the speed cost included); 10+0.1: +46.5 ± 15.2 (1000 games, eager build before `PAIRS_LAZY`). Retuned tables, E33: +20.6 ± 9.8 at 10+0.1 against the old tables with pairs. Cost 3,590 → 3,888 instructions per node (callgrind), +144 KB `pairtab`. `check_eval` 0 mismatches, `tests/t_pairs.py`; ablation `X29_NOPAIRS` |
 
 The other numbers are not evaluation switches:
 
@@ -459,7 +460,6 @@ The other numbers are not evaluation switches:
 | `STAGED` | 1 | Staged move picking (implies `TTFIRST`): the TT move, then the good captures (generated alone), the killers (checked with `tt_pseudo`), then the full list for the rest, with the earlier picks swapped to its front as `pick()` leaves them. Same band order; the quiet moves are scored later. No stages at the root, in an exclusion search, or when `tt_pseudo` rejects the TT move | Default: +16.5 ± 9.2 Elo against `STAGED` 0 (2 × 1000 games, 3+0.03); −6.2 % instructions per node, tree size unchanged (900 positions, depth 11: +0.3 ± 1.9 %), +5.2 % nps in the tactics suite with the same solve rate (`S5_NOSTAGED` turns it off) |
 | `CAPIDX` | 1 | `score_moves` keeps the capture-history value from the SEE-threshold lookup instead of looking it up a second time (`CAPHIST` 2, `SEE_ORD`) | Speed, same search (golden identical); −1.0 % instructions |
 | `QSSEE` | 1 | Quiescence skips the second `see_ge` for a capture that `score_moves` already found to have SEE < t ≤ −`QS_SEEM` (implies `CAPIDX`; `SEE_QS`, `CAPHIST` 2, `CAP_SEEPOS` 1, no `TUNE`) | Speed, same search (golden identical); −0.3 % more instructions; both together −0.9 % time on the target machine (`S4_NOSEEREUSE` turns both off) |
-| `EV_PAIRS` | 1 | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, the colours and the exact relative position (`pairs_pf`, 17,280 integers, 12,692 non-zero; fitted to reference evaluations on top of this evaluation (`CREDITS.md`), table at 70 %). The sum lives in `mgsc` / `egsc` (`PREM` / `PADD`, one pass per move in `pair_move`). Not in the linear model: `tuner/model.py` `pair_offset` is a fixed offset; the tables of `src/eval.asm` were retuned with this switch on (E33) | Default (BB 1 only; `-DEV_PAIRS=0` is `X29_NOPAIRS`). With the old tables, against none: fixed 20,000 nodes +81.7 ± 17.8 (1000 games); 40 ms per move +54.7 ± 20.2 (800 games, the speed cost included). 10+0.1: +46.5 ± 15.2 (1000 games, old tables, eager build before `PAIRS_LAZY`). Retuned tables, E33: +20.6 ± 9.8 at 10+0.1 against the old tables with pairs. Cost 3,590 → 3,888 instructions per node (callgrind) |
 | `EV_ATTMAPS` | auto | Attack maps of both sides and the second evaluation pass; forced on by every second-pass term | – |
 | `EV_TUNEMODE` | 0 | Turns off every non-linear part (lazy, initiative, grain) for tuning builds | Diagnostic |
 | `EV_OSCALE` | 1024 | Scales the normal evaluation by N/1024 (test builds) | Diagnostic |
@@ -480,6 +480,7 @@ These are not tuned by `tuner/tune.py`:
 | Special endgames (`EV_ENDG2`) | `EG2_*` (7 constants) | `tuner/fit_special.py` | – |
 | Endgame class rules (`EV_ENDG3`) | `E3_*` (10 constants) | a least-squares fit of the scale factor to tablebase verdicts of random quiet positions per material class; the fit script is not part of the repository | – |
 | King safety core (`EV_KS2`) | `KS2_*` (28 constants, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games); the fit script is not part of the repository | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
+| Piece-pair values (`EV_PAIRS`) | `pairs_pf` (17,280 `int16`: colour kind × type × type × 120 relative positions × mg / eg; at 70 % of the fit) | an offline fit to reference evaluations (`CREDITS.md`), written by `tools/gen_pairs.py`; never changed by `tuner/apply_params.py` | – |
 
 ### 2.5 Rules for evaluation work
 
@@ -534,6 +535,7 @@ difference.
 | `TBVERIFY` | Every tablebase probe leaves the position of its thread unit as it found it: key, game ply, fifty-move counter, side to move, castling rights, incremental scores, piece counts, occupancy (exit 20; needs `SYZYGY` 1) | `tests/t_syzygy.py`, `t_tbsearch.py`, `t_tbroot.py` run with this build |
 | `TTR50VERIFY` | Every `TT_R50` decision equals a recomputation from the slack of the fifty-move rule (exit 21; needs `TT_R50` 1); console command `ttr50` counts decided scores, dropped ones and the decisions at slack 0 and −1 | `tests/t_ttr50.py` |
 | `STAGEVERIFY` | At a node that went through all stages, every move of the list was picked exactly once (exit 15 / 16) | `tests/t_staged.py` |
+| `PAIRVERIFY` | `PAIRS_LAZY`: after every make, unmake, null move and at the entry of eval, the position block with the pending pair sum added equals `recompute_all`, and the flag `pend` is valid (exit 22); `-DPAIRBREAK=1..8` adds one of eight deliberate faults for the self-test | `tests/t_pairs.py` |
 | `FORCE_SSE2` | Forces the SSE2 copy of the move pick | manual |
 
 **Test harness builds:**
@@ -583,6 +585,8 @@ subtract two readings.
 | cutNode logic (`LMR_CUT`, `NMP_CUT`, `TTCUT_COND`, IIR, ProbCut) | `CUTVERIFY` | exit code 7 |
 | `see_ge`, piece values, x-rays | `SEETEST` (`tests/t_see.py`) | mismatches against the reference exchange search |
 | King safety core (`EV_KS2`): its terms, constants or shelter cache | `KS2VERIFY` (`tests/t_ks2.py`) | any value that differs from the reference |
+| Piece-pair values: `domove` / `undomove`, `pair_move`, `pair_flush`, the pair table | `PAIRVERIFY` (`tests/t_pairs.py`, with its `PAIRBREAK` self-test), `tests/t_perft.py` with `verify` | exit code 22; a lazy build that searches differently from `-DPAIRS_LAZY=0` |
+| Quiescence SEE limit (`QS_SEEM`) or the `QSSEE` mark | `QSSEEVERIFY` (`tests/t_seereuse.py`, also `--selftest`) | exit code 14: a marked capture that `see_ge` would search |
 | Transposition table layout, store or probe | `TTPLAIN` / `TTRACE` (`tests/t_ttrace.py`), `TTFUZZ` (`tests/t_ttfuzz.py`) | torn entries, or an illegal TT move played or sent as ponder |
 | A new per-thread variable, the thread units or Lazy SMP | `UNITTEST`, `NOTT` (`tests/t_units.py`, `t_units_conc.py`), `SMPTEST` (`tests/t_smp_equiv.py`), `tests/t_smp_audit.py` | a unit that searches differently from unit 0, a helper that writes shared state |
 | Best-move vote | `VOTETEST` (`tests/t_smp_vote.py`) | the engine's choice against the written rules |
@@ -597,7 +601,7 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 
 | Symptom | First check |
 |---|---|
-| Fixed-depth node counts changed although the change should not touch the tree | `tests/t_golden.py`, then the verification build of the touched code |
+| Fixed-depth node counts changed although the change should not touch the tree | `tests/t_golden.py`, `tests/prune_ab.py same OLD NEW` (every iteration, 60 positions, depth 10), then the verification build of the touched code |
 | Crash, illegal move or illegal ponder move | `PPVERIFY` + `PICKVERIFY` + `INCHKVERIFY`, `TTFUZZ`, `tests/t_memsafety.py` |
 | Elo loss after a history or ordering change | `ORDSTAT` A/B, then `HSTAT` |
 | Tactics loss after an extension or pruning change | `SESTAT` (extensions), `PCVERIFY` (ProbCut), then `./tactics.sh ab` |
@@ -606,6 +610,7 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 | Results differ with Threads > 1 or between thread units | `tests/t_units_conc.py`, `SMPTEST`, `tests/t_smp_audit.py` |
 | Time losses or moves that use too much of the clock | `TMCDBG`, `tests/t_tmclock.py` |
 | Eval differs between engine and tuner, or by colour | `tuner/check_eval.py`, `tests/t_eval.py` |
+| Eval differs after a move and its undo, or between the lazy and the immediate pair update | `tests/t_pairs.py`, `tests/t_perft.py` with `verify` |
 
 ---
 
@@ -625,8 +630,11 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- the history malus sizes T85 (`B2_TTM`) and T86 (`B2_PRMS`) were in no SPSA run: an SPSA of them (with T89 `SEE_QA` and T90
-  `QS_SEEM`, which had no full run either), then an SPRT;
+- an SPSA on the current evaluation (E33 with `EV_PAIRS`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
+  T89 (`SEE_QA`) and T76 (`LMP_B`, which decides which moves reach the deferred SEE test of `SEE_PQ` 2), then an SPRT; after it,
+  the constants of the 23,000-game run (section 1.3) once more;
+- T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
+  the same engine); a few values compared in games (15, 36, 100) suit it better than SPSA;
 - the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them.
 
 **Borderline, for package tests or a retune:**
@@ -661,5 +669,7 @@ T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king dange
 `EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
 games) and T90 (`QS_SEEM`). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
 1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
+All of these runs predate E33 and `EV_PAIRS` (section 2.2), which changed the spread of the evaluation (`K` −8.8 %); the search
+constants were not tuned again since (section 4).
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).

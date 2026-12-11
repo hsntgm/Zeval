@@ -74,7 +74,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 |---|---|
 | `build-and-test` | Both executables; the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
-| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check with its own instrumented build (thread units, Lazy SMP, the lock-free table, move ordering, SEE, pre-make pruning, the same tree with the speed-only switches `PREPRUNE` and `SEE_PQD` off, singular extension, time curve, `TT_R50`, all golden references, king safety, evaluation speed switches, the decided band) |
+| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check with its own instrumented build (thread units, Lazy SMP, the lock-free table, move ordering, SEE, pre-make pruning, the same tree with the speed-only switches `PREPRUNE`, `SEE_PQD` and `PAIRS_LAZY` off, singular extension, time curve, `TT_R50`, all golden references, king safety, evaluation speed switches, the lazy pair sum (`t_pairs.py --quick`), the decided band) |
 | `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py` |
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 

@@ -1983,7 +1983,7 @@ qsearch:
 %error "QSSEEVERIFY is a Linux test build"
 %endif
     mov eax, 231                    ; exit_group
-    mov edi, 14                     ; a move marked "SEE < 0" that see_ge accepts
+    mov edi, 14                     ; a move marked "SEE < -QS_SEEM" that see_ge accepts
     syscall
 %endif
 .done:
