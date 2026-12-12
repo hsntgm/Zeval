@@ -83,6 +83,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- **Feature extraction about 9 times faster** (2,441 against 272 positions per second on one Linux core; the gain is larger on Windows, where
+  each file read costs more): `model.asm_defines` reads the integer `%define`s of `src/eval.asm` once and again only when the file changes.
+  The scale-factor, special-endgame and `EV_ENDG3` constants (`sc_consts`, `eg2_consts`, `e3_consts`) were read from the file for every
+  position, 18 reads of the whole source each. The features are the same (2,000 positions compared field by field, every `%define` the same).
 - **`pp_report.py`** (new, a report): is there a signal for pawn-pawn pair values, which the piece-pair table leaves out? Two layouts:
   196 slots (own / enemy partner, file difference 0 / 1, rank of the pawn, rank difference −3 .. +3) and 942 slots (every pawn pair:
   file difference 0 / 1 / 2 / 3+, both ranks, the files folded), fitted on top of the current evaluation and compared on the validation games with the pawn-structure terms refitted alone (game bootstrap, for each source file apart);

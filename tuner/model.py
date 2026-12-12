@@ -118,10 +118,26 @@ def load_cfg(asm=ASM):
     return dict(CFG)
 
 
+_DEFINES = {}
+
+
+def asm_defines(asm=ASM):
+    """every "%define NAME n" of src/eval.asm with an integer value, the first one of each name; the file is read again only when its
+    size or time stamp changes (the scale, special-endgame and EV_ENDG3 constants are read for every position)"""
+    st = os.stat(asm)
+    key = (st.st_mtime_ns, st.st_size)
+    c = _DEFINES.get(asm)
+    if c is None or c[0] != key:
+        d = {}
+        for m in re.finditer(r"^%define\s+(\w+)\s+(-?\d+)", open(asm).read(), re.M):
+            d.setdefault(m.group(1), int(m.group(2)))
+        c = _DEFINES[asm] = (key, d)
+    return c[1]
+
+
 def asm_define(name, default, asm=ASM):
     """value of "%define NAME n" in src/eval.asm (the first one)"""
-    m = re.search(r"^%define\s+" + name + r"\s+(-?\d+)", open(asm).read(), re.M)
-    return int(m.group(1)) if m else default
+    return asm_defines(asm).get(name, default)
 
 
 EV_LAZYT = asm_define("EV_LAZYT", 1000)
@@ -860,7 +876,8 @@ EG2_DEFAULT = dict(zip(EG2_NAMES, (600, 20, 10, 20, 30, 8, 4)))
 
 
 def eg2_consts():
-    return {n: asm_define(n, d) for n, d in EG2_DEFAULT.items()}
+    c = asm_defines()
+    return {n: c.get(n, d) for n, d in EG2_DEFAULT.items()}
 
 
 def spec2_class(bbw, bbb):
@@ -1021,7 +1038,8 @@ E3_DEFAULT = dict(zip(E3_NAMES, (10, 18, 64, 0, 10, 8, 18, 10, 12, 4)))
 
 def e3_consts():
     """EV_ENDG3 constants (%define E3_* of src/eval.asm)"""
-    return {n: asm_define(n, d) for n, d in E3_DEFAULT.items()}
+    c = asm_defines()
+    return {n: c.get(n, d) for n, d in E3_DEFAULT.items()}
 
 
 def kpk_probe(pawn_white, p, pk, wk, stm_pawn):
@@ -1103,7 +1121,8 @@ def scale_class2(s, o):
 
 def sc_consts():
     """EV_SCALE2 constants (%define SC_* of src/eval.asm)"""
-    return {n: asm_define(n, d) for n, d in SC_DEFAULT.items()}
+    c = asm_defines()
+    return {n: c.get(n, d) for n, d in SC_DEFAULT.items()}
 
 
 def scale_kind2(s, o, wtm=None):
