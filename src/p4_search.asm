@@ -5704,13 +5704,35 @@ think:
 %if HELPER && SMP_TMBMC && TM_INST
     mov [S_ITBEST0], eax            ; SMP_TMBMC: the helper keeps its own best-move-change count (smp_push has cleared S_TOTBMC)
 %endif
+%if ROOT_INFO && HELPER == 0
+    test eax, eax
+    jnz .hasmv
+    call in_check                   ; ROOT_INFO: no legal move: the score of the finished game, then bestmove 0000
+    test eax, eax
+    jz .i0d
+    OBS s_info0m, S_INFO0M_L+1
+    jmp .done
+.i0d:OBS s_info0d, S_INFO0D_L+1
+    jmp .done
+.hasmv:
+%else
     test eax, eax
     jz .done
+%endif
 %if HELPER == 0
     cmp edx, 1
     jne .go
     cmp dword [canstop], 0
+%if ROOT_INFO
+    je .go                          ; ROOT_INFO: a single root move is searched; under a clock for at most ROOT1_MS ms (go movetime and a
+    cmp dword [tmon], 0             ; plain go keep their time, which a later move could not use anyway)
+    je .go
+    cmp qword [hardlim], ROOT1_MS
+    jle .go
+    mov qword [hardlim], ROOT1_MS
+%else
     jne .done
+%endif
 %endif
 .go:
 %if SMP && UNIT == 0

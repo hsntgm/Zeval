@@ -1,6 +1,6 @@
 # Candidate builds for SPRT tests: NUNITS=32 NASMFLAGS="<flags>" sh build/build.sh  ->  dist/zeval.exe, copied to candidates/zeval_<NAME>.exe
 # (tools/build_candidates.sh builds all of them).  Each one is the default build with ONE change: a part switched off or a parameter changed (A1..A4, X*), the reference
-# search (A0), the material + PST evaluation (E0), or a switch that is off by default turned on (A5, E*, S*, M1).
+# search (A0), the material + PST evaluation (E0), or a switch that is off by default turned on (A5, E*, S*, M1, M2).
 # sprt_candidate.bat NAME tests zeval_NAME.exe against zeval.exe (the default):  Elo = candidate - default.  A clearly negative Elo means that the removed part helps.
 A0_DEV8: -DDEV8SEARCH
 A1_noTM: -DTM_STAB=0 -DTM_FALL=0 -DTM_INST=0 -DTM_EFFORT=0
@@ -18,6 +18,7 @@ X4_NOENDG2: -DEV_ENDG2=0
 X5_NOCONTHIST: -DCONTHIST=0
 X6_CHNOPRUNE: -DCH_PRUNE=0
 M1_CHSHARED: -DCH_SHARED=1
+M2_ROOTINFO: -DROOT_INFO=1
 X9_NOSING: -DSING=0
 X10_TTD3: -DSE_TTD=3
 X11_MIND8: -DSE_MIND=8

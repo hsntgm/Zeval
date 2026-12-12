@@ -160,6 +160,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number i
 | `SMP_ASPSTEP` | 2 | Helper k starts with aspiration half-width `ASP_W` + (k mod 8) · 2 | Default | thread diversity |
 | `SMP_POOL` | 1 | Persistent helper threads | Speed | same search |
 | `PV_FINAL` | 1 | Extra info line when the root line changed after the last one | Default | output only, no effect on the search |
+| `ROOT_INFO` | 0 | A single root move (one legal move, or one left by `searchmoves` or the tablebase ranking) is searched, so the GUI gets info lines with a real score: under a clock for at most `ROOT1_MS` (500) ms, with `go movetime` or a plain `go` for its whole time; a root without a legal move prints `info depth 0 score mate 0` (checkmate) or `info depth 0 score cp 0` (stalemate). 0: such roots get `bestmove` at once, without an info line | Low priority | UCI output; the bestmove and the search of every other root are the same (`tests/t_rootinfo.py`); costs up to `ROOT1_MS` per single-move position under a clock; candidate `M2_ROOTINFO` |
 
 **Evaluation adjustments inside the search**
 

@@ -74,6 +74,7 @@ if want search; then  # search and move generation invariants
   run tmcurve    python3 tests/t_tmcurve.py "$B/zeval_tmc"
   run tune       env ENGINE="$B/zeval_tune" python3 tests/t_tune.py
   run ttr50      python3 tests/t_ttr50.py $Q
+  run rootinfo   python3 tests/t_rootinfo.py
   run golden_all python3 tests/t_syzygy_off.py --golden
   run same_tree  python3 tests/prune_ab.py same build: build:-DSEE_PQD=0 build:-DPREPRUNE=0 --depth 10   # speed-only switches: the same tree
   run same_pairs python3 tests/prune_ab.py same build:-DPAIRS_LAZY=0 build: --depth 10   # PAIRS_LAZY: the same tree (EV_PAIRS 1 is the default)

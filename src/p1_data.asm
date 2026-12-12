@@ -69,6 +69,21 @@ default abs
 %ifndef PV_FINAL
 %define PV_FINAL 1
 %endif
+; ---- ROOT_INFO 1 (UCI output): a root with a single move (one legal move, or one left by go searchmoves or the tablebase ranking) is
+; ---- searched instead of being answered at once without an info line, so the GUI shows a real score and depth: under a clock (wtime /
+; ---- btime) for at most ROOT1_MS ms, with go movetime or a plain go for its whole time.  A root without a legal move prints
+; ---- "info depth 0 score mate 0" (checkmate) or "info depth 0 score cp 0" (stalemate) before "bestmove 0000".  The bestmove is the
+; ---- same.  0 = such roots are answered at once, without an info line.  go depth / go nodes / go infinite search a single move as before.
+%ifndef ROOT_INFO
+%define ROOT_INFO 0
+%endif
+%ifndef ROOT1_MS
+%define ROOT1_MS 500
+%endif
+%define S_INFO0M "info depth 0 score mate 0"    ; the ROOT_INFO lines of a root without a legal move (lengths for every unit)
+%define S_INFO0D "info depth 0 score cp 0"
+%strlen S_INFO0M_L S_INFO0M
+%strlen S_INFO0D_L S_INFO0D
 ; ---- SMP_VOTE 1: the bestmove of a Lazy SMP search is chosen by a vote over the root results of all threads (smp_vote, p7_units.asm)
 ; ---- instead of the main thread alone; never for "go depth".  0 = the main thread's result.
 %ifndef SMP_VOTE
@@ -1110,6 +1125,10 @@ s_tbhits:   db " tbhits 0"
 s_currmove: db " currmove "
 s_cmnum:    db " currmovenumber "
 s_ponder:   db " ponder "
+%if ROOT_INFO
+s_info0m:   db S_INFO0M,10
+s_info0d:   db S_INFO0D,10
+%endif
 s_nodes_srch: db "Nodes searched: "
 s_fenlbl:   db "Fen: "
 s_verfail:  db "VERIFY FAILED",10
@@ -1327,6 +1346,9 @@ SHARED pairtab, pairra, pairrb, sq88tab
 %endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
+%if ROOT_INFO
+SHARED s_info0m, s_info0d
+%endif
 %if SYZYGY
 SHARED tb_raw, tb_rawz, tb_decb, tb_decbn, tb_card, tb_pdx, tb_r50, tb_scard, tb_rin, tb_rsc, tb_root
 %ifdef TBVERIFY

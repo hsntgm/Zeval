@@ -109,6 +109,7 @@ probe that changes the position stops it (exit code 20).
 | `t_ttrace.py` | *build* Threads hammering one table never read a torn entry (lock-free scheme); the old scheme is shown to fail. |
 | `t_ttfuzz.py` | *build* With random moves in every table hit, no illegal move is ever played or announced as ponder. |
 | `t_hugepage.py` | Linux: the table is 2 MB aligned and backed by huge pages; resizing leaks no memory. |
+| `t_rootinfo.py` | *build* `ROOT_INFO`: the default answers a single legal move under a time limit at once without an info line; with `ROOT_INFO` 1 it is searched, under a clock for at most `ROOT1_MS` (also with `ROOT1_MS` 200), with `go movetime` and a plain `go` for their whole time, with info lines whose pv starts with the move and the same bestmove; checkmate and stalemate print `info depth 0 score mate 0` / `score cp 0`; the golden search is unchanged. |
 | `t_ttr50.py` | *build* `TT_R50`: every golden reference is reproduced with it on; a `TTR50VERIFY` build (also with `R50MATE` 0 and `SYZYGY` 1) searches mate positions at counter 0 and then, with the table kept, at counters around their limit: no decision differs from the recomputation, both edges (slack 0 kept, −1 dropped) occur, every reported mate fits the counter. `--tb DIR`: the same for tablebase scores, whose lines never pass a fifty-move draw, and every decided score at counters 96 / 99 of pawnless 6-men positions has the sign of the true value (a search to the end of the counter); a build without `TT_R50` gets some wrong. |
 
 ## Diagnostics with special builds
