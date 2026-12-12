@@ -20,6 +20,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$PART" in all|smp|search|eval|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
+[ "$PART" = tuner ] && [ $FULL = 0 ] && { echo "ci_invariants.sh: --part tuner runs only with --full (the tuner self-test); without it nothing would be checked" >&2; exit 2; }
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 cd "$ROOT" || exit 2
@@ -93,4 +94,5 @@ if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"
   run tunerself  python3 tuner/selftest.py --engine "$B/zeval_one" --build
 fi
+[ "$n" -gt 0 ] || { echo "ci_invariants.sh: part $PART: no check ran" >&2; exit 1; }
 echo "ci_invariants.sh: part $PART: $n checks passed (logs: $LOGS)"

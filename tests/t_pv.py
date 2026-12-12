@@ -179,8 +179,11 @@ for fen in ["rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", "7k
     out, ok = e.go("fen " + fen, "go depth 5", 10)
     bm = [l for l in out if l.startswith("bestmove")]
     check(len(bm) == 1 and bm[0] == "bestmove 0000", f"finished game: {bm} {out[-3:]}")
-fen = "7k/8/8/8/8/8/5q2/7K w - - 0 1"; b = chess.Board(fen)
-out, ok = e.go("fen " + fen, "go wtime 60000 btime 60000", 10); verify_search(out, b, "single")
+fen = "7k/8/8/8/8/8/6q1/7K w - - 0 1"; b = chess.Board(fen)                    # exactly one legal move (Kxg2; the queen is unprotected)
+check([m.uci() for m in b.legal_moves] == ["h1g2"], f"fixture: {fen} must have exactly one legal move")
+for go in ("go wtime 60000 btime 60000", "go movetime 100", "go depth 6"):
+    out, ok = e.go("fen " + fen, go, 10); verify_search(out, b, "single")
+    check([l for l in out if l.startswith("bestmove")][:1] == ["bestmove h1g2"], f"single legal move ({go}): bestmove h1g2: {out[-2:]}")
 print("5. mate/stalemate/single reply")
 
 # ---- 6. hashfull grows, Clear Hash empties it

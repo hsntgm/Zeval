@@ -664,8 +664,12 @@ def main():
     ENG = _eng.resolve(a.engine) if a.engine else _eng.ENGINE
     c = check_eval.engine_cfg(ENG)
     if c is not None: model.set_cfg(c)
-    for tag, name, fn in TESTS:
-        if a.only and not tag.startswith(a.only) and not (tag == "P1" and a.only.startswith(("T0", "T7"))): continue
+    sel = [t for t in TESTS if not a.only or t[0].startswith(a.only)]
+    if any(t[0] in ("T0", "T7") for t in sel) and not any(t[0] == "P1" for t in sel):      # T0 / T7 use the real data set that P1 extracts
+        sel = [t for t in TESTS if t[0] == "P1"] + sel
+    if not sel:
+        sys.exit(f"micro_tests: --only {a.only!r} matches no test (tags: {', '.join(t[0] for t in TESTS)})")
+    for tag, name, fn in sel:
         try:
             fn(); print(f"PASS {tag:3s} {name}", flush=True)
         except Exception as e:
@@ -674,7 +678,7 @@ def main():
             print(f"FAIL {tag:3s} {name}\n       -> {msg[:700]}", flush=True)
             if not isinstance(e, AssertionError): traceback.print_exc()
     for i in INFOS: print("INFO", i)
-    print(f"\n{len(TESTS) - len(FAILS)} of {len(TESTS)} passed" + (f"; FAILED: {', '.join(FAILS)}" if FAILS else ""))
+    print(f"\n{len(sel) - len(FAILS)} of {len(sel)} passed" + (f"; FAILED: {', '.join(FAILS)}" if FAILS else ""))
     sys.exit(1 if FAILS else 0)
 
 

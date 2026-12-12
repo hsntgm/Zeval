@@ -171,14 +171,21 @@ def selftest(engine_unused, n, seed):
         "black view built from the wrong king square (asymmetric full evaluation)": [("    mov [rsp+EVS+EV_KSQ], edx\n", "    mov [rsp+EVS+EV_KSQ], eax\n"),
                                                                                    ("    mov [rsp+EVS+EV_TKSQ], eax\n", "    mov [rsp+EVS+EV_TKSQ], edx\n")],
     }
+    # the incremental score update of domove lives behind the evaluation (src/p2_core.asm); test 2 (played moves against the FEN) must see a fault there
+    mutants_tail = {
+        "incremental update: a capture / removal does not reduce the game phase (domove, PREMNP)": [(
+            "    movzx eax, byte [phasew+rsi]\n    sub r15d, eax\n    dec byte [cnt+rsi]\n",
+            "    movzx eax, byte [phasew+rsi]\n    dec byte [cnt+rsi]\n")],
+    }
     ok = True
-    for name, reps in mutants.items():
-        if any(src_eval.count(a) != 1 for a, _ in reps):
+    for name, reps, in_tail in [(n, r, False) for n, r in mutants.items()] + [(n, r, True) for n, r in mutants_tail.items()]:
+        region = tail if in_tail else src_eval
+        if any(region.count(a) != 1 for a, _ in reps):
             print(f"FAIL selftest: mutation site for '{name}' not found exactly once"); ok = False; continue
-        m = src_eval
+        m = region
         for a, b in reps: m = m.replace(a, b)
         with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "m.asm"), "w").write(head + m + tail)
+            open(os.path.join(d, "m.asm"), "w").write(head + src_eval + m if in_tail else head + m + tail)
             try:
                 subprocess.run(["nasm", "-f", "elf64", os.path.join(d, "m.asm"), "-o", os.path.join(d, "m.o")], check=True)
                 subprocess.run(["ld", os.path.join(d, "m.o"), "-o", os.path.join(d, "m")], check=True)
