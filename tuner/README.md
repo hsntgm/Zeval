@@ -20,6 +20,8 @@ evaluation becomes part of the engine only after it is written into `src/eval.as
 - [Constants outside the linear model](#constants-outside-the-linear-model)
 - [Adding an evaluation term](#adding-an-evaluation-term)
 - [Troubleshooting](#troubleshooting)
+- [Piece-pair values (`EV_PAIRS`)](#piece-pair-values-ev_pairs)
+- [Pawn-pair values (offline check)](#pawn-pair-values-offline-check)
 
 ## How it works
 
@@ -77,11 +79,13 @@ Generated files go into `tuner/data/`, which git ignores.
 | `selftest.py` | Gradient check, recovery of a planted evaluation on synthetic data, apply and rebuild. |
 | `gen_data.py` | Self-play games for training data (rounds of `tests/match.py`, every engine move saved). |
 | `resolve.py` | Turns self-play games into training positions: positions searched to a fixed depth, PV played out, labelled with the game result. |
-| `extract.py` | Game files and labelled position files to a feature set (`.npz`). |
+| `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`. |
 | `tune.py` | The tuner. |
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
 | `fit_scale.py`, `fit_special.py`, `fit_init.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
+| `pairs_report.py` | Does the piece-pair table (`EV_PAIRS`) predict the results: loss with and without it, per source, game bootstrap, alpha scan. |
+| `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); `--selftest` needs no data. |
 
 ## Step 0: check the tooling
 
@@ -316,6 +320,8 @@ tuner.
 
 ## Adding an evaluation term
 
+0. Look for a signal in the data first: a fit of the candidate features on top of the current evaluation, as `pp_report.py` does for
+   pawn pairs. Without a validation gain the term is not written.
 1. In `src/eval.asm`, give the term an index after the existing ones (`%define EV_...`) and raise `EV_N`. Add its
    entries to `evp` at the same position, and count the feature in `ev_side`, or in `ev_sideb` for a term that needs the
    attack maps of both sides. The black side uses the mirrored board, so nothing is written twice.
@@ -375,3 +381,25 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   does not read (E33: 294 of 420: `mob` with `EV_PINS`, `king` / `kdanger` with `EV_KS2`, and every switch that is off): they only change by
   the `--norm-scale` factor. Run `pairs_report.py` first: on result data from other engines the table is worse at alpha 1 (alpha 0.25 fits best,
   196,381 positions of depth-12 games) and on own self-play it helps (start loss 0.058169 → 0.057134 on the E33 mix).
+
+## Pawn-pair values (offline check)
+
+The piece-pair table has no pawn-pawn pairs: its key, the relative position of the two pieces, would let two enemy pawns cancel, and the
+fitter that made it left them out. `pp_report.py` measures, before any engine code, whether a pawn-pair table would add to the current
+evaluation, in two layouts, each slot with an mg and an eg value, fitted on the training games on top of the current evaluation (K fixed):
+layout 1, 196 slots (own / enemy partner, file difference 0 / 1, rank 2 .. 7 of the pawn seen from its side, rank difference −3 .. +3);
+layout 2, 942 slots (every pawn pair of the board: file difference 0, 1, 2 or more, the ranks of both pawns, the files folded by the
+left-right mirror), the shape of the pawn-pair input of large evaluation networks. It compares the fits on the validation games, with a
+game bootstrap, for all positions and for each source file apart: A the four pawn-structure terms of the model refitted alone (the
+control), B / D the table of layout 1 / 2 alone, C / E the table with those terms. The gain of a layout is C − A or E − A.
+
+```sh
+python3 tuner/extract.py tuner/data/pp.npz --sources tuner/data/pp.csv --pawns --cache-dir tuner/data/cache_pp
+python3 tuner/pp_report.py tuner/data/pp.npz --out tuner/data/pp.json        # --layout 1 / 2 / both, --max-n 2000000, --l2 to regularise more
+python3 tuner/pp_report.py --selftest                                         # the vectorised features against the plain definition
+```
+
+A gain that is negative with an interval that excludes 0 on the own games as well as on the other sources is a reason to write the
+term (section "Adding an evaluation term"); for scale, the E33 retune moved the validation loss by −0.00073. Soft labels (a reference
+engine's evaluation, `sf_soft_*.epd`) and game results are different targets, so the sources are read apart; the soft-label file has
+`game=` tags too, which is why the report splits by file and not by `game=` groups.

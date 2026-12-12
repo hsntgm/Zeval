@@ -28,7 +28,9 @@ Filters for game data (quiet positions only, as the Texel method needs):
 Labelled EPD files are NOT filtered further unless asked (public labelled datasets are normally already quiet): --filter-in-check / --qsearch need python-chess.
 
 Stored per position: sparse (white - black) feature counts (piece-square entries, bishop pair, terms of the full evaluation), phase, side to move, label (White's view, 0 / 0.5 / 1), the engine's
-white-view cp score (NaN for EPD data), a group id (a game, or a single position) used to split train / validation."""
+white-view cp score (NaN for EPD data), a group id (a game, or a single position) used to split train / validation.
+--pawns also stores the pawn bitboards of both sides (wpawn / bpawn, uint64, bit = rank * 8 + file, a1 = 0) and the source file of each position
+(src, an index into src_names), for studies of pawn terms that are not in the model yet (tuner/pp_report.py); tune.py ignores them."""
 import argparse, hashlib, json, os, random, re, sys, time
 from multiprocessing import Pool
 import numpy as np
@@ -123,9 +125,10 @@ def qsearch_leaf(board):
 
 
 class Acc:
-    def __init__(self):
+    def __init__(self, pawns=False):
         self.lens = []; self.idx = []; self.val = []; self.phase = []; self.stm = []; self.y = []; self.cp = []; self.grp = []; self.h = []; self.sf = []
         self.ks2mg = []; self.ks2eg = []; self.pmg = []; self.peg = []
+        self.pawns = pawns; self.wp = []; self.bp = []
 
     def add(self, fen, y, cp, grp):
         """False (nothing stored) for a position of a special evaluation: it is outside the linear model"""
@@ -137,14 +140,34 @@ class Acc:
         self.h.append(key_hash(fen)); self.sf.append(F.sf)
         self.ks2mg.append(F.ks2[0] + F.ks2[2]); self.ks2eg.append(F.ks2[1] + F.ks2[3])
         self.pmg.append(F.po[0]); self.peg.append(F.po[1])
+        if self.pawns:
+            w, b = pawn_bitboards(fen); self.wp.append(w); self.bp.append(b)
         return True
 
     def arrays(self):
-        return {"lens": np.array(self.lens, np.int32), "indices": np.array(self.idx, np.int16), "data": np.array(self.val, np.int16),
+        out = {"lens": np.array(self.lens, np.int32), "indices": np.array(self.idx, np.int16), "data": np.array(self.val, np.int16),
                 "phase": np.array(self.phase, np.uint8), "stm": np.array(self.stm, np.int8), "y": np.array(self.y, np.float32),
                 "cp": np.array(self.cp, np.float32), "group": np.array(self.grp, np.int64), "hash": np.array(self.h, np.uint64),
                 "sf": np.array(self.sf, np.uint8), "ks2mg": np.array(self.ks2mg, np.int32), "ks2eg": np.array(self.ks2eg, np.int32),
                 "pmg": np.array(self.pmg, np.int32), "peg": np.array(self.peg, np.int32)}
+        if self.pawns:
+            out["wpawn"] = np.array(self.wp, np.uint64); out["bpawn"] = np.array(self.bp, np.uint64)
+        return out
+
+
+def pawn_bitboards(fen):
+    """(white pawns, black pawns) of the placement field as uint64 bitboards, bit = rank * 8 + file (a1 = 0)"""
+    w = b = 0; r = 7; f = 0
+    for ch in fen.split(" ", 1)[0]:
+        if ch == "/":
+            r -= 1; f = 0
+        elif ch.isdigit():
+            f += int(ch)
+        else:
+            if ch == "P": w |= 1 << (r * 8 + f)
+            elif ch == "p": b |= 1 << (r * 8 + f)
+            f += 1
+    return w, b
 
 
 def npieces(fen):
@@ -157,7 +180,7 @@ def npieces(fen):
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
@@ -195,7 +218,7 @@ def work_games(args):
 def work_epd(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(); st = dict(bad=0, small=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False)); st = dict(bad=0, small=0, kept=0, special=0)
     for li, line in enumerate(lines):
         f = line.split(None, 4)
         if len(f) < 4:
@@ -245,6 +268,8 @@ def work_epd_cached(args):
     lines, base_group, o, cdir, stamp = args
     h = hashlib.sha1(stamp.encode())
     h.update(repr(sorted((k, o[k]) for k in ("cfg", "min_pieces", "stm", "qsearch", "filter_check"))).encode())
+    if o.get("pawns"):
+        h.update(b"pawns")                                          # a chunk without the pawn bitboards keeps its old key
     for ln in lines:
         h.update(ln.encode("utf-8", "replace")); h.update(b"\n")
     fn = os.path.join(cdir, h.hexdigest() + ".npz")
@@ -297,6 +322,7 @@ def main():
     ap.add_argument("--keep-noisy", action="store_true", help="game data: do not drop positions whose chosen move is a capture / check; resolve them with the capture-only quiescence search instead (python-chess).  "
                     "Keeping such hard positions can improve the tuned eval; default off (positions are dropped)")
     ap.add_argument("--filter-in-check", action="store_true", help="EPD data: drop positions where the side to move is in check (python-chess)")
+    ap.add_argument("--pawns", action="store_true", help="also store the pawn bitboards (wpawn / bpawn) and the source of each position for tuner/pp_report.py")
     a = ap.parse_args()
     model.set_switches(a.switches)
     print(f"evaluation switches: {model.cfg_text()}")
@@ -313,10 +339,10 @@ def main():
     stamp = code_stamp() if a.cache_dir else ""
     with Pool(a.workers) as pool:
         base = 0
-        for path, stm, limit in srcs:
+        for si, (path, stm, limit) in enumerate(srcs):
             is_games = path.endswith(".jsonl") or path.endswith(".json")
             o = dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
-                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy)
+                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns)
             jobs = []
             for ch in chunks(path, 400 if is_games else 20000, limit):
                 jobs.append((ch, base, o)); base += len(ch)
@@ -326,6 +352,8 @@ def main():
                 jobs = [(ch, b, o, a.cache_dir, stamp) for ch, b, o in jobs]; fn = work_epd_cached
             n = 0
             for arr, st in pool.imap(fn, jobs):
+                if a.pawns:
+                    arr["src"] = np.full(len(arr["y"]), si, np.uint8)      # the source of each position, for per-source reports
                 parts.append(arr); n += len(arr["y"])
                 for k, v in st.items(): tot[k] = tot.get(k, 0) + v
             print(f"{path}: {n} positions  [{time.time() - t0:.0f}s]", flush=True)
@@ -354,6 +382,9 @@ def main():
         out["ks2mg"] = cat["ks2mg"][first]; out["ks2eg"] = cat["ks2eg"][first]
     if model.CFG.get("EV_PAIRS"):                                       # the EV_PAIRS offset (mg, eg; White's view), outside the linear model
         out["pmg"] = cat["pmg"][first]; out["peg"] = cat["peg"][first]
+    if a.pawns:
+        out["wpawn"] = cat["wpawn"][first]; out["bpawn"] = cat["bpawn"][first]
+        out["src"] = cat["src"][first]; out["src_names"] = np.array([os.path.basename(p) for p, _, _ in srcs])
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])
     print(f"stats: {tot}")

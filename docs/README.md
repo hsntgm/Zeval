@@ -646,7 +646,9 @@ All of these have only short time control or screening results; E31 has no game 
 **Evaluation ideas with a signal in the tuning data but no term or test yet:**
 
 - passed pawns on rank 5 and beyond in the middlegame (+24 cp mg in a data fit);
-- protected, connected and blockaded passers (8 .. 14 cp, small; a rook or queen behind a passer is part of `EV_PASSED2`, on).
+- protected, connected and blockaded passers (8 .. 14 cp, small; a rook or queen behind a passer is part of `EV_PASSED2`, on);
+- pawn-pawn pair values (the piece-pair table of E32 leaves pawn pairs out): `tuner/pp_report.py` measures the signal of two table
+  layouts on top of the current evaluation; not run on the full data yet.
 
 **Missing endgame knowledge:**
 

@@ -65,6 +65,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- **`pp_report.py`** (new, a report): is there a signal for pawn-pawn pair values, which the piece-pair table leaves out? Two layouts:
+  196 slots (own / enemy partner, file difference 0 / 1, rank of the pawn, rank difference −3 .. +3) and 942 slots (every pawn pair:
+  file difference 0 / 1 / 2 / 3+, both ranks, the files folded), fitted on top of the current evaluation and compared on the validation games with the pawn-structure terms refitted alone (game bootstrap, for each source file apart);
+  `--selftest` checks the vectorised features against the plain definition. `extract.py --pawns` stores the pawn bitboards and the
+  source file of each position it needs; without the option the output is unchanged.
 - **`EV_PAIRS` in the model:** the piece-pair table is a fixed offset per position like `EV_KS2` (`model.pair_offset`, now vectorised;
   `pair_offset_ref` is the plain-loop definition). `eval_sums`, `fen_features` (the stored scale factor), `extract.py` (`pmg` / `peg`),
   `tune.py` (`Data.off`, `--norm-scale`, K), `fit_scale.py` and `fit_init.py` (their caches now record the switches) see the same evaluation as
