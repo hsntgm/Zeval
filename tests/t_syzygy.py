@@ -152,7 +152,8 @@ def raw_class(args):
     eng, tbdir, name, n, seed = args
     fens = random_positions(name, n, seed)
     tb = chess.syzygy.open_tablebase(tbdir)
-    ref = [tb.probe_wdl_table(chess.Board(f)) for f in fens]
+    probe = getattr(tb, "probe_wdl_table", None) or tb._probe_wdl_table      # python-chess 2.0 made it private
+    ref = [probe(chess.Board(f)) for f in fens]
     cmds = ["setoption name SyzygyPath value " + tbdir]
     for f in fens:
         cmds += ["position fen " + f, "tbraw"]
@@ -169,13 +170,14 @@ def dtz_class(args):
     eng, tbdir, name, n, seed = args
     fens = random_positions(name, n, seed)
     tb = chess.syzygy.open_tablebase(tbdir)
+    probe = getattr(tb, "probe_dtz_table", None) or tb._probe_dtz_table      # python-chess 2.0 made it private
     ref = []
     cmds = ["setoption name SyzygyPath value " + tbdir]
     for f in fens:
         bd = chess.Board(f)
         cmds.append("position fen " + f)
         for w in (-2, -1, 1, 2):
-            v, ok = tb.probe_dtz_table(bd, w)
+            v, ok = probe(bd, w)
             ref.append((f, w, "other" if ok == -1 else str(v)))
             cmds.append(f"tbrawz {w}")
     got = [ln.split()[1] for ln in run(eng, cmds, timeout=3600) if ln.startswith("tbrawz ")]
