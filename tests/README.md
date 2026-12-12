@@ -41,7 +41,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | `t_identical.py` | Two builds (e.g. Linux and Windows) give identical search output on the same positions. |
 | `t_perft.py` | Move generation against python-chess (divide, 400 positions), plus the published perft totals of the six standard positions. |
 | `t_ttage.py` | 130 identical searches in one process give identical trees (regression test for the table age counter). |
-| `t_phash.py` | *build* The pawn cache and attack-map variants of the evaluation search the same trees as the default. |
+| `t_phash.py` | *build* Without the pawn cache (`-DEV_PHASH=0`; the default has it, with `EV_PPAIRS`), with the attack maps and with a 16-entry cache the evaluation searches the same trees as the default. |
 | `t_ppairs.py` | *build* `EV_PPAIRS` with random pawn-pair values written into a copy of the source: `check_eval.py` 0 mismatches with and without the pawn cache, colour mirror, the same tree with the cache of 2^13 and of 16 entries as without it; `-DPPBREAK=1..3` (three deliberate faults) must be caught. |
 
 ## UCI protocol and robustness

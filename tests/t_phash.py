@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """The pawn cache (src/eval.asm, EV_PHASH) and the attack maps (EV_ATTMAPS) do not change the search.
 
-Builds three single-unit engines with tests/build1.sh (needs nasm + ld, Linux): the default, -DEV_PHASH=1 and -DEV_PHASH=1 -DEV_ATTMAPS=1 -DEVALPROF,
-runs the golden searches of tests/golden_depth8.json with each and requires the same node counts and best moves (t_golden.py: IDENTICAL),
-then prints the pawn cache probes / hits of a depth-12 search from the start position (console command "evalprof").
-A second, smaller cache (-DEV_PHBITS=4: 16 entries, many collisions and replacements) must give the same result too.
+Builds four single-unit engines with tests/build1.sh (needs nasm + ld, Linux): the default (the pawn cache is on with EV_PPAIRS),
+-DEV_PHASH=0 (no cache), -DEV_ATTMAPS=1 -DEVALPROF and -DEV_PHBITS=4 (16 entries, many collisions and replacements), runs the golden
+searches of tests/golden_depth8.json with each and requires the same node counts and best moves (t_golden.py: IDENTICAL), then prints the
+pawn cache probes / hits of a depth-12 search from the start position (console command "evalprof").
 usage: python3 tests/t_phash.py            about 1-2 minutes.   Exit code 0 = PASSED, 1 = a build differs, 2 = nasm / ld missing."""
 import os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not (shutil.which("nasm") and shutil.which("ld")):
     print("SKIP t_phash: nasm / ld not found"); sys.exit(2)
-VARIANTS = [("default", []), ("phash", ["-DEV_PHASH=1"]), ("phash+maps", ["-DEV_PHASH=1", "-DEV_ATTMAPS=1", "-DEVALPROF"]),
-            ("phash16", ["-DEV_PHASH=1", "-DEV_PHBITS=4"])]
+VARIANTS = [("default", []), ("nophash", ["-DEV_PHASH=0"]), ("maps", ["-DEV_ATTMAPS=1", "-DEVALPROF"]), ("phash16", ["-DEV_PHBITS=4"])]
 ok = True
 with tempfile.TemporaryDirectory() as d:
     for name, flags in VARIANTS:

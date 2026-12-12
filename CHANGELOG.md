@@ -90,6 +90,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     cache alone −0.8 % time, with the pawn pairs 0.0 %, the pairs without the cache +9.3 %.
   - Golden references re-recorded (all 14 files; the PST changed, so the builds without the full evaluation too; default 2,072,136 →
     2,048,504 nodes). `check_eval` 0 mismatches (3,030 positions with endgames), `tests/t_ppairs.py` passed.
+  - `tests/t_phash.py`: the default has the pawn cache now, so it compares the default with `-DEV_PHASH=0`, the attack maps and a 16-entry
+    cache; `candidates/FLAGS.txt`: `S2_PHASH` (the default now) is replaced by the ablation `S2_NOPHASH`.
   - `tests/t_ttr50.py`: search depth 22 → 24; with the new tables the rook mate of one of its positions (mate in 12) is found at depth 23
     instead of 21.
   - `candidates/FLAGS.txt`: `E34_PPAIRS` (the default now) is replaced by the ablation `X30_NOPPAIRS`. `README.md`, `CREDITS.md`: the pawn-pair
