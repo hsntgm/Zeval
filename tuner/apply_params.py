@@ -3,7 +3,7 @@
 the full evaluation), the ppv table (the pawn-pair values of EV_PPAIRS) and the BP_MG / BP_EG / TEMPO defaults.  The material tables (matmg / mateg) are NOT touched: tune.py optimises
 "pst + material" and returns pst = merged - material.
 
-usage:  python3 tuner/apply_params.py params.json                  patch src/eval.asm IN PLACE (the original is saved once as tuner/eval.asm.orig)
+usage:  python3 tuner/apply_params.py params.json                  patch src/eval.asm IN PLACE (the original is saved as tuner/eval.asm.orig)
         python3 tuner/apply_params.py params.json --out-dir X      write X/eval.asm instead, src/ stays untouched
         python3 tuner/apply_params.py --revert                     put the saved original back
         --force                                                    apply although the safety gate refuses (see below)
@@ -14,12 +14,19 @@ SAFETY GATE: params.json is refused (nothing is written) unless
   * the mean |eval| did not collapse or explode (tuned / asm within 0.5 .. 2.0).
 The gate only protects against broken output; whether a tuned eval is BETTER is decided by the SPRT alone.
 Afterwards: rebuild (build/build.bat on Windows, sh build/build.sh on Linux) and run  python3 tuner/check_eval.py --engine <new exe>
-(the written tables are read back from the file and compared with the intended values first)."""
-import argparse, json, os, re, shutil, sys, time
+(the written tables are read back from the file and compared with the intended values first).
+Backup: an in-place patch saves the source as tuner/eval.asm.orig unless the source is exactly the file that the last in-place patch wrote
+(its SHA-256 is kept in tuner/eval.asm.orig.written): applying a second params.json on top of the first keeps the original, while a source
+that changed since (edited, updated by git) becomes the new original.  --revert restores the saved original."""
+import argparse, hashlib, json, os, re, shutil, sys, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def rows(vals):
@@ -78,9 +85,12 @@ def main():
     ap.add_argument("--force", action="store_true", help="apply although the safety gate refuses")
     a = ap.parse_args()
     backup = os.path.join(HERE, "eval.asm.orig")
+    written = backup + ".written"                                          # SHA-256 of the file the last in-place patch wrote
     if a.revert:
         if not os.path.exists(backup): raise SystemExit("no saved original")
-        shutil.copyfile(backup, a.src); print("restored", a.src); return
+        shutil.copyfile(backup, a.src)
+        if os.path.exists(written): os.remove(written)
+        print("restored", a.src); return
     if not a.params: ap.error("params.json needed")
     try:
         P = json.load(open(a.params))
@@ -120,8 +130,13 @@ def main():
         os.makedirs(a.out_dir, exist_ok=True); dst = os.path.join(a.out_dir, "eval.asm")
     else:
         dst = a.src
-        if not os.path.exists(backup): shutil.copyfile(a.src, backup)
+        last = open(written).read().strip() if os.path.exists(written) else ""
+        if not os.path.exists(backup) or last != sha256(src):
+            shutil.copyfile(a.src, backup)                                 # not the output of the last patch: this source is the original
+            print(f"apply_params: original saved as {backup}")
     open(dst, "w").write(new)
+    if not a.out_dir:
+        open(written, "w").write(sha256(new) + "\n")
     # read back and compare
     t = model.load_tables(dst)
     ok = all(np.array_equal(t[k], tab[k]) for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg")) and all(t[k] == tab[k] for k in ("bp_mg", "bp_eg", "tempo"))

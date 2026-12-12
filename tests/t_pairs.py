@@ -175,7 +175,7 @@ def gen_class_roots(starts, rng, per):
     budget = 40000
     while budget > 0 and any(len(v) < per for v in got.values()):
         budget -= 1
-        f = rng.choice(starts); b = chess.Board(f); mv = []; prev = None
+        f = rng.choice(starts); b = chess.Board(f); mv = []; prev = None; prev_cap = False
         for ply in range(rng.randint(1, 60)):
             legal = list(b.legal_moves)
             if not legal: break

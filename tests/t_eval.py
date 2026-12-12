@@ -16,7 +16,8 @@ needs python-chess.  New eval terms must keep tests 1-3 green; an asymmetric ter
 import argparse, os, random, re, shlex, subprocess, sys, tempfile
 import chess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve
+import _eng
+from _eng import resolve
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -200,7 +201,7 @@ if __name__ == "__main__":
     ap.add_argument("--selftest", action="store_true", help="also check that deliberately broken evals are caught (needs nasm, ld)")
     a = ap.parse_args()
     if a.tempo is not None: TEMPO = a.tempo
-    engine = resolve(a.engine) if a.engine else ENGINE
+    engine = resolve(a.engine) if a.engine else _eng.ENGINE
     ok = run_all(engine, a.n, a.seed)
     if a.selftest:
         ok = selftest(engine, min(a.n, 600), a.seed) and ok

@@ -242,8 +242,10 @@ python3 tests/t_eval.py --engine zeval_tuned               # symmetry, increment
 
 `--force` overrides the gate. The gate only stops broken output; it says nothing about strength.
 
-`--out-dir DIR` writes `DIR/eval.asm` and leaves `src/` alone. `--revert` restores the saved original. The backup is made
-only once, so delete `tuner/eval.asm.orig` before you tune a newer version of the source.
+`--out-dir DIR` writes `DIR/eval.asm` and leaves `src/` alone. `--revert` restores the saved original. An in-place patch saves
+the source as `tuner/eval.asm.orig` unless the source is exactly the file the last in-place patch wrote (its SHA-256 is kept in
+`tuner/eval.asm.orig.written`): a second patch on top of the first keeps the original, and a source that changed since (edited,
+updated by git) becomes the new original.
 
 The evaluation changed, so `tests/t_golden.py` will now report differences. That is expected. Re-record the reference
 only when the tuned values become the default:
@@ -360,9 +362,9 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   reference therefore include the pairs: `--norm-scale asm` means the mean|eval| of the START tables **with** the pair table. For a
   game-tested scale reference give the number (`--norm-scale CP`) measured on the engine build the search margins were tuned with.
 - `tune.py` prints the start validation loss with and without the pair table (same K).
-- K is fitted on the start eval (tables + pairs) unless `--k` is given; pass the same `--k` to `fit_scale.py`, `fit_init.py`, `fit_special.py`
-  and `eg_report.py` (their default is the fixed 3.1544, the K of the tables before E33; on the E34 tables K is 2.876). The prior pulls the
-  parameters towards the START tables.
+- K is fitted on the start eval (tables + pairs) unless `--k` is given. `fit_scale.py`, `fit_init.py`, `fit_special.py` and `eg_report.py`
+  take a fixed K: by default `model.K_TUNE` (2.876, the K that `tune.py` fitted on the start tables of the E34 retune; set it to the K of the
+  next retune). The prior pulls the parameters towards the START tables.
 - `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use an engine built with the same switches as the data (the default build has `EV_PAIRS` on). Their `--cache` files record the
   switches; a cache made with other switches is refused (delete it).
 - `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the

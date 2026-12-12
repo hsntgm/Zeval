@@ -40,8 +40,9 @@ NO_ENGINE = ("no engine found (zeval / zeval.exe in this folder, the root of the
              "  (Windows: build\\build.bat), or set ENGINE")
 _ENGINE = None
 def __getattr__(name):
-    """ENGINE (module attribute) is resolved when a script first asks for it (from _eng import ENGINE).  A script that is given its engines
-    (match.py, tools/spsa.py and their worker processes) never asks, so it prints no note about a missing default engine."""
+    """ENGINE (module attribute) is resolved when a script first asks for it (from _eng import ENGINE, or _eng.ENGINE).  A script that is
+    given its engine (match.py, tools/spsa.py and their worker processes; a script with --engine or an engine argument reads _eng.ENGINE only
+    when none is given) never asks, so it prints no note about a missing default engine."""
     global _ENGINE
     if name != "ENGINE":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

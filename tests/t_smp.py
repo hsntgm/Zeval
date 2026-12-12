@@ -36,13 +36,14 @@ stop, or waiting threads that spin, use far more (measured: a pool whose 31 wait
 import os, re, subprocess, sys, time
 import chess, shlex
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import LineReader, EngineGone, default_engine      # timed reads: a hung engine hits the timeouts below
+from _eng import LineReader, EngineGone, default_engine, need_engine      # timed reads: a hung engine hits the timeouts below
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _pos = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--pool"]
 FORCE_PSUTIL = "--psutil" in sys.argv
 EXE = _pos[0] if _pos else default_engine()
 CMD = [EXE] if os.path.exists(EXE) else shlex.split(EXE, posix=(os.name != "nt"))     # a path, or a command line such as "wine zeval.exe"
+need_engine(CMD)                                         # a missing engine: one ERROR line, exit code 2
 WIN = EXE.lower().endswith(".exe") or os.environ.get("SMP_WIN") == "1" or os.name == "nt"
 BASE = 1 if WIN else 0                                   # zeval.exe: + the stdin reader thread
 PROC = os.path.isdir("/proc/self/task") and not FORCE_PSUTIL     # thread counting through /proc (Linux, Wine)

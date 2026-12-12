@@ -16,8 +16,9 @@ Exit code 0 = no difference, 1 = difference, 2 = the engine crashed / hung / was
 import subprocess, sys, re, os
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve, expect, finish, start
-eng = resolve(sys.argv[1]) if len(sys.argv) > 1 else ENGINE
+import _eng
+from _eng import resolve, expect, finish, start
+eng = resolve(sys.argv[1]) if len(sys.argv) > 1 else _eng.ENGINE
 FEN = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"
 RUNS = 130
 p = start(eng)

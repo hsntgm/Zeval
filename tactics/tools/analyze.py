@@ -36,7 +36,7 @@ def boot(ks, A, B, n=4000, seed=1):
     rnd = random.Random(seed); d = [int(R[A][k]["solved"]) - int(R[B][k]["solved"]) for k in ks]; m = len(d)
     xs = sorted(sum(rnd.choice(d) for _ in range(m)) / m * 100 for _ in range(n)); return xs[int(.025*n)], xs[int(.975*n)]
 def classify(r):
-    b = chess.Board(r["fen"]); mv = chess.Move.from_uci((r["bm"] or r["am"])[0]); cls = []
+    b = chess.Board(r["fen"]); mv = chess.Move.from_uci((r["bm"] or r["am"])[0])
     if not r["bm"]: return "avoid(am)"
     if mv.promotion: return "promotion"
     if b.is_capture(mv): c = "capture"

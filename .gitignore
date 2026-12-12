@@ -32,6 +32,7 @@ verify_*_result*.txt
 tuner/data/*
 !tuner/data/.gitkeep
 tuner/eval.asm.orig
+tuner/eval.asm.orig.written
 
 # local test builds
 zeval_tuned.exe

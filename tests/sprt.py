@@ -134,7 +134,6 @@ def selftest(runs=400):
     b = pentanomial_llr(c[::-1], -10, 5)
     check("antisymmetry under colour of result", abs(a + b) < 1e-9, f"{a:.9f} {b:.9f}")
     # 3. data that sit exactly on the H1 mean favour H1, data on the H0 mean favour H0
-    s1 = logistic(10)
     n = 4000
     pr = _pair_probs(10, 0.4)
     c1 = [round(n * q) for q in pr]

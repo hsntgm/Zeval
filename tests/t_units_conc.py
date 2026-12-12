@@ -82,7 +82,7 @@ def compare(exe, poss, depth, n, reps, label, quiet=False):
             cmds += ["ucinewgame", f"setoption name ConcOnly value {k}", f"position {p}", f"go depth {depth}"]
         cmds += ["setoption name ConcOnly value 99", f"setoption name Conc value {n}"]
         for _ in range(reps): cmds += ["ucinewgame", f"position {p}", f"go depth {depth}"]
-        cmds += [f"setoption name Conc value 0"]
+        cmds += ["setoption name Conc value 0"]
     runs, rc = run_engine(exe, cmds, 900)
     if runs is None:
         if quiet: return False, "engine hung"

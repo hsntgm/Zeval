@@ -26,7 +26,8 @@ import argparse, json, os, random, re, subprocess, sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve
+import _eng
+from _eng import resolve
 
 CHUNK = 50000
 SETS = ["KPk", "KPPk", "KPkp", "KPPkp", "KPPPk", "KPPkpp", "KNPk", "KBPk", "KBNk", "KBBk", "KNNk", "KBkn", "KRkp", "KQkp", "KRkb", "KRkn",
@@ -118,7 +119,7 @@ def main():
     ap.add_argument("--opt", action="append", default=[])
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
-    engine = resolve(a.engine) if a.engine else ENGINE
+    engine = resolve(a.engine) if a.engine else _eng.ENGINE
     opts = [o.split("=", 1) for o in a.opt]
     endgame = a.endgame or (0 if a.files else 300)
     fens = read_positions(a.files) + (endgames(endgame, a.seed) if endgame else [])

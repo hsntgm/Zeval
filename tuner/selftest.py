@@ -18,7 +18,8 @@ import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import model, tune
-from _eng import ENGINE, resolve
+import _eng
+from _eng import resolve
 from scipy.special import expit
 
 PKG = os.path.dirname(HERE)
@@ -119,7 +120,6 @@ def synth(n, workdir, seed=9):
     truth += delta
     fens = games_positions(n, seed)
     Ktrue = 2.0
-    X = []
     ev = []
     for f in fens:
         F = model.fen_features(f)
@@ -242,7 +242,7 @@ def t_gate(workdir):
     old = {"tables": {}}
     check(bool(apply_params.gate(old, None)), "gate: a params.json without baseline (old tuner) is refused")
     # through the CLI: refused -> src untouched; --force -> written
-    t = model.load_tables(); src = open(model.ASM).read()
+    t = model.load_tables()
     tab = {k: (t[k].tolist() if isinstance(t[k], np.ndarray) else t[k]) for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg", "bp_mg", "bp_eg", "tempo")}
     pj = os.path.join(workdir, "refuse.json"); json.dump(dict(bad, tables=tab, positions_train=1, positions_val=1, K=1.0, prior=0.0, free="all"), open(pj, "w"))
     od = os.path.join(workdir, "gate_out")
@@ -280,7 +280,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", default=""); ap.add_argument("--n", type=int, default=40000); ap.add_argument("--build", action="store_true")
     a = ap.parse_args()
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = resolve(a.engine) if a.engine else _eng.ENGINE
     wd = tempfile.mkdtemp(prefix="tunertest_")
     try:
         if os.path.exists(eng[0]) or shutil.which(eng[0]):

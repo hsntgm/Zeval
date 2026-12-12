@@ -8,11 +8,12 @@ Exit code:
 A search that is merely slower than MS + 40 ms is a WARNING (printed, exit code unchanged): on a loaded machine that is noise, not a bug."""
 import chess, subprocess, random, time, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve, LineReader, EngineGone, start, finish
+import _eng
+from _eng import resolve, LineReader, EngineGone, start, finish
 random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
 N = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 MS = int(sys.argv[3]) if len(sys.argv) > 3 else 40
-BIN = resolve(sys.argv[4]) if len(sys.argv) > 4 else ENGINE
+BIN = resolve(sys.argv[4]) if len(sys.argv) > 4 else _eng.ENGINE
 p = start(BIN, bufsize=1)
 lr = LineReader(p.stdout)
 def readuntil(pred, timeout=10):

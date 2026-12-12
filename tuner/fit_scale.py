@@ -16,7 +16,7 @@ Validation: a fixed --val share of the positions (by a hash of the FEN) is held 
 of the held-out loss against the starting constants is reported with a bootstrap interval (positions resampled; positions of one game
 are not grouped, so the interval is a little narrow).  The evaluation is the engine's integer arithmetic (EVTOTAL: the strong side as
 there, EV_SCMG, truncation towards zero), so the fit sees exactly the values the engine computes.
-usage: fit_scale.py --engine ./zeval_scale2 --data a.epd b.epd --n 400000 --tb DIR [--tbn 2000] [--tbw 0.3] [--k 3.1544] [--seed 1]
+usage: fit_scale.py --engine ./zeval_scale2 --data a.epd b.epd --n 400000 --tb DIR [--tbn 2000] [--tbw 0.3] [--k K] [--seed 1]
        [--val 0.2] [--cache fit.npz] [--out scale.json]
 --engine must be a build with EV_SCALE=1 EV_SCALE2=1 (its evalcfg sets the model).  Prints the loss of the starting constants, of the v1 rules
 (EV_SCALE2=0) and of the fitted constants, per source, and writes the constants (JSON) for src/eval.asm.  Needs numpy, python-chess (for --tb)."""
@@ -180,7 +180,7 @@ def main():
     ap.add_argument("--tb", default=""); ap.add_argument("--tbn", type=int, default=2000); ap.add_argument("--tbw", type=float, default=0.3)
     ap.add_argument("--classes", default="KRvKB,KRvKN,KBvKP,KNvKP,KQvKR,KQvKP,KRvKP,KPvKP,KRPvKR,KRPvKB,KRPvKN,KBPvKB,KBPvKN,KNPvKB,KNPvKN,"
                                          "KPPvKP,KQvKRP,KRvKBP,KRvKNP,KBPvKP,KNPvKP,KQPvKQ,KRPvKP,KBBvKN,KBNvKB,KRBvKR,KRNvKR,KQBvKQ,KQRvKQ")
-    ap.add_argument("--k", type=float, default=3.1544); ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--k", type=float, default=model.K_TUNE); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--rounds", type=int, default=6); ap.add_argument("--val", type=float, default=0.2)
     a = ap.parse_args()

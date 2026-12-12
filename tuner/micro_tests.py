@@ -186,7 +186,6 @@ def _():
 def _():
     d, _f = globals()["_REAL"]; v0, t = model.initial_flat(); rng = np.random.default_rng(3)
     K = 1.1; free = rng.random(model.NPAR) < 0.5; free[model.TEMPO_IDX] = True
-    cover = np.bincount(d.X.indices, minlength=model.NF); act = np.where(np.r_[cover > 0, cover > 0, True] & free)[0]
     obj = tune.Objective(d, K, v0 + rng.normal(0, 5, model.NPAR), free, tune.prior_curvature(d, tune.scores(d, v0), K, 50.0))
     x = obj.v0[obj.idx] + rng.normal(0, 3, len(obj.idx)); f0, g = obj(x); worst = 0.0
     for j in rng.choice(len(obj.idx), 40, replace=False):
@@ -661,8 +660,8 @@ def main():
     global ENG, N
     ap = argparse.ArgumentParser(); ap.add_argument("--engine", default=""); ap.add_argument("--n", type=int, default=1500); ap.add_argument("--only", default="")
     a = ap.parse_args(); N = a.n
-    from _eng import resolve, ENGINE
-    ENG = resolve(a.engine) if a.engine else ENGINE
+    import _eng
+    ENG = _eng.resolve(a.engine) if a.engine else _eng.ENGINE
     c = check_eval.engine_cfg(ENG)
     if c is not None: model.set_cfg(c)
     for tag, name, fn in TESTS:

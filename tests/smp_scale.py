@@ -6,6 +6,7 @@ For every Threads value: 3 positions x (go movetime MS: last reported nps) and (
 """
 import subprocess, sys, time, re, os, shlex
 a = sys.argv[1:]
+if not a or a[0].startswith("--"): print(__doc__); sys.exit(2)
 eng = a[0]; opt = lambda n, d: a[a.index(n) + 1] if n in a else d
 TH = [int(x) for x in opt("--threads", "1,2,4,8,12").split(",")]; MS = int(opt("--ms", "3000")); D = int(opt("--depth", "16"))
 POS = ["position startpos",

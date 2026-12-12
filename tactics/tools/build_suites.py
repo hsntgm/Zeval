@@ -72,7 +72,7 @@ def load(name, path, prefix=None):
         fen4, ops = p
         if "bm" not in ops and "am" not in ops: dropped.append((i,"no bm/am")); continue
         try: b = chess.Board(fen4 + " 0 1")
-        except Exception as e: dropped.append((i,"bad fen")); continue
+        except Exception: dropped.append((i,"bad fen")); continue
         if not b.is_valid(): dropped.append((i,"illegal position")); continue
         bm = moves(b, ops["bm"]) if "bm" in ops else []
         am = moves(b, ops["am"]) if "am" in ops else []

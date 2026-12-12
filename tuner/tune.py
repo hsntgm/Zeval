@@ -17,7 +17,8 @@ Additions for a small, self-generated data set:
   * --optimizer lbfgs : same objective, quasi-Newton (far fewer passes over the data)
 
 usage: python3 tuner/tune.py data.npz --out params.json [--prior 30] [--free all] [--optimizer adam|lbfgs] [--epochs 3000]
-                         [--lr 1.0] [--val 0.05] [--k K] [--lam 0] [--from-zero] [--seed 1] [--asm src/eval.asm]
+                         [--lr 1.0] [--val 0.05] [--k K] [--lam 0] [--from-zero] [--seed 1] [--asm src/eval.asm] [--norm-scale asm|CP]
+                         [--bootstrap B]   (--lr-end, --eval-every, --patience, --norm-tol: see --help)
 needs numpy + scipy."""
 import argparse, json, math, os, sys, time
 import numpy as np
@@ -276,8 +277,8 @@ def round_flat(v, t):
 
 def scale_to(d, v, target, tol=0.0):
     """pure scale change of the WHOLE linear eval (every parameter, the frozen ones too, and the tempo) so that mean|eval| over the positions of d
-    equals `target`.  Without the EV_KS2 offset scores() is linear in v and the factor is exact (no search); with it (fixed, not scaled) the factor
-    comes from a one-dimensional search.  A factor within `tol` of 1 is not applied: the rounding noise of a tiny rescale (every table entry moves
+    equals `target`.  Without the fixed offsets (EV_KS2, EV_PAIRS) scores() is linear in v and the factor is exact (no search); with them (fixed,
+    not scaled) the factor comes from a one-dimensional search.  A factor within `tol` of 1 is not applied: the rounding noise of a tiny rescale (every table entry moves
     by up to 0.5) costs more than the shift.  Returns (v', factor, applied)."""
     lin = scores(d, v) - d.off
     if not np.any(d.off):

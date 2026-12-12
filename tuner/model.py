@@ -57,6 +57,8 @@ _o = 0
 for _n, _c in TERMS:
     TERM_OFS[_n] = _o; _o += _c
 EV_N = _o
+K_TUNE = 2.876                  # K of the current tables (sigmoid(K * cp / 400)): fitted by tuner/tune.py on the start tables of the E34 retune;
+                                # the default --k of fit_init.py, fit_scale.py, fit_special.py and eg_report.py.  Update it after a retune.
 EVP_TAB = TERM_OFS["ppairs"]    # = EV_N of src/eval.asm: the entries of evp; ppairs, the last term, lives in its own table ppv (assembled with EV_PPAIRS only)
 NF = EVP0 + EV_N                # number of tapered parameters (each has an mg and an eg value)
 NPAR = 2 * NF + 1               # flat vector: [mg(NF) | eg(NF) | tempo]
@@ -278,7 +280,8 @@ def group_mask(free):
 
 def never_free():
     """flat (mg) indices the tuner never moves: imb_ours (pair x pair) and (bishop x pair) repeat the bishop-pair term (both stay 0 in
-    src/eval.asm); the diagonal of imb_theirs cancels between the two sides (no information in any data)"""
+    src/eval.asm); the diagonal of imb_theirs cancels between the two sides (no information in any data); the pawn-pair slots of PP_NULL
+    (an own-enemy pair whose two views fall into the same slot, so that the counts of the two sides cancel; they stay 0)"""
     o, t = term_range("imb_ours")[0], term_range("imb_theirs")[0]
     p = term_range("ppairs")[0]
     return [o + 0, o + 6] + [t + d for d in (0, 2, 5, 9, 14, 20)] + [p + k for k in PP_NULL]

@@ -4,7 +4,7 @@
    - split into own self-play (game= groups) and external positions
    - paired game-cluster bootstrap of the loss change caused by the pair table
    - alpha scan: eval = linear part + alpha * pair part (does result data want the pair table stronger / weaker?)
-usage: python3 tuner/pairs_report.py DATA.npz [--val 0.05] [--seed 1]"""
+usage: python3 tuner/pairs_report.py DATA.npz [--val 0.05] [--seed 1] [--boot 400]"""
 import sys, os, argparse
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -47,7 +47,7 @@ for r in rows:
 # one K (fitted on the training positions WITH pairs, as tune.py does) for the comparison on the validation set
 K0 = tune.fit_k(train, tune.scores(train, v0))
 Koff = kfit(tune.scores(train, v0) - train.off_po, train.y)
-print(f"\ntrain K with pairs {K0:.4f}, without pairs {Koff:.4f}   (README K of the earlier tuning: 3.1544)")
+print(f"\ntrain K with pairs {K0:.4f}, without pairs {Koff:.4f}   (K of the current tables, model.K_TUNE: {model.K_TUNE})")
 
 
 def boot(dd, sa, sb, K, nb, seed):

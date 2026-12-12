@@ -69,11 +69,10 @@ def run_pos(e, row, movetime):
     solved = best not in (None,"TIMEOUT","(none)") and ok(best)
     tts = None
     if solved:
-        tts = 0
+        tts = int((time.time()-t0)*1000)  # the final move only (no PV line, or the last PV head was wrong)
         for ms, m in reversed(hist):     # walk back until the PV head was wrong
             if ok(m): tts = ms
             else: break
-        if not hist: tts = int((time.time()-t0)*1000)
     return dict(suite=row["suite"], id=row["id"], fen=row["fen"], bm=bm, am=am, best=best, solved=solved, tts=tts,
                 depth=depth, nodes=nodes, nps=nps, score=score, wall=int((time.time()-t0)*1000))
 

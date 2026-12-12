@@ -18,7 +18,7 @@ import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import model
-from _eng import ENGINE
+import _eng
 
 FIXED = [chess.STARTING_FEN, "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1", "4k3/8/8/8/8/8/8/4KQ2 b - - 0 1", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
          "4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1", "QQQQQQQQ/QQQQQQQQ/8/3k4/8/8/8/4K3 w - - 0 1", "2b1kb2/8/8/8/8/8/8/2B1KB2 b - - 0 1",
@@ -90,7 +90,7 @@ def main():
     ap.add_argument("--fens", nargs="+", default=[])
     a = ap.parse_args()
     from _eng import resolve
-    eng = resolve(a.engine) if a.engine else ENGINE
+    eng = resolve(a.engine) if a.engine else _eng.ENGINE
     t = model.load_tables(a.asm)
     c = engine_cfg(eng)
     if c is not None:

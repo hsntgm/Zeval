@@ -8,10 +8,11 @@ usage:  python3 tests/t_vs_stockfish.py SEED N MS [engine]        e.g.   t_vs_st
 Exit code 0 = ran; 2 = usage error / Stockfish or the engine under test not found."""
 import os, random, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, resolve
+import _eng
+from _eng import resolve
 import chess, chess.engine
 if len(sys.argv) < 4: print(__doc__); sys.exit(2)
-random.seed(int(sys.argv[1])); N = int(sys.argv[2]); MS = int(sys.argv[3]); BIN = resolve(sys.argv[4]) if len(sys.argv) > 4 else ENGINE
+random.seed(int(sys.argv[1])); N = int(sys.argv[2]); MS = int(sys.argv[3]); BIN = resolve(sys.argv[4]) if len(sys.argv) > 4 else _eng.ENGINE
 SF = os.environ.get("STOCKFISH") or shutil.which("stockfish") or ("/usr/games/stockfish" if os.path.exists("/usr/games/stockfish") else None)
 if not SF: sys.stderr.write("ERROR: Stockfish not found (set STOCKFISH=/path/to/stockfish, or apt install stockfish)\n"); sys.exit(2)
 try:

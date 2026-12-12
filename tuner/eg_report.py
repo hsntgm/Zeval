@@ -11,7 +11,7 @@ For every group (material signature, strong side first; pawns counted 0, 1, 2, 3
   excess      n * (loss - loss with c*): what a scale fix of the group alone could gain; the table is sorted by it
 With --ab ENGINE2 the second engine's loss is printed beside it and the table is sorted by the change (n * (loss2 - loss)); negative = better.
 
-usage: python3 tuner/eg_report.py --engine ./zeval FILE.epd ... [--ab ./zeval2] [--max-pieces 4] [--min-n 300] [--top 40] [--k 3.1544]
+usage: python3 tuner/eg_report.py --engine ./zeval FILE.epd ... [--ab ./zeval2] [--max-pieces 4] [--min-n 300] [--top 40] [--k K]
   FILE.epd  labelled positions as the tuner reads them (tuner/extract.py: "1-0" / "0-1" / "1/2-1/2", [1.0], a bare 0.5, ...)
   --max-pieces  only positions with at most this many pieces besides kings and pawns
 Needs numpy and scipy.  The eval is the static eval of the position (no search), so use quiet positions (the tuner's data sets are)."""
@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 from _eng import resolve
 from extract import parse_label
+import model
 
 VAL = {"Q": 9, "R": 5, "B": 3, "N": 3}
 
@@ -73,7 +74,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+"); ap.add_argument("--engine", required=True); ap.add_argument("--ab", default="")
     ap.add_argument("--max-pieces", type=int, default=4); ap.add_argument("--min-n", type=int, default=300)
-    ap.add_argument("--top", type=int, default=40); ap.add_argument("--k", type=float, default=3.1544)
+    ap.add_argument("--top", type=int, default=40); ap.add_argument("--k", type=float, default=model.K_TUNE)
     a = ap.parse_args()
     fens, y = read(a.files, a.max_pieces)
     if not fens:

@@ -28,7 +28,7 @@ better balanced (white scores 51 % against 53 %).  Two seeds are two independent
 Recommended practice: a NEW seed for every new match (default: a fresh one is drawn and printed), a test that
 passes at 40 ms should also be run at ~200 ms, arithmetic changes with Threads=1, SMP changes with several threads.
 Games end by the rules (a 3-fold repetition or the 50-move rule once it has happened on the board, not when the next move could
-claim it), plus adjudication: 6 consecutive plies with |score| >= 700 (win), 8 consecutive plies with |score| <= 10 once 80 plies
+claim it), plus adjudication (never on a ply that ends the game by the rules): 6 consecutive plies with |score| >= 700 (win), 8 consecutive plies with |score| <= 10 once 80 plies
 have been played (draw; --no-draw-adj switches this one off), 400-ply cap; plies are counted from the start position (the random opening included; from the first move
 with --epd).  A move played without a score line (a forced move answered at once) keeps the previous ply's score.  Engine failure,
 illegal move, no answer or time forfeit = loss, recorded as adj="fail".
@@ -178,13 +178,16 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
         if rec is not None:
             rec["plies"].append([b.fen(), wsc, mv, int(b.is_capture(m)), int(b.gives_check(m))])
         b.push(m); moves.append(mv)
+        r = rules_result(b)                                          # the rules first: a mate / stalemate / repetition on this ply is never adjudicated
+        if r is not None:
+            return end(r)
         sign = 1 if wsc >= 700 else (-1 if wsc <= -700 else 0)
         win_run = win_run + 1 if (sign != 0 and sign == last_sign) else (1 if sign != 0 else 0)
         last_sign = sign
         if win_run >= 6 and adjudicate: return end(1.0 if sign > 0 else 0.0, "win")
         draw_run = draw_run + 1 if (abs(wsc) <= 10 and len(moves) >= 80) else 0
         if draw_run >= 8 and adjudicate is True: return end(0.5, "draw")
-        if len(moves) > 400: return end(0.5, "len")                      # 400 plies, counted from the start position
+        if len(moves) >= 400: return end(0.5, "len")                     # 400 plies, counted from the start position
 
 
 def worker(args):

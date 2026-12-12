@@ -4,7 +4,7 @@
 Random quiet positions of each class (tuner/fit_scale.py tb_positions, the same seed scheme) are labelled by the tablebase (win 1, draw 0.5;
 cursed wins / blessed losses count as draws) and the constants are moved by coordinate descent over integers to minimise the tuner's loss
 mean (label - sigmoid(K * eval / 400))^2 with eval = model.special_eval (White's view).
-usage: fit_special.py --tb DIR [--n 4000] [--k 3.1544] [--seed 1] [--out x.json]      Needs numpy, python-chess."""
+usage: fit_special.py --tb DIR [--n 4000] [--k K] [--seed 1] [--out x.json]      Needs numpy, python-chess."""
 import argparse, json, os, sys
 import numpy as np
 
@@ -20,7 +20,7 @@ LIMITS = {"EG2_QR": (0, 3000), "EG2_QEDGE": (0, 100), "EG2_QCLOSE": (0, 100), "E
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tb", required=True); ap.add_argument("--n", type=int, default=4000)
-    ap.add_argument("--k", type=float, default=3.1544); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--out", default="")
+    ap.add_argument("--k", type=float, default=model.K_TUNE); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--out", default="")
     a = ap.parse_args()
     model.load_cfg(); model.CFG["EV_ENDG"] = 1; model.CFG["EV_ENDG2"] = 1
     t = model.load_tables(); tempo = int(t["tempo"])

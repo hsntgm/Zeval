@@ -21,7 +21,8 @@ Checks (exit code 0 = all passed):
 import sys, re, time, random, os
 import chess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import ENGINE, PipeReader
+from _eng import ENGINE, need_engine, PipeReader
+need_engine(ENGINE)                    # a missing engine: one ERROR line, exit code 2
 import subprocess
 
 class E:

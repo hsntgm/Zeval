@@ -10,7 +10,7 @@ tuner's loss  mean (label - sigmoid(K * eval / 400))^2  with the engine's intege
 Positions: a seeded reservoir sample of --n labelled positions from the given files (equal share per file, the same filters as extract.py:
 at least --min-pieces pieces, positions with a special evaluation left out).  A fixed --val share is held out (by a hash of the FEN) and
 reported with a bootstrap interval of the loss change against "no correction".
-usage: fit_init.py --engine ./zeval --data a.epd b.epd [--n 1000000] [--k 3.1544] [--min-pieces 6] [--val 0.05] [--seed 1]
+usage: fit_init.py --engine ./zeval --data a.epd b.epd [--n 1000000] [--k K] [--min-pieces 6] [--val 0.05] [--seed 1]
        [--workers 2] [--cache init.npz] [--out in.json]
 --engine: any build of the source (its evalcfg sets the switches of the model; EV_INIT itself is applied here).  Needs numpy."""
 import argparse, json, os, random, re, subprocess, sys, zlib
@@ -106,7 +106,7 @@ def sq_err(R, c, K):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", required=True); ap.add_argument("--data", nargs="+", required=True)
-    ap.add_argument("--n", type=int, default=1000000); ap.add_argument("--k", type=float, default=3.1544)
+    ap.add_argument("--n", type=int, default=1000000); ap.add_argument("--k", type=float, default=model.K_TUNE)
     ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--val", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--cache", default=""); ap.add_argument("--out", default=""); ap.add_argument("--rounds", type=int, default=8)

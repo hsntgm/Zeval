@@ -106,7 +106,6 @@ def build(flags, out, patch=None):
         shutil.rmtree(tmp, ignore_errors=True)
 
 def selftest(seed):
-    sp = r"\s+"
     patches = [
         ("bishop-pin legality test removed",   r"(PPLOOK btab, rdi, r10\s+test rax, rdx\s+)jnz \.ill", r"\1nop"),
         ("rook-pin legality test removed",     r"(PPLOOK rtab, rdi, r10\s+test rax, rdx\s+)jnz \.ill", r"\1nop"),

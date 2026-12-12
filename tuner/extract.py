@@ -21,11 +21,12 @@ usage: python3 tuner/extract.py OUT.npz  A.jsonl B.epd ...  [--sources s.csv] [-
 Filters for game data (quiet positions only, as the Texel method needs):
   * the side to move is not in check (= the previous move did not give check; the first recorded ply of a game is dropped)
   * the engine's chosen move is not a capture and gives no check;  games with an engine failure / flag fall (adj "fail") are dropped
-  * |score| < --max-cp (mate scores out);  fewer than --min-pieces pieces on the board
+  * |score| < --max-cp (mate scores out);  at least --min-pieces pieces on the board (kings included)
   * --qsearch: resolve each position to the end of its capture-only quiescence PV with the engine's own eval (for data that is not quiet); --filter-in-check for EPD files
   * duplicates (same placement + side + castling + e.p.) are merged, their labels averaged
   * --per-game N: keep N random positions per game (less correlated data; 0 = all)
-Labelled EPD files are NOT filtered further unless asked (public labelled datasets are normally already quiet): --filter-in-check / --qsearch need python-chess.
+Labelled EPD files are filtered only by --min-pieces unless asked (public labelled datasets are normally already quiet): --filter-in-check / --qsearch
+need python-chess.  Positions of a special evaluation (outside the linear model) are left out of both kinds of input.
 
 Stored per position: sparse (white - black) feature counts (piece-square entries, bishop pair, terms of the full evaluation), phase, side to move, label (White's view, 0 / 0.5 / 1), the engine's
 white-view cp score (NaN for EPD data), a group id (a game, or a single position) used to split train / validation.
@@ -357,6 +358,8 @@ def main():
                 parts.append(arr); n += len(arr["y"])
                 for k, v in st.items(): tot[k] = tot.get(k, 0) + v
             print(f"{path}: {n} positions  [{time.time() - t0:.0f}s]", flush=True)
+    if not parts or not any(len(p["y"]) for p in parts):
+        raise SystemExit("no usable position in the input files (nothing written)")
     cat = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
     N0 = len(cat["y"])
     # merge duplicate positions: the first occurrence's features are kept, label / cp are averaged over the duplicates

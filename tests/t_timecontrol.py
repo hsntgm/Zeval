@@ -3,7 +3,8 @@
 plain `go`).  Every case must end with a bestmove; `isready` during a search must be answered; `go infinite` must not answer before the stop.  No python-chess needed.
   ENGINE=./zeval python3 tests/t_timecontrol.py          (Windows: set ENGINE=zeval.exe)         ~ 5 s
 Exit code 0 = all cases returned a bestmove, 1 = a case failed (a hung engine is killed after 12 s and counts as "no bestmove")."""
-from _eng import ENGINE, resolve, PipeReader
+from _eng import ENGINE, need_engine, resolve, PipeReader
+need_engine(ENGINE)                    # a missing engine: one ERROR line, exit code 2
 import subprocess, time, sys, os
 def uci_go(go, pos="position startpos", extra=None, delay=0, timeout=12):
     p = subprocess.Popen(ENGINE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)

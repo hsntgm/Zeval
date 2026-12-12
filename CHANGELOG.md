@@ -205,6 +205,32 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   `zeval.exe`.
 - **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
 
+### Test and match tools
+
+- **`tests/match.py`:** a move that ends the game by the rules (mate, stalemate, insufficient material, repetition, fifty moves) is
+  scored by the rules before any adjudication. Before, the sixth ply of a ±700 run was adjudicated as a win even when that ply was a
+  stalemate or left insufficient material, and the ply cap scored a mate on its last ply as a draw. The cap is now 400 plies, as
+  documented (it was 401). `tools/spsa.py` and `tuner/gen_data.py` play their games through it.
+- **Default engine note:** `t_eval.py`, `t_mirror.py`, `t_stress.py`, `t_syzygy.py`, `t_tbroot.py`, `t_tbsearch.py`, `t_tbspeed.py`,
+  `t_ttage.py`, `t_vs_stockfish.py`, `tuner/check_eval.py`, `tuner/selftest.py` and `tuner/micro_tests.py` read `_eng.ENGINE` only
+  when no engine is given, so a run with an explicit engine prints no "no engine found" note in a checkout without a built default
+  engine (the cause of the false `t_ppairs.py` failure).
+- `t_pv.py`, `t_smp.py`, `t_timecontrol.py` and `t_uci.py` stop with one `ERROR` line and exit code 2 when the engine is missing
+  (before: a traceback); `smp_scale.py` without arguments prints its usage.
+- `tactics/tools/run_suite.py`: a solved position whose last PV head was wrong got a time to solution of 0 ms; it now gets the
+  time of the final move.
+- `tools/lint_scripts.sh` also checks `build/build.sh`, `tactics.sh` and `tools/build_testbuilds.bat`.
+
+### Tuner fixes
+
+- `apply_params.py` refreshes its backup `tuner/eval.asm.orig` when the source changed since its last in-place patch (it keeps the
+  SHA-256 of the file it wrote in `tuner/eval.asm.orig.written`). Before, the first backup was kept for good, and `--revert`
+  after a later tune could restore an outdated source.
+- `fit_init.py`, `fit_scale.py`, `fit_special.py` and `eg_report.py` take `model.K_TUNE` (2.876, the K of the E34 tables) as their
+  default `--k`, instead of 3.1544, the K of the tables before E33. `pairs_report.py` prints it for comparison.
+- `extract.py` stops with a message when the input gives no position (before: an `IndexError`); its usage text says that
+  `--min-pieces` also filters EPD input.
+
 ## 1.2 (2026-12-07)
 
 Against 1.1: about +35 Elo; against 1.0: about +70 Elo.
