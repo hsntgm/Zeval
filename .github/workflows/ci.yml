@@ -49,6 +49,8 @@ jobs:
 
       - name: Install toolchain and Python packages
         run: |
+          # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y nasm lld llvm
           python -m pip install chess numpy
@@ -114,6 +116,8 @@ jobs:
 
       - name: Install toolchain
         run: |
+          # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y nasm lld llvm
 
@@ -145,6 +149,8 @@ jobs:
 
       - name: Install toolchain and Python packages
         run: |
+          # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y nasm lld llvm
           python -m pip install chess numpy scipy
@@ -243,6 +249,8 @@ jobs:
 
       - name: Install toolchain and Python packages
         run: |
+          # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y nasm lld llvm
           python -m pip install chess numpy
