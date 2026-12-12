@@ -69,13 +69,13 @@ default abs
 %ifndef PV_FINAL
 %define PV_FINAL 1
 %endif
-; ---- ROOT_INFO 1 (UCI output): a root with a single move (one legal move, or one left by go searchmoves or the tablebase ranking) is
+; ---- ROOT_INFO 1 (default; UCI output): a root with a single move (one legal move, or one left by go searchmoves or the tablebase ranking) is
 ; ---- searched instead of being answered at once without an info line, so the GUI shows a real score and depth: under a clock (wtime /
 ; ---- btime) for at most ROOT1_MS ms, with go movetime or a plain go for its whole time.  A root without a legal move prints
 ; ---- "info depth 0 score mate 0" (checkmate) or "info depth 0 score cp 0" (stalemate) before "bestmove 0000".  The bestmove is the
 ; ---- same.  0 = such roots are answered at once, without an info line.  go depth / go nodes / go infinite search a single move as before.
 %ifndef ROOT_INFO
-%define ROOT_INFO 0
+%define ROOT_INFO 1
 %endif
 %ifndef ROOT1_MS
 %define ROOT1_MS 500

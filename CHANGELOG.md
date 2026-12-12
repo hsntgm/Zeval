@@ -187,13 +187,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### UCI output
 
-- **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by
+- **`ROOT_INFO` (on by default; `-DROOT_INFO=0` or the ablation `X31_NOROOTINFO` switches it off):** a root with a single move (one legal move, or one left by
   `go searchmoves` or the tablebase ranking) is searched instead of getting `bestmove` at once without an info line, so a GUI
   shows a real score and depth instead of its placeholder (for example `1`, depth 0): under a clock for at most `ROOT1_MS`
   (500) ms, with `go movetime` or a plain `go` for its whole time (time a later move could not use). A root without a legal move prints `info depth 0 score mate 0` (checkmate) or `info depth 0 score cp 0`
   (stalemate) before `bestmove 0000`. The bestmove and the search of every other root are unchanged; `go depth`, `go nodes`
-  and `go infinite` search a single move as before. Default build unchanged (same binary).
-- **`tests/t_rootinfo.py`** (in `tools/ci_invariants.sh`, part search) checks both builds: the cap under a clock, the whole time of
+  and `go infinite` search a single move as before. Self-play at 60+0 against the build without it: neutral (a non-regression SPRT
+  [−3, +1] stopped without a decision); the golden searches are unchanged.
+- **`tests/t_rootinfo.py`** (in `tools/ci_invariants.sh`, part search) checks the default and a `-DROOT_INFO=0` build: the cap under a clock, the whole time of
   `go movetime`, `ROOT1_MS` 200, the depth-0 lines, and an unchanged golden search. `t_uci.py` accepts the single allowed `searchmoves`
   move searched for up to 0.5 s when the build prints info lines for it.
 
