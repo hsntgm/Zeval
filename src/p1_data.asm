@@ -762,6 +762,16 @@ section .bss  align=64
 %ifndef RAZOR_M
 %define RAZOR_M 256
 %endif
+; ---- SEEKM (default 0): after a completed iteration with |score| >= SEEKM_T the next iteration of the same thread does no razoring and no
+; ----   reverse futility.  Their static cutoffs return a plain score where the search would find a mate: a shorter one, or one that the
+; ----   plain score of winning the last enemy piece hides.  SEEKM_T default EV_KNOWNWIN / 2: a mate, a tablebase win or a won class value of the special
+; ----   evaluations (src/eval.asm).  Every other root searches as without the switch.
+%ifndef SEEKM
+%define SEEKM 0
+%endif
+%ifndef SEEKM_T
+%define SEEKM_T (EV_KNOWNWIN / 2)
+%endif
 %ifndef RAZOR_MATE
 %define RAZOR_MATE 1
 %endif
@@ -1287,7 +1297,11 @@ rpvgen:     resd 1                  ; PV_FINAL: raised by pv_saveroot every time
 lastpvgen:  resd 1                  ; PV_FINAL: rpvgen at the last "info ... pv" line printed (print_info)
 rpv:        resd MAXPLY             ; root line belonging to [rootbest] (what "info ... pv" and "ponder" use)
 rpv_end:
+%if SEEKM
+sevals:     resd MAXPLY+17          ; [MAXPLY .. MAXPLY+16]: scratch of the search switches (nmpmin, time management state, SEEKM), see S_* in p4_search.asm
+%else
 sevals:     resd MAXPLY+16          ; [MAXPLY .. MAXPLY+15]: scratch of the search switches (nmpmin, time management state), see S_* in p4_search.asm
+%endif
 ; principal variation: triangular table, row p holds the line found at ply p in absolute indices p..pvlen[p]-1
 pvlen:      resd MAXPLY+4
 killers:    resd MAXPLY*2

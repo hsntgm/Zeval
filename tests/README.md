@@ -50,6 +50,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 |---|---|
 | `t_uci.py` | 78 protocol checks: handshake, options, whitespace, `position` variants, every `go` limit, `searchmoves`, stop / quit / EOF, Hash, Clear Hash. |
 | `t_pv.py` | Format and range of every info line, legality of the whole PV, bestmove = PV[0], ponder = PV[1], mate distances, currmove, hashfull. |
+| `t_matedist.py` | Report (not a gate): random endgames with a forced mate in 1 or 2 moves; the share of searches that announce the shortest mate with a correct first move, a longer mate or no mate, under `go depth`, `go movetime` and a game clock, split into quiet and forcing key moves (python-chess reference). Exit 1 only for an unsound answer. |
 | `t_robust.py` | Commands queued behind a running search, `go infinite` waits for `stop`, a 1160-ply move list, console-mode repetition draw, malformed FEN. |
 | `t_memsafety.py` | Game history beyond the undo stack, an absurd perft depth, malformed en-passant fields and 300 malformed FEN strings: no crash. |
 | `t_stress.py` | 200 random positions with short searches: a legal bestmove, the position unchanged afterwards, latency. |

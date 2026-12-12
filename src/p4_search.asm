@@ -2124,7 +2124,7 @@ qsearch:
 %assign SF_TOP SF_TOP+16
 %endif
 %assign SFRAME   SF_TOP
-; scratch in the thread-local array sevals (indices MAXPLY .. MAXPLY+15, never used as a ply index)
+; scratch in the thread-local array sevals (indices MAXPLY .. MAXPLY+15, MAXPLY+16 with SEEKM; never used as a ply index)
 %define S_BASE   sevals+MAXPLY*4
 %define S_NMPMIN S_BASE+0           ; dd  NMP verification: no null move below this ply while a verification search runs (0 = off)
 %define S_STAB   S_BASE+4           ; dd  iterations the best root move has been the same
@@ -2139,6 +2139,7 @@ qsearch:
 %define S_SAC    S_BASE+52          ; dd  TM_INCD: search-again counter (iterations started while the next one was not to go deeper)
 %define S_INCD   S_BASE+56          ; dd  TM_INCD: 1 = the next iteration searches one ply deeper (set after every iteration with a real clock)
 %define S_SD     S_BASE+60          ; dd  TM_INCD: the depth the current iteration searches with
+%define S_SEEKM  S_BASE+64          ; dd  SEEKM: 1 = the last completed iteration of this thread scored |score| >= SEEKM_T (only with SEEKM)
 %define S_NMPVP  S_BASE+48          ; dd  NMP verification: ply + 1 of the node that runs the verification search (0 = none); EVALDIFF_HIST must not run for that re-entry of the same node
 %assign NEEDTTD (EVAL_TT | NMP_TTG | TTCUT_COND | (SING > 0))
 
@@ -2806,6 +2807,10 @@ search:
     mov ecx, [rbp+L_DEPTH]
     cmp ecx, RAZOR_MAXD
     jg .nrazor
+%if SEEKM
+    cmp dword [S_SEEKM], 0          ; SEEKM: the last iteration scored a decided value: no static cutoff (it would hide a mate)
+    jne .nrazor
+%endif
 %if RAZOR_MATE
 %if SYZYGY
     DECB_CMPM [rbp+L_ALPHA], tb_decb ; alpha is a decided score: eval + margin is always below it and qsearch cannot reach it
@@ -2838,6 +2843,10 @@ search:
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 75, RFP_MAXD
     jg .rfpx
+%if SEEKM
+    cmp dword [S_SEEKM], 0          ; SEEKM: the last iteration scored a decided value: no static cutoff (it would hide a mate)
+    jne .rfpx
+%endif
 %if RFP_EXT
     cmp dword [rbp+L_TTMV], 0       ; only when there is no TT move or it is a capture
     je .rfpt
@@ -5671,6 +5680,9 @@ think:
     mov dword [S_SAC], 0
     mov dword [S_INCD], 1
 %endif
+%if SEEKM
+    mov dword [S_SEEKM], 0          ; SEEKM: every search starts with the normal pruning
+%endif
 %if CONTHIST
     mov qword [chp], chdummy        ; plies -2 and -1: no previous move
     mov qword [chp+8], chdummy
@@ -5877,6 +5889,16 @@ think:
 .hb1:
     mov [S_TOTBMC], ecx
     mov [S_ITBEST0], eax
+%endif
+%if SEEKM
+    mov eax, ebp                    ; SEEKM (every thread on its own score): |score| of this completed iteration >= SEEKM_T -> the next
+    cdq                             ; iteration does no razoring and no reverse futility
+    xor eax, edx
+    sub eax, edx
+    xor ecx, ecx
+    cmp eax, SEEKM_T
+    setge cl
+    mov [S_SEEKM], ecx
 %endif
     mov eax, ebp                ; proven forced mate (either side): stop iterating
     cdq

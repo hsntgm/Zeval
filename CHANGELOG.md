@@ -170,6 +170,20 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   docs/README.md section 1.5: the rules for search measurements.
 - **`tests/t_pv.py`**: the currmove check accepts move number 1 again within one depth (an aspiration fail searches the depth
   again without an info line); the faster search reached such a re-search inside its 3 s window.
+- **`SEEKM` (off by default, candidate `S7_SEEKM`):** after a completed iteration with |score| ≥ `SEEKM_T` (default `EV_KNOWNWIN` / 2
+  = 5000: a mate, a tablebase win or a won class value of the special evaluations) the next iteration of the same thread does no
+  razoring and no reverse futility. In a won position their static cutoffs return a plain score where the search would find the mate,
+  so a quiet mating move was often not seen (a mate in 2 was missed even at depth 12 when the root score came from winning the last
+  enemy piece). Each
+  thread keeps its own flag (`S_SEEKM`, a slot of `sevals` that exists only with the switch); every search starts with it cleared.
+  - `tests/t_matedist.py`, 300 positions, quiet key moves, shortest mate announced: depth 6 84.8 % → 98.3 % (no mate 13.5 % → 0.6 %),
+    game clock 1 s 94.9 % → 98.3 %; forcing key moves 100 % from depth 4. Won endgames: nodes +5.7 % and +11.1 % (two sets of 250,
+    depth 14 and 12); a root below the threshold searches the same tree. `t_golden.py` identical; without the switch the binary is
+    the same.
+- **`tests/t_matedist.py`** (new, a report, not a gate): random endgames with a forced mate in 1 or 2 moves, the reference (shortest
+  mate and its first moves) from an exhaustive python-chess search; under `go depth`, `go movetime` and a game clock it counts the
+  searches that announce the shortest mate with a correct first move, a longer mate or none, split into quiet and forcing key moves.
+  Exit code 1 for an unsound answer (a mate too short, a mate for the side being mated, or a wrong first move).
 
 ### UCI output
 
