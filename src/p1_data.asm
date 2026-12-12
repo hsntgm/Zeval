@@ -762,12 +762,12 @@ section .bss  align=64
 %ifndef RAZOR_M
 %define RAZOR_M 256
 %endif
-; ---- SEEKM (default 0): after a completed iteration with |score| >= SEEKM_T the next iteration of the same thread does no razoring and no
+; ---- SEEKM (default 1; 0 = without): after a completed iteration with |score| >= SEEKM_T the next iteration of the same thread does no razoring and no
 ; ----   reverse futility.  Their static cutoffs return a plain score where the search would find a mate: a shorter one, or one that the
 ; ----   plain score of winning the last enemy piece hides.  SEEKM_T default EV_KNOWNWIN / 2: a mate, a tablebase win or a won class value of the special
 ; ----   evaluations (src/eval.asm).  Every other root searches as without the switch.
 %ifndef SEEKM
-%define SEEKM 0
+%define SEEKM 1
 %endif
 %ifndef SEEKM_T
 %define SEEKM_T (EV_KNOWNWIN / 2)
