@@ -14,11 +14,13 @@ usage (from the package root, Windows or Linux):
   --out      results folder (default results/matrix): one log and one games file per match, SUMMARY.txt and summary.csv.
 
 Each match is tests/match.py with a fixed number of games (no SPRT stop), Threads = 1, real clock.  The matrix can be stopped with
-Ctrl+C and started again with the same arguments: finished matches are read from their logs, an unfinished one is played again.
+Ctrl+C and started again with the same arguments: finished matches are read from their logs, an unfinished one is played again.  A finished
+match is reused only when its record (<name>_<seed>.meta: the first 8 hex digits of the SHA-256 of both binaries, --tc, --games) matches the current run: a rebuilt
+candidate or base, another time control or a log without a record is played again.
 The summary is printed and written after every match: per seed and over all seeds together (the pentanomial counts of the pairs
 added up), Elo with the 95 % half-width and LOS (probability that the candidate is stronger than the base).
 """
-import argparse, glob, hashlib, math, os, re, subprocess, sys, time
+import argparse, glob, hashlib, json, math, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -157,10 +159,21 @@ def main():
     base_hash = sha8(base)
     jobs = [(n, s) for n in names for s in a.seeds]
     done = {}
+    meta_of = lambda n: {"candidate": hashes[n], "base": base_hash, "tc": a.tc, "games": a.games}
+    stale = []
     for n, s in jobs:
         r = read_final(os.path.join(a.out, f"{n}_{s}.log"))
         if r and r[0] == a.games:
-            done[(n, s)] = r
+            try:
+                with open(os.path.join(a.out, f"{n}_{s}.meta"), encoding="utf-8") as fh: m = json.load(fh)
+            except (OSError, ValueError):
+                m = None
+            if m == meta_of(n):
+                done[(n, s)] = r
+            else:
+                stale.append(f"{n}/{s}")
+    if stale:
+        print(f"played again (another binary, time control or game count, or no record of them): {', '.join(stale)}", flush=True)
     left = [j for j in jobs if j not in done]
     print(f"{len(names)} candidates x {len(a.seeds)} seeds x {a.games} games = {len(jobs) * a.games} games; "
           f"{len(jobs) - len(left)} matches already done, {len(left)} to play; tc {a.tc}, {a.workers} workers", flush=True)
@@ -169,7 +182,8 @@ def main():
     for k, (n, s) in enumerate(left, 1):
         log = os.path.join(a.out, f"{n}_{s}.log")
         games = os.path.join(a.out, f"{n}_{s}.jsonl")
-        for p in (log, games):                                         # an unfinished match is played again from the start
+        meta = os.path.join(a.out, f"{n}_{s}.meta")
+        for p in (log, games, meta):                                   # an unfinished match is played again from the start
             if os.path.exists(p):
                 os.remove(p)
         cmd = [sys.executable, os.path.join("tests", "match.py"), exe_of(n), base, "--tc", a.tc, "--workers", str(a.workers),
@@ -201,6 +215,7 @@ def main():
             print(f"\nERROR: {n} seed {s} did not finish (exit code {proc.returncode}); see {log}", flush=True)
             continue
         done[(n, s)] = r
+        with open(meta, "w", encoding="utf-8") as fh: json.dump(meta_of(n), fh)
         dt = time.time() - t0
         rest = (time.time() - t_start) / k * (len(left) - k)
         print(f"  {dt / 60:.1f} min; about {rest / 3600:.1f} h left\n", flush=True)

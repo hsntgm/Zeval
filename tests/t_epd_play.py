@@ -3,8 +3,9 @@
 
 Each engine plays both sides of every position (self-play).  The EPD gives the theoretical result for the side to move in c0 ("win" or
 "draw"; e.g. tablebase suites such as Sergei Markoff's 4-5 men set):
-  win  -> success when the side to move wins (mates, or the opponent has nothing left that can win and loses on the fifty-move / mate rule)
-  draw -> success when the side to move does not lose; a win of the side to move is counted separately (the defence went wrong)
+  win  -> success when the side to move mates (a draw by the rules or by --maxplies is a failure)
+  draw -> success when the game ends in a draw or in a win of the side to move (the defence went wrong; counted separately)
+An illegal move or an engine that dies or does not answer is a failure in both cases ("illegal", "fail").
 Every engine gets the same positions and the same fixed search budget per move (--nodes, deterministic; or --movetime), so two builds compare
 directly.  A position is played out to at most --maxplies plies, then counted as a draw.
 usage: python3 tests/t_epd_play.py suite.epd ENGINE [ENGINE ...] [--nodes 100000 | --movetime 50] [--workers 2] [--maxplies 300]
@@ -47,9 +48,12 @@ def play(args):
         e.send("ucinewgame")
         moves = []
         while match.rules_result(b) is None and len(moves) < maxplies:
-            e.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
-            e.send(f"go {budget}")
-            mv = e.wait("bestmove", 60).split()[1]
+            try:
+                e.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
+                e.send(f"go {budget}")
+                mv = e.wait("bestmove", 60).split()[1]
+            except (RuntimeError, IndexError):                    # the engine died or gave no (usable) answer
+                return "fail"
             m = chess.Move.from_uci(mv)
             if m not in b.legal_moves:
                 return "illegal"
@@ -81,12 +85,12 @@ def main():
             wins = [x for (_, _, c), x in zip(pos, r) if c == "win"]
             draws = [x for (_, _, c), x in zip(pos, r) if c == "draw"]
             print(f"{os.path.basename(eng):14s} go {budget:14s}  win positions converted {wins.count('win'):3d}/{len(wins)}   "
-                  f"draw positions held {len(draws) - draws.count('loss'):3d}/{len(draws)} (won anyway {draws.count('win')})   "
-                  f"illegal {r.count('illegal')}", flush=True)
+                  f"draw positions held {draws.count('draw') + draws.count('win'):3d}/{len(draws)} (won anyway {draws.count('win')})   "
+                  f"illegal {r.count('illegal')}  fail {r.count('fail')}", flush=True)
     if len(a.engines) > 1:
         print("\npositions where the result differs (success = + ):")
         for i, (pid, fen, c) in enumerate(pos):
-            ok = {e: (res[e][i] == "win") if c == "win" else (res[e][i] != "loss") for e in a.engines}
+            ok = {e: (res[e][i] == "win") if c == "win" else (res[e][i] in ("draw", "win")) for e in a.engines}
             if len(set(ok.values())) > 1:
                 print(f"  {pid:40s} {c:4s}  " + "  ".join(f"{os.path.basename(e)}:{'+' if ok[e] else '-'}{res[e][i]}" for e in a.engines))
 

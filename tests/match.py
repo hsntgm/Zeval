@@ -30,7 +30,7 @@ passes at 40 ms should also be run at ~200 ms, arithmetic changes with Threads=1
 Games end by the rules (a 3-fold repetition or the 50-move rule once it has happened on the board, not when the next move could
 claim it), plus adjudication (never on a ply that ends the game by the rules): 6 consecutive plies with |score| >= 700 (win), 8 consecutive plies with |score| <= 10 once 80 plies
 have been played (draw; --no-draw-adj switches this one off), 400-ply cap; plies are counted from the start position (the random opening included; from the first move
-with --epd).  A move played without a score line (a forced move answered at once) keeps the previous ply's score.  Engine failure,
+with --epd or a book).  A move played without a score line (a forced move answered at once) keeps the previous ply's score.  Engine failure,
 illegal move, no answer or time forfeit = loss, recorded as adj="fail".
 Exit code: 0 whenever the run completed (the verdict is the printed line, not the exit code); 2 = an engine could not be started or answered uci / isready before the match.
 A write to a crashed engine (BrokenPipe) is an engine failure (a lost game, adj="fail"), not a crash of the whole match.  Both engines are started once

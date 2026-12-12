@@ -220,6 +220,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `tactics/tools/run_suite.py`: a solved position whose last PV head was wrong got a time to solution of 0 ms; it now gets the
   time of the final move.
 - `tools/lint_scripts.sh` also checks `build/build.sh`, `tactics.sh` and `tools/build_testbuilds.bat`.
+- `tests/cand_matrix.py` reuses a finished match only when its record (`<name>_<seed>.meta`: the hashes of the candidate and the base,
+  `--tc`, `--games`) matches the current run. Before, a rebuilt candidate or base kept the results of the old binary under its new hash.
+- `tests/t_epd_play.py`: an illegal move counted as a held draw; illegal moves and engine failures are now failures in both kinds of
+  position, and an engine that dies no longer stops the whole run. The usage text described a win condition the script never used.
+- `tests/t_endgames.py`: the won classes (KQK, KRK, KBNK) no longer draw positions where the bare king takes a piece at once (a draw that
+  counted against the engine); an engine that dies counts as a failure instead of stopping the run.
 
 ### Tuner fixes
 

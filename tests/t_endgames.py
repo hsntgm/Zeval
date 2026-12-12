@@ -2,7 +2,8 @@
 """Endgame conversion test: does an engine win the won bare-king endgames and hold the drawn ones?
 
 Plays each engine against itself from random positions of a few classes and counts the results:
-  KQK, KRK, KBNK                      won for the strong side: success = mate before the fifty-move rule
+  KQK, KRK, KBNK                      won for the strong side (no position where the bare king takes a piece at once): success = mate
+                                      before the fifty-move rule
   KPK won (bitbase of src/eval.asm)   won: success = the pawn side wins (promotes and mates)
   KPK drawn (bitbase)                 drawn: success = no win for the pawn side
   KBPK wrong bishop (rook pawn, the bishop misses the promotion square, the defending king in the corner)  drawn: success = no win
@@ -70,6 +71,8 @@ def random_pos(rng, cls):
         b.turn = rng.choice((chess.WHITE, chess.BLACK))
         if not b.is_valid() or b.is_game_over():
             continue
+        if cls in ("KQK", "KRK", "KBNK") and b.turn != strong and any(b.is_capture(m) for m in b.legal_moves):
+            continue                          # the bare king takes a piece at once: a draw, not a won position
         if cls == "KPK_won" and not kpk_win(b):
             continue
         if cls == "KPK_drawn" and kpk_win(b):
@@ -91,10 +94,12 @@ def play_one(args):
         e.send("ucinewgame")
         moves = []
         while match.rules_result(b) is None and len(moves) < MAXPLIES:
-            e.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
-            e.send(f"go movetime {movetime}")
-            line = e.wait("bestmove")
-            mv = line.split()[1]
+            try:
+                e.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
+                e.send(f"go movetime {movetime}")
+                mv = e.wait("bestmove", movetime / 1000 + 10).split()[1]
+            except (RuntimeError, IndexError):        # the engine died or gave no (usable) answer: a failure
+                return cls, False, 0, "fail"
             m = chess.Move.from_uci(mv)
             if m not in b.legal_moves:
                 return cls, False, 0, "illegal"
