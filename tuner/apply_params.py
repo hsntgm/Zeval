@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write tuned parameters (tune.py's params.json) into the engine source src/eval.asm:  the pst_mg / pst_eg tables, the evp table (terms of
-the full evaluation) and the BP_MG / BP_EG / TEMPO defaults.  The material tables (matmg / mateg) are NOT touched: tune.py optimises
+the full evaluation), the ppv table (the pawn-pair values of EV_PPAIRS) and the BP_MG / BP_EG / TEMPO defaults.  The material tables (matmg / mateg) are NOT touched: tune.py optimises
 "pst + material" and returns pst = merged - material.
 
 usage:  python3 tuner/apply_params.py params.json                  patch src/eval.asm IN PLACE (the original is saved once as tuner/eval.asm.orig)
@@ -26,21 +26,24 @@ def rows(vals):
     return "\n".join("    dw " + ", ".join(f"{int(x):4d}" for x in vals[i:i + 8]) for i in range(0, 384, 8))
 
 
-def evp_rows(mg, eg):
+def evp_rows(mg, eg, lo=0, hi=model.EVP_TAB):
+    """the SC lines of the terms lo .. hi-1 (evp: the terms before ppairs; ppv: ppairs, with the name of each slot)"""
     out, prev = [], None
-    for j in range(model.EV_N):
+    for j in range(lo, hi):
         name = model.param_name(model.EVP0 + j).split("[")[0]
         if name != prev:
             out.append(f"; {name}"); prev = name
-        out.append(f"    SC {int(mg[j]):4d}, {int(eg[j]):4d}")
+        sc = f"    SC {int(mg[j]):4d}, {int(eg[j]):4d}"
+        out.append(sc if name != "ppairs" else f"{sc:22s}; {j - model.TERM_OFS['ppairs']:3d} {model.pp_slot_name(j - model.TERM_OFS['ppairs'])}")
     return "\n".join(out) + "\n"
 
 
 def patch(src, tab, note):
     a = src.index("pst_mg:\n"); c = src.index("\nevp:") + 1
     d = src.index("\n", c) + 1; e = src.index("evp_end:")
+    f = src.index("\nppv:", e) + 1; g = src.index("\n", f) + 1; h = src.index("ppv_end:", g)     # EV_PPAIRS
     new = (src[:a] + "pst_mg:\n" + rows(tab["pst_mg"]) + "\n" + "pst_eg:\n" + rows(tab["pst_eg"]) + "\n\n" + src[c:d]
-           + evp_rows(tab["evp_mg"], tab["evp_eg"]) + src[e:])
+           + evp_rows(tab["evp_mg"], tab["evp_eg"]) + src[e:g] + evp_rows(tab["evp_mg"], tab["evp_eg"], model.EVP_TAB, model.EV_N) + src[h:])
     for name, key in (("BP_MG", "bp_mg"), ("BP_EG", "bp_eg"), ("TEMPO", "tempo")):
         new, n = re.subn(r"(?m)^(%ifndef " + name + r"\n%define " + name + r"\s+)-?\d+", lambda m: m.group(1) + str(tab[key]), new)
         if n != 1:

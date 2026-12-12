@@ -116,9 +116,9 @@
 ;              other side in its own frame (EV_T* fields).  The terms that need both maps run in a second pass (ev_sideb) after both sides.
 ;              Same values.
 ;   EV_PHASH   0 (default).  1: pawn cache: the pawn-only part of ev_side (doubled, isolated, supported, phalanx and the passed pawn bitboard, for
-;              both sides) is kept in a table of 2^EV_PHBITS entries of 64 bytes per thread unit, keyed by both pawn bitboards (exact match; the
-;              empty entry is the position without pawns, whose pawn part is 0).  Nothing that depends on kings or pieces enters it.  Same values,
-;              same search tree.
+;              both sides; with EV_PPAIRS the pawn-pair sum too) is kept in a table of 2^EV_PHBITS entries of 64 bytes per thread unit, keyed by
+;              both pawn bitboards (exact match; the empty entry is the position without pawns, whose pawn part is 0).  Nothing that depends on
+;              kings or pieces enters it.  Same values, same search tree.  The default is EV_PPAIRS: on with the pawn pairs.
 ;   EV_LAZY    0 (default; forced to 0 by EV_TUNEMODE).  1: lazy evaluation: when |trunc((mg0 * ph + eg0 * (24 - ph)) / 24)| > EV_LAZYT (mg0 / eg0 =
 ;              material + PST + bishop pair, White's view; the position alone decides, no search bound), eval returns that value (signed for the side
 ;              to move, plus TEMPO) without the terms of the full evaluation.  Changes values.
@@ -195,6 +195,9 @@
 ;   EV_IMBAL   quadratic material imbalance over the piece counts of both sides (42 entries).  (pair x pair) and (bishop x pair) stay 0:
 ;              they would repeat the bishop-pair term.
 ;   EV_SPACE   space in the middlegame: safe central squares behind the own pawns, weighted by the number of own pieces.
+;   EV_PPAIRS  pawn pairs (pawn cache part; turns EV_PHASH on unless it is given): every pair of own pawns and every pair (own pawn, enemy
+;              pawn) is worth ppv[slot] (942 slots: file difference 0 / 1 / 2 / 3+, the ranks of both pawns, the files folded by the left-right
+;              mirror; tuner/model.py pp_slot_own / pp_slot_enemy), expanded by init_ppairs into ppt.  Off: ppv is not assembled.
 ;   EV_INIT    initiative / complexity correction of mg and eg (not linear, outside the tuner; forced to 0 by EV_TUNEMODE).  'Almost
 ;              unwinnable' = no passed pawn, outflanking < 0 and pawns on one flank only.
 ;   EV_GRAIN   0 (default; forced to 0 by EV_TUNEMODE).  1: the tapered score is truncated to a multiple of EV_GRAINS (8) before sign and tempo.
@@ -206,7 +209,7 @@
 ;              not (tests/t_evbound.py)
 ; Console command "evalcfg" prints the evaluation switches of the build (bit mask EV_CFG below; tuner/check_eval.py reads it).
 ;   BP_MG / BP_EG / TEMPO  bishop pair (mg, eg; per side with >= 2 bishops, before the taper) and side-to-move bonus (after the taper).
-; tuner/apply_params.py writes tuned values into pst_mg / pst_eg, evp and the BP_MG / BP_EG / TEMPO defaults below.
+; tuner/apply_params.py writes tuned values into pst_mg / pst_eg, evp, ppv and the BP_MG / BP_EG / TEMPO defaults below.
 ; ============================================================================================
 %ifndef EVAL_FULL
 %define EVAL_FULL 1
@@ -301,8 +304,14 @@
 %ifndef EV_ATTMAPS
 %define EV_ATTMAPS 0
 %endif
+%ifndef EV_PPAIRS
+%define EV_PPAIRS 0
+%endif
+%ifndef PPBREAK
+%define PPBREAK 0                   ; test builds only (tests/t_ppairs.py): 1..3 = a deliberate fault of EV_PPAIRS
+%endif
 %ifndef EV_PHASH
-%define EV_PHASH 0
+%define EV_PHASH EV_PPAIRS          ; the pawn cache keeps the pawn-pair sum of EV_PPAIRS
 %endif
 %ifndef EV_PHBITS
 %define EV_PHBITS 13                ; pawn cache: 2^13 entries of 64 bytes = 512 KiB per thread unit
@@ -578,6 +587,8 @@
 %define EV_SPACE 0
 %undef EV_KLINES
 %define EV_KLINES 0
+%undef EV_PPAIRS
+%define EV_PPAIRS 0
 %undef EV_INIT
 %define EV_INIT 0
 %undef EV_GRAIN
@@ -1341,6 +1352,955 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
 ; kl_heavy
     SC    9,    3
 evp_end:
+%if EV_PPAIRS
+; EV_PPAIRS: pawn-pair values, slot k = ppairs[k] of tuner/model.py (the layout in front of pp_slot_own); 0 = not tuned yet.  After each
+; value: the slot number and one pair of squares it holds (own / enemy pawn, White's frame).
+ppv:
+; ppairs
+    SC    0,    0     ;   0 own a2-a3
+    SC    0,    0     ;   1 own a2-a4
+    SC    0,    0     ;   2 own a2-a5
+    SC    0,    0     ;   3 own a2-a6
+    SC    0,    0     ;   4 own a2-a7
+    SC    0,    0     ;   5 own a3-a4
+    SC    0,    0     ;   6 own a3-a5
+    SC    0,    0     ;   7 own a3-a6
+    SC    0,    0     ;   8 own a3-a7
+    SC    0,    0     ;   9 own a4-a5
+    SC    0,    0     ;  10 own a4-a6
+    SC    0,    0     ;  11 own a4-a7
+    SC    0,    0     ;  12 own a5-a6
+    SC    0,    0     ;  13 own a5-a7
+    SC    0,    0     ;  14 own a6-a7
+    SC    0,    0     ;  15 own b2-b3
+    SC    0,    0     ;  16 own b2-b4
+    SC    0,    0     ;  17 own b2-b5
+    SC    0,    0     ;  18 own b2-b6
+    SC    0,    0     ;  19 own b2-b7
+    SC    0,    0     ;  20 own b3-b4
+    SC    0,    0     ;  21 own b3-b5
+    SC    0,    0     ;  22 own b3-b6
+    SC    0,    0     ;  23 own b3-b7
+    SC    0,    0     ;  24 own b4-b5
+    SC    0,    0     ;  25 own b4-b6
+    SC    0,    0     ;  26 own b4-b7
+    SC    0,    0     ;  27 own b5-b6
+    SC    0,    0     ;  28 own b5-b7
+    SC    0,    0     ;  29 own b6-b7
+    SC    0,    0     ;  30 own c2-c3
+    SC    0,    0     ;  31 own c2-c4
+    SC    0,    0     ;  32 own c2-c5
+    SC    0,    0     ;  33 own c2-c6
+    SC    0,    0     ;  34 own c2-c7
+    SC    0,    0     ;  35 own c3-c4
+    SC    0,    0     ;  36 own c3-c5
+    SC    0,    0     ;  37 own c3-c6
+    SC    0,    0     ;  38 own c3-c7
+    SC    0,    0     ;  39 own c4-c5
+    SC    0,    0     ;  40 own c4-c6
+    SC    0,    0     ;  41 own c4-c7
+    SC    0,    0     ;  42 own c5-c6
+    SC    0,    0     ;  43 own c5-c7
+    SC    0,    0     ;  44 own c6-c7
+    SC    0,    0     ;  45 own d2-d3
+    SC    0,    0     ;  46 own d2-d4
+    SC    0,    0     ;  47 own d2-d5
+    SC    0,    0     ;  48 own d2-d6
+    SC    0,    0     ;  49 own d2-d7
+    SC    0,    0     ;  50 own d3-d4
+    SC    0,    0     ;  51 own d3-d5
+    SC    0,    0     ;  52 own d3-d6
+    SC    0,    0     ;  53 own d3-d7
+    SC    0,    0     ;  54 own d4-d5
+    SC    0,    0     ;  55 own d4-d6
+    SC    0,    0     ;  56 own d4-d7
+    SC    0,    0     ;  57 own d5-d6
+    SC    0,    0     ;  58 own d5-d7
+    SC    0,    0     ;  59 own d6-d7
+    SC    0,    0     ;  60 own a2-b2
+    SC    0,    0     ;  61 own a2-b3
+    SC    0,    0     ;  62 own a2-b4
+    SC    0,    0     ;  63 own a2-b5
+    SC    0,    0     ;  64 own a2-b6
+    SC    0,    0     ;  65 own a2-b7
+    SC    0,    0     ;  66 own b2-a3
+    SC    0,    0     ;  67 own a3-b3
+    SC    0,    0     ;  68 own a3-b4
+    SC    0,    0     ;  69 own a3-b5
+    SC    0,    0     ;  70 own a3-b6
+    SC    0,    0     ;  71 own a3-b7
+    SC    0,    0     ;  72 own b2-a4
+    SC    0,    0     ;  73 own b3-a4
+    SC    0,    0     ;  74 own a4-b4
+    SC    0,    0     ;  75 own a4-b5
+    SC    0,    0     ;  76 own a4-b6
+    SC    0,    0     ;  77 own a4-b7
+    SC    0,    0     ;  78 own b2-a5
+    SC    0,    0     ;  79 own b3-a5
+    SC    0,    0     ;  80 own b4-a5
+    SC    0,    0     ;  81 own a5-b5
+    SC    0,    0     ;  82 own a5-b6
+    SC    0,    0     ;  83 own a5-b7
+    SC    0,    0     ;  84 own b2-a6
+    SC    0,    0     ;  85 own b3-a6
+    SC    0,    0     ;  86 own b4-a6
+    SC    0,    0     ;  87 own b5-a6
+    SC    0,    0     ;  88 own a6-b6
+    SC    0,    0     ;  89 own a6-b7
+    SC    0,    0     ;  90 own b2-a7
+    SC    0,    0     ;  91 own b3-a7
+    SC    0,    0     ;  92 own b4-a7
+    SC    0,    0     ;  93 own b5-a7
+    SC    0,    0     ;  94 own b6-a7
+    SC    0,    0     ;  95 own a7-b7
+    SC    0,    0     ;  96 own b2-c2
+    SC    0,    0     ;  97 own b2-c3
+    SC    0,    0     ;  98 own b2-c4
+    SC    0,    0     ;  99 own b2-c5
+    SC    0,    0     ; 100 own b2-c6
+    SC    0,    0     ; 101 own b2-c7
+    SC    0,    0     ; 102 own c2-b3
+    SC    0,    0     ; 103 own b3-c3
+    SC    0,    0     ; 104 own b3-c4
+    SC    0,    0     ; 105 own b3-c5
+    SC    0,    0     ; 106 own b3-c6
+    SC    0,    0     ; 107 own b3-c7
+    SC    0,    0     ; 108 own c2-b4
+    SC    0,    0     ; 109 own c3-b4
+    SC    0,    0     ; 110 own b4-c4
+    SC    0,    0     ; 111 own b4-c5
+    SC    0,    0     ; 112 own b4-c6
+    SC    0,    0     ; 113 own b4-c7
+    SC    0,    0     ; 114 own c2-b5
+    SC    0,    0     ; 115 own c3-b5
+    SC    0,    0     ; 116 own c4-b5
+    SC    0,    0     ; 117 own b5-c5
+    SC    0,    0     ; 118 own b5-c6
+    SC    0,    0     ; 119 own b5-c7
+    SC    0,    0     ; 120 own c2-b6
+    SC    0,    0     ; 121 own c3-b6
+    SC    0,    0     ; 122 own c4-b6
+    SC    0,    0     ; 123 own c5-b6
+    SC    0,    0     ; 124 own b6-c6
+    SC    0,    0     ; 125 own b6-c7
+    SC    0,    0     ; 126 own c2-b7
+    SC    0,    0     ; 127 own c3-b7
+    SC    0,    0     ; 128 own c4-b7
+    SC    0,    0     ; 129 own c5-b7
+    SC    0,    0     ; 130 own c6-b7
+    SC    0,    0     ; 131 own b7-c7
+    SC    0,    0     ; 132 own c2-d2
+    SC    0,    0     ; 133 own c2-d3
+    SC    0,    0     ; 134 own c2-d4
+    SC    0,    0     ; 135 own c2-d5
+    SC    0,    0     ; 136 own c2-d6
+    SC    0,    0     ; 137 own c2-d7
+    SC    0,    0     ; 138 own d2-c3
+    SC    0,    0     ; 139 own c3-d3
+    SC    0,    0     ; 140 own c3-d4
+    SC    0,    0     ; 141 own c3-d5
+    SC    0,    0     ; 142 own c3-d6
+    SC    0,    0     ; 143 own c3-d7
+    SC    0,    0     ; 144 own d2-c4
+    SC    0,    0     ; 145 own d3-c4
+    SC    0,    0     ; 146 own c4-d4
+    SC    0,    0     ; 147 own c4-d5
+    SC    0,    0     ; 148 own c4-d6
+    SC    0,    0     ; 149 own c4-d7
+    SC    0,    0     ; 150 own d2-c5
+    SC    0,    0     ; 151 own d3-c5
+    SC    0,    0     ; 152 own d4-c5
+    SC    0,    0     ; 153 own c5-d5
+    SC    0,    0     ; 154 own c5-d6
+    SC    0,    0     ; 155 own c5-d7
+    SC    0,    0     ; 156 own d2-c6
+    SC    0,    0     ; 157 own d3-c6
+    SC    0,    0     ; 158 own d4-c6
+    SC    0,    0     ; 159 own d5-c6
+    SC    0,    0     ; 160 own c6-d6
+    SC    0,    0     ; 161 own c6-d7
+    SC    0,    0     ; 162 own d2-c7
+    SC    0,    0     ; 163 own d3-c7
+    SC    0,    0     ; 164 own d4-c7
+    SC    0,    0     ; 165 own d5-c7
+    SC    0,    0     ; 166 own d6-c7
+    SC    0,    0     ; 167 own c7-d7
+    SC    0,    0     ; 168 own d2-e2
+    SC    0,    0     ; 169 own d2-e3
+    SC    0,    0     ; 170 own d2-e4
+    SC    0,    0     ; 171 own d2-e5
+    SC    0,    0     ; 172 own d2-e6
+    SC    0,    0     ; 173 own d2-e7
+    SC    0,    0     ; 174 own d3-e3
+    SC    0,    0     ; 175 own d3-e4
+    SC    0,    0     ; 176 own d3-e5
+    SC    0,    0     ; 177 own d3-e6
+    SC    0,    0     ; 178 own d3-e7
+    SC    0,    0     ; 179 own d4-e4
+    SC    0,    0     ; 180 own d4-e5
+    SC    0,    0     ; 181 own d4-e6
+    SC    0,    0     ; 182 own d4-e7
+    SC    0,    0     ; 183 own d5-e5
+    SC    0,    0     ; 184 own d5-e6
+    SC    0,    0     ; 185 own d5-e7
+    SC    0,    0     ; 186 own d6-e6
+    SC    0,    0     ; 187 own d6-e7
+    SC    0,    0     ; 188 own d7-e7
+    SC    0,    0     ; 189 own a2-c2
+    SC    0,    0     ; 190 own a2-c3
+    SC    0,    0     ; 191 own a2-c4
+    SC    0,    0     ; 192 own a2-c5
+    SC    0,    0     ; 193 own a2-c6
+    SC    0,    0     ; 194 own a2-c7
+    SC    0,    0     ; 195 own c2-a3
+    SC    0,    0     ; 196 own a3-c3
+    SC    0,    0     ; 197 own a3-c4
+    SC    0,    0     ; 198 own a3-c5
+    SC    0,    0     ; 199 own a3-c6
+    SC    0,    0     ; 200 own a3-c7
+    SC    0,    0     ; 201 own c2-a4
+    SC    0,    0     ; 202 own c3-a4
+    SC    0,    0     ; 203 own a4-c4
+    SC    0,    0     ; 204 own a4-c5
+    SC    0,    0     ; 205 own a4-c6
+    SC    0,    0     ; 206 own a4-c7
+    SC    0,    0     ; 207 own c2-a5
+    SC    0,    0     ; 208 own c3-a5
+    SC    0,    0     ; 209 own c4-a5
+    SC    0,    0     ; 210 own a5-c5
+    SC    0,    0     ; 211 own a5-c6
+    SC    0,    0     ; 212 own a5-c7
+    SC    0,    0     ; 213 own c2-a6
+    SC    0,    0     ; 214 own c3-a6
+    SC    0,    0     ; 215 own c4-a6
+    SC    0,    0     ; 216 own c5-a6
+    SC    0,    0     ; 217 own a6-c6
+    SC    0,    0     ; 218 own a6-c7
+    SC    0,    0     ; 219 own c2-a7
+    SC    0,    0     ; 220 own c3-a7
+    SC    0,    0     ; 221 own c4-a7
+    SC    0,    0     ; 222 own c5-a7
+    SC    0,    0     ; 223 own c6-a7
+    SC    0,    0     ; 224 own a7-c7
+    SC    0,    0     ; 225 own b2-d2
+    SC    0,    0     ; 226 own b2-d3
+    SC    0,    0     ; 227 own b2-d4
+    SC    0,    0     ; 228 own b2-d5
+    SC    0,    0     ; 229 own b2-d6
+    SC    0,    0     ; 230 own b2-d7
+    SC    0,    0     ; 231 own d2-b3
+    SC    0,    0     ; 232 own b3-d3
+    SC    0,    0     ; 233 own b3-d4
+    SC    0,    0     ; 234 own b3-d5
+    SC    0,    0     ; 235 own b3-d6
+    SC    0,    0     ; 236 own b3-d7
+    SC    0,    0     ; 237 own d2-b4
+    SC    0,    0     ; 238 own d3-b4
+    SC    0,    0     ; 239 own b4-d4
+    SC    0,    0     ; 240 own b4-d5
+    SC    0,    0     ; 241 own b4-d6
+    SC    0,    0     ; 242 own b4-d7
+    SC    0,    0     ; 243 own d2-b5
+    SC    0,    0     ; 244 own d3-b5
+    SC    0,    0     ; 245 own d4-b5
+    SC    0,    0     ; 246 own b5-d5
+    SC    0,    0     ; 247 own b5-d6
+    SC    0,    0     ; 248 own b5-d7
+    SC    0,    0     ; 249 own d2-b6
+    SC    0,    0     ; 250 own d3-b6
+    SC    0,    0     ; 251 own d4-b6
+    SC    0,    0     ; 252 own d5-b6
+    SC    0,    0     ; 253 own b6-d6
+    SC    0,    0     ; 254 own b6-d7
+    SC    0,    0     ; 255 own d2-b7
+    SC    0,    0     ; 256 own d3-b7
+    SC    0,    0     ; 257 own d4-b7
+    SC    0,    0     ; 258 own d5-b7
+    SC    0,    0     ; 259 own d6-b7
+    SC    0,    0     ; 260 own b7-d7
+    SC    0,    0     ; 261 own c2-e2
+    SC    0,    0     ; 262 own c2-e3
+    SC    0,    0     ; 263 own c2-e4
+    SC    0,    0     ; 264 own c2-e5
+    SC    0,    0     ; 265 own c2-e6
+    SC    0,    0     ; 266 own c2-e7
+    SC    0,    0     ; 267 own d2-f3
+    SC    0,    0     ; 268 own c3-e3
+    SC    0,    0     ; 269 own c3-e4
+    SC    0,    0     ; 270 own c3-e5
+    SC    0,    0     ; 271 own c3-e6
+    SC    0,    0     ; 272 own c3-e7
+    SC    0,    0     ; 273 own d2-f4
+    SC    0,    0     ; 274 own d3-f4
+    SC    0,    0     ; 275 own c4-e4
+    SC    0,    0     ; 276 own c4-e5
+    SC    0,    0     ; 277 own c4-e6
+    SC    0,    0     ; 278 own c4-e7
+    SC    0,    0     ; 279 own d2-f5
+    SC    0,    0     ; 280 own d3-f5
+    SC    0,    0     ; 281 own d4-f5
+    SC    0,    0     ; 282 own c5-e5
+    SC    0,    0     ; 283 own c5-e6
+    SC    0,    0     ; 284 own c5-e7
+    SC    0,    0     ; 285 own d2-f6
+    SC    0,    0     ; 286 own d3-f6
+    SC    0,    0     ; 287 own d4-f6
+    SC    0,    0     ; 288 own d5-f6
+    SC    0,    0     ; 289 own c6-e6
+    SC    0,    0     ; 290 own c6-e7
+    SC    0,    0     ; 291 own d2-f7
+    SC    0,    0     ; 292 own d3-f7
+    SC    0,    0     ; 293 own d4-f7
+    SC    0,    0     ; 294 own d5-f7
+    SC    0,    0     ; 295 own d6-f7
+    SC    0,    0     ; 296 own c7-e7
+    SC    0,    0     ; 297 own a2-d2 (file difference 3+)
+    SC    0,    0     ; 298 own a2-d3 (file difference 3+)
+    SC    0,    0     ; 299 own a2-d4 (file difference 3+)
+    SC    0,    0     ; 300 own a2-d5 (file difference 3+)
+    SC    0,    0     ; 301 own a2-d6 (file difference 3+)
+    SC    0,    0     ; 302 own a2-d7 (file difference 3+)
+    SC    0,    0     ; 303 own a3-d3 (file difference 3+)
+    SC    0,    0     ; 304 own a3-d4 (file difference 3+)
+    SC    0,    0     ; 305 own a3-d5 (file difference 3+)
+    SC    0,    0     ; 306 own a3-d6 (file difference 3+)
+    SC    0,    0     ; 307 own a3-d7 (file difference 3+)
+    SC    0,    0     ; 308 own a4-d4 (file difference 3+)
+    SC    0,    0     ; 309 own a4-d5 (file difference 3+)
+    SC    0,    0     ; 310 own a4-d6 (file difference 3+)
+    SC    0,    0     ; 311 own a4-d7 (file difference 3+)
+    SC    0,    0     ; 312 own a5-d5 (file difference 3+)
+    SC    0,    0     ; 313 own a5-d6 (file difference 3+)
+    SC    0,    0     ; 314 own a5-d7 (file difference 3+)
+    SC    0,    0     ; 315 own a6-d6 (file difference 3+)
+    SC    0,    0     ; 316 own a6-d7 (file difference 3+)
+    SC    0,    0     ; 317 own a7-d7 (file difference 3+)
+    SC    0,    0     ; 318 enemy a2-a3
+    SC    0,    0     ; 319 enemy a2-a4
+    SC    0,    0     ; 320 enemy a2-a5
+    SC    0,    0     ; 321 enemy a2-a6
+    SC    0,    0     ; 322 enemy a2-a7 (always 0)
+    SC    0,    0     ; 323 enemy a3-a2
+    SC    0,    0     ; 324 enemy a3-a4
+    SC    0,    0     ; 325 enemy a3-a5
+    SC    0,    0     ; 326 enemy a3-a6 (always 0)
+    SC    0,    0     ; 327 enemy a3-a7
+    SC    0,    0     ; 328 enemy a4-a2
+    SC    0,    0     ; 329 enemy a4-a3
+    SC    0,    0     ; 330 enemy a4-a5 (always 0)
+    SC    0,    0     ; 331 enemy a4-a6
+    SC    0,    0     ; 332 enemy a4-a7
+    SC    0,    0     ; 333 enemy a5-a2
+    SC    0,    0     ; 334 enemy a5-a3
+    SC    0,    0     ; 335 enemy a5-a4 (always 0)
+    SC    0,    0     ; 336 enemy a5-a6
+    SC    0,    0     ; 337 enemy a5-a7
+    SC    0,    0     ; 338 enemy a6-a2
+    SC    0,    0     ; 339 enemy a6-a3 (always 0)
+    SC    0,    0     ; 340 enemy a6-a4
+    SC    0,    0     ; 341 enemy a6-a5
+    SC    0,    0     ; 342 enemy a6-a7
+    SC    0,    0     ; 343 enemy a7-a2 (always 0)
+    SC    0,    0     ; 344 enemy a7-a3
+    SC    0,    0     ; 345 enemy a7-a4
+    SC    0,    0     ; 346 enemy a7-a5
+    SC    0,    0     ; 347 enemy a7-a6
+    SC    0,    0     ; 348 enemy b2-b3
+    SC    0,    0     ; 349 enemy b2-b4
+    SC    0,    0     ; 350 enemy b2-b5
+    SC    0,    0     ; 351 enemy b2-b6
+    SC    0,    0     ; 352 enemy b2-b7 (always 0)
+    SC    0,    0     ; 353 enemy b3-b2
+    SC    0,    0     ; 354 enemy b3-b4
+    SC    0,    0     ; 355 enemy b3-b5
+    SC    0,    0     ; 356 enemy b3-b6 (always 0)
+    SC    0,    0     ; 357 enemy b3-b7
+    SC    0,    0     ; 358 enemy b4-b2
+    SC    0,    0     ; 359 enemy b4-b3
+    SC    0,    0     ; 360 enemy b4-b5 (always 0)
+    SC    0,    0     ; 361 enemy b4-b6
+    SC    0,    0     ; 362 enemy b4-b7
+    SC    0,    0     ; 363 enemy b5-b2
+    SC    0,    0     ; 364 enemy b5-b3
+    SC    0,    0     ; 365 enemy b5-b4 (always 0)
+    SC    0,    0     ; 366 enemy b5-b6
+    SC    0,    0     ; 367 enemy b5-b7
+    SC    0,    0     ; 368 enemy b6-b2
+    SC    0,    0     ; 369 enemy b6-b3 (always 0)
+    SC    0,    0     ; 370 enemy b6-b4
+    SC    0,    0     ; 371 enemy b6-b5
+    SC    0,    0     ; 372 enemy b6-b7
+    SC    0,    0     ; 373 enemy b7-b2 (always 0)
+    SC    0,    0     ; 374 enemy b7-b3
+    SC    0,    0     ; 375 enemy b7-b4
+    SC    0,    0     ; 376 enemy b7-b5
+    SC    0,    0     ; 377 enemy b7-b6
+    SC    0,    0     ; 378 enemy c2-c3
+    SC    0,    0     ; 379 enemy c2-c4
+    SC    0,    0     ; 380 enemy c2-c5
+    SC    0,    0     ; 381 enemy c2-c6
+    SC    0,    0     ; 382 enemy c2-c7 (always 0)
+    SC    0,    0     ; 383 enemy c3-c2
+    SC    0,    0     ; 384 enemy c3-c4
+    SC    0,    0     ; 385 enemy c3-c5
+    SC    0,    0     ; 386 enemy c3-c6 (always 0)
+    SC    0,    0     ; 387 enemy c3-c7
+    SC    0,    0     ; 388 enemy c4-c2
+    SC    0,    0     ; 389 enemy c4-c3
+    SC    0,    0     ; 390 enemy c4-c5 (always 0)
+    SC    0,    0     ; 391 enemy c4-c6
+    SC    0,    0     ; 392 enemy c4-c7
+    SC    0,    0     ; 393 enemy c5-c2
+    SC    0,    0     ; 394 enemy c5-c3
+    SC    0,    0     ; 395 enemy c5-c4 (always 0)
+    SC    0,    0     ; 396 enemy c5-c6
+    SC    0,    0     ; 397 enemy c5-c7
+    SC    0,    0     ; 398 enemy c6-c2
+    SC    0,    0     ; 399 enemy c6-c3 (always 0)
+    SC    0,    0     ; 400 enemy c6-c4
+    SC    0,    0     ; 401 enemy c6-c5
+    SC    0,    0     ; 402 enemy c6-c7
+    SC    0,    0     ; 403 enemy c7-c2 (always 0)
+    SC    0,    0     ; 404 enemy c7-c3
+    SC    0,    0     ; 405 enemy c7-c4
+    SC    0,    0     ; 406 enemy c7-c5
+    SC    0,    0     ; 407 enemy c7-c6
+    SC    0,    0     ; 408 enemy d2-d3
+    SC    0,    0     ; 409 enemy d2-d4
+    SC    0,    0     ; 410 enemy d2-d5
+    SC    0,    0     ; 411 enemy d2-d6
+    SC    0,    0     ; 412 enemy d2-d7 (always 0)
+    SC    0,    0     ; 413 enemy d3-d2
+    SC    0,    0     ; 414 enemy d3-d4
+    SC    0,    0     ; 415 enemy d3-d5
+    SC    0,    0     ; 416 enemy d3-d6 (always 0)
+    SC    0,    0     ; 417 enemy d3-d7
+    SC    0,    0     ; 418 enemy d4-d2
+    SC    0,    0     ; 419 enemy d4-d3
+    SC    0,    0     ; 420 enemy d4-d5 (always 0)
+    SC    0,    0     ; 421 enemy d4-d6
+    SC    0,    0     ; 422 enemy d4-d7
+    SC    0,    0     ; 423 enemy d5-d2
+    SC    0,    0     ; 424 enemy d5-d3
+    SC    0,    0     ; 425 enemy d5-d4 (always 0)
+    SC    0,    0     ; 426 enemy d5-d6
+    SC    0,    0     ; 427 enemy d5-d7
+    SC    0,    0     ; 428 enemy d6-d2
+    SC    0,    0     ; 429 enemy d6-d3 (always 0)
+    SC    0,    0     ; 430 enemy d6-d4
+    SC    0,    0     ; 431 enemy d6-d5
+    SC    0,    0     ; 432 enemy d6-d7
+    SC    0,    0     ; 433 enemy d7-d2 (always 0)
+    SC    0,    0     ; 434 enemy d7-d3
+    SC    0,    0     ; 435 enemy d7-d4
+    SC    0,    0     ; 436 enemy d7-d5
+    SC    0,    0     ; 437 enemy d7-d6
+    SC    0,    0     ; 438 enemy d2-e2
+    SC    0,    0     ; 439 enemy d2-e3
+    SC    0,    0     ; 440 enemy d2-e4
+    SC    0,    0     ; 441 enemy d2-e5
+    SC    0,    0     ; 442 enemy d2-e6
+    SC    0,    0     ; 443 enemy d2-e7 (always 0)
+    SC    0,    0     ; 444 enemy d3-e2
+    SC    0,    0     ; 445 enemy d3-e3
+    SC    0,    0     ; 446 enemy d3-e4
+    SC    0,    0     ; 447 enemy d3-e5
+    SC    0,    0     ; 448 enemy d3-e6 (always 0)
+    SC    0,    0     ; 449 enemy d3-e7
+    SC    0,    0     ; 450 enemy d4-e2
+    SC    0,    0     ; 451 enemy d4-e3
+    SC    0,    0     ; 452 enemy d4-e4
+    SC    0,    0     ; 453 enemy d4-e5 (always 0)
+    SC    0,    0     ; 454 enemy d4-e6
+    SC    0,    0     ; 455 enemy d4-e7
+    SC    0,    0     ; 456 enemy d5-e2
+    SC    0,    0     ; 457 enemy d5-e3
+    SC    0,    0     ; 458 enemy d5-e4 (always 0)
+    SC    0,    0     ; 459 enemy d5-e5
+    SC    0,    0     ; 460 enemy d5-e6
+    SC    0,    0     ; 461 enemy d5-e7
+    SC    0,    0     ; 462 enemy d6-e2
+    SC    0,    0     ; 463 enemy d6-e3 (always 0)
+    SC    0,    0     ; 464 enemy d6-e4
+    SC    0,    0     ; 465 enemy d6-e5
+    SC    0,    0     ; 466 enemy d6-e6
+    SC    0,    0     ; 467 enemy d6-e7
+    SC    0,    0     ; 468 enemy d7-e2 (always 0)
+    SC    0,    0     ; 469 enemy d7-e3
+    SC    0,    0     ; 470 enemy d7-e4
+    SC    0,    0     ; 471 enemy d7-e5
+    SC    0,    0     ; 472 enemy d7-e6
+    SC    0,    0     ; 473 enemy d7-e7
+    SC    0,    0     ; 474 enemy a2-b2
+    SC    0,    0     ; 475 enemy a2-b3
+    SC    0,    0     ; 476 enemy a2-b4
+    SC    0,    0     ; 477 enemy a2-b5
+    SC    0,    0     ; 478 enemy a2-b6
+    SC    0,    0     ; 479 enemy a2-b7
+    SC    0,    0     ; 480 enemy a3-b2
+    SC    0,    0     ; 481 enemy a3-b3
+    SC    0,    0     ; 482 enemy a3-b4
+    SC    0,    0     ; 483 enemy a3-b5
+    SC    0,    0     ; 484 enemy a3-b6
+    SC    0,    0     ; 485 enemy a3-b7
+    SC    0,    0     ; 486 enemy a4-b2
+    SC    0,    0     ; 487 enemy a4-b3
+    SC    0,    0     ; 488 enemy a4-b4
+    SC    0,    0     ; 489 enemy a4-b5
+    SC    0,    0     ; 490 enemy a4-b6
+    SC    0,    0     ; 491 enemy a4-b7
+    SC    0,    0     ; 492 enemy a5-b2
+    SC    0,    0     ; 493 enemy a5-b3
+    SC    0,    0     ; 494 enemy a5-b4
+    SC    0,    0     ; 495 enemy a5-b5
+    SC    0,    0     ; 496 enemy a5-b6
+    SC    0,    0     ; 497 enemy a5-b7
+    SC    0,    0     ; 498 enemy a6-b2
+    SC    0,    0     ; 499 enemy a6-b3
+    SC    0,    0     ; 500 enemy a6-b4
+    SC    0,    0     ; 501 enemy a6-b5
+    SC    0,    0     ; 502 enemy a6-b6
+    SC    0,    0     ; 503 enemy a6-b7
+    SC    0,    0     ; 504 enemy a7-b2
+    SC    0,    0     ; 505 enemy a7-b3
+    SC    0,    0     ; 506 enemy a7-b4
+    SC    0,    0     ; 507 enemy a7-b5
+    SC    0,    0     ; 508 enemy a7-b6
+    SC    0,    0     ; 509 enemy a7-b7
+    SC    0,    0     ; 510 enemy b2-a2
+    SC    0,    0     ; 511 enemy b2-a3
+    SC    0,    0     ; 512 enemy b2-a4
+    SC    0,    0     ; 513 enemy b2-a5
+    SC    0,    0     ; 514 enemy b2-a6
+    SC    0,    0     ; 515 enemy b2-a7
+    SC    0,    0     ; 516 enemy b3-a2
+    SC    0,    0     ; 517 enemy b3-a3
+    SC    0,    0     ; 518 enemy b3-a4
+    SC    0,    0     ; 519 enemy b3-a5
+    SC    0,    0     ; 520 enemy b3-a6
+    SC    0,    0     ; 521 enemy b3-a7
+    SC    0,    0     ; 522 enemy b4-a2
+    SC    0,    0     ; 523 enemy b4-a3
+    SC    0,    0     ; 524 enemy b4-a4
+    SC    0,    0     ; 525 enemy b4-a5
+    SC    0,    0     ; 526 enemy b4-a6
+    SC    0,    0     ; 527 enemy b4-a7
+    SC    0,    0     ; 528 enemy b5-a2
+    SC    0,    0     ; 529 enemy b5-a3
+    SC    0,    0     ; 530 enemy b5-a4
+    SC    0,    0     ; 531 enemy b5-a5
+    SC    0,    0     ; 532 enemy b5-a6
+    SC    0,    0     ; 533 enemy b5-a7
+    SC    0,    0     ; 534 enemy b6-a2
+    SC    0,    0     ; 535 enemy b6-a3
+    SC    0,    0     ; 536 enemy b6-a4
+    SC    0,    0     ; 537 enemy b6-a5
+    SC    0,    0     ; 538 enemy b6-a6
+    SC    0,    0     ; 539 enemy b6-a7
+    SC    0,    0     ; 540 enemy b7-a2
+    SC    0,    0     ; 541 enemy b7-a3
+    SC    0,    0     ; 542 enemy b7-a4
+    SC    0,    0     ; 543 enemy b7-a5
+    SC    0,    0     ; 544 enemy b7-a6
+    SC    0,    0     ; 545 enemy b7-a7
+    SC    0,    0     ; 546 enemy b2-c2
+    SC    0,    0     ; 547 enemy b2-c3
+    SC    0,    0     ; 548 enemy b2-c4
+    SC    0,    0     ; 549 enemy b2-c5
+    SC    0,    0     ; 550 enemy b2-c6
+    SC    0,    0     ; 551 enemy b2-c7
+    SC    0,    0     ; 552 enemy b3-c2
+    SC    0,    0     ; 553 enemy b3-c3
+    SC    0,    0     ; 554 enemy b3-c4
+    SC    0,    0     ; 555 enemy b3-c5
+    SC    0,    0     ; 556 enemy b3-c6
+    SC    0,    0     ; 557 enemy b3-c7
+    SC    0,    0     ; 558 enemy b4-c2
+    SC    0,    0     ; 559 enemy b4-c3
+    SC    0,    0     ; 560 enemy b4-c4
+    SC    0,    0     ; 561 enemy b4-c5
+    SC    0,    0     ; 562 enemy b4-c6
+    SC    0,    0     ; 563 enemy b4-c7
+    SC    0,    0     ; 564 enemy b5-c2
+    SC    0,    0     ; 565 enemy b5-c3
+    SC    0,    0     ; 566 enemy b5-c4
+    SC    0,    0     ; 567 enemy b5-c5
+    SC    0,    0     ; 568 enemy b5-c6
+    SC    0,    0     ; 569 enemy b5-c7
+    SC    0,    0     ; 570 enemy b6-c2
+    SC    0,    0     ; 571 enemy b6-c3
+    SC    0,    0     ; 572 enemy b6-c4
+    SC    0,    0     ; 573 enemy b6-c5
+    SC    0,    0     ; 574 enemy b6-c6
+    SC    0,    0     ; 575 enemy b6-c7
+    SC    0,    0     ; 576 enemy b7-c2
+    SC    0,    0     ; 577 enemy b7-c3
+    SC    0,    0     ; 578 enemy b7-c4
+    SC    0,    0     ; 579 enemy b7-c5
+    SC    0,    0     ; 580 enemy b7-c6
+    SC    0,    0     ; 581 enemy b7-c7
+    SC    0,    0     ; 582 enemy c2-b2
+    SC    0,    0     ; 583 enemy c2-b3
+    SC    0,    0     ; 584 enemy c2-b4
+    SC    0,    0     ; 585 enemy c2-b5
+    SC    0,    0     ; 586 enemy c2-b6
+    SC    0,    0     ; 587 enemy c2-b7
+    SC    0,    0     ; 588 enemy c3-b2
+    SC    0,    0     ; 589 enemy c3-b3
+    SC    0,    0     ; 590 enemy c3-b4
+    SC    0,    0     ; 591 enemy c3-b5
+    SC    0,    0     ; 592 enemy c3-b6
+    SC    0,    0     ; 593 enemy c3-b7
+    SC    0,    0     ; 594 enemy c4-b2
+    SC    0,    0     ; 595 enemy c4-b3
+    SC    0,    0     ; 596 enemy c4-b4
+    SC    0,    0     ; 597 enemy c4-b5
+    SC    0,    0     ; 598 enemy c4-b6
+    SC    0,    0     ; 599 enemy c4-b7
+    SC    0,    0     ; 600 enemy c5-b2
+    SC    0,    0     ; 601 enemy c5-b3
+    SC    0,    0     ; 602 enemy c5-b4
+    SC    0,    0     ; 603 enemy c5-b5
+    SC    0,    0     ; 604 enemy c5-b6
+    SC    0,    0     ; 605 enemy c5-b7
+    SC    0,    0     ; 606 enemy c6-b2
+    SC    0,    0     ; 607 enemy c6-b3
+    SC    0,    0     ; 608 enemy c6-b4
+    SC    0,    0     ; 609 enemy c6-b5
+    SC    0,    0     ; 610 enemy c6-b6
+    SC    0,    0     ; 611 enemy c6-b7
+    SC    0,    0     ; 612 enemy c7-b2
+    SC    0,    0     ; 613 enemy c7-b3
+    SC    0,    0     ; 614 enemy c7-b4
+    SC    0,    0     ; 615 enemy c7-b5
+    SC    0,    0     ; 616 enemy c7-b6
+    SC    0,    0     ; 617 enemy c7-b7
+    SC    0,    0     ; 618 enemy c2-d2
+    SC    0,    0     ; 619 enemy c2-d3
+    SC    0,    0     ; 620 enemy c2-d4
+    SC    0,    0     ; 621 enemy c2-d5
+    SC    0,    0     ; 622 enemy c2-d6
+    SC    0,    0     ; 623 enemy c2-d7
+    SC    0,    0     ; 624 enemy c3-d2
+    SC    0,    0     ; 625 enemy c3-d3
+    SC    0,    0     ; 626 enemy c3-d4
+    SC    0,    0     ; 627 enemy c3-d5
+    SC    0,    0     ; 628 enemy c3-d6
+    SC    0,    0     ; 629 enemy c3-d7
+    SC    0,    0     ; 630 enemy c4-d2
+    SC    0,    0     ; 631 enemy c4-d3
+    SC    0,    0     ; 632 enemy c4-d4
+    SC    0,    0     ; 633 enemy c4-d5
+    SC    0,    0     ; 634 enemy c4-d6
+    SC    0,    0     ; 635 enemy c4-d7
+    SC    0,    0     ; 636 enemy c5-d2
+    SC    0,    0     ; 637 enemy c5-d3
+    SC    0,    0     ; 638 enemy c5-d4
+    SC    0,    0     ; 639 enemy c5-d5
+    SC    0,    0     ; 640 enemy c5-d6
+    SC    0,    0     ; 641 enemy c5-d7
+    SC    0,    0     ; 642 enemy c6-d2
+    SC    0,    0     ; 643 enemy c6-d3
+    SC    0,    0     ; 644 enemy c6-d4
+    SC    0,    0     ; 645 enemy c6-d5
+    SC    0,    0     ; 646 enemy c6-d6
+    SC    0,    0     ; 647 enemy c6-d7
+    SC    0,    0     ; 648 enemy c7-d2
+    SC    0,    0     ; 649 enemy c7-d3
+    SC    0,    0     ; 650 enemy c7-d4
+    SC    0,    0     ; 651 enemy c7-d5
+    SC    0,    0     ; 652 enemy c7-d6
+    SC    0,    0     ; 653 enemy c7-d7
+    SC    0,    0     ; 654 enemy d2-c2
+    SC    0,    0     ; 655 enemy d2-c3
+    SC    0,    0     ; 656 enemy d2-c4
+    SC    0,    0     ; 657 enemy d2-c5
+    SC    0,    0     ; 658 enemy d2-c6
+    SC    0,    0     ; 659 enemy d2-c7
+    SC    0,    0     ; 660 enemy d3-c2
+    SC    0,    0     ; 661 enemy d3-c3
+    SC    0,    0     ; 662 enemy d3-c4
+    SC    0,    0     ; 663 enemy d3-c5
+    SC    0,    0     ; 664 enemy d3-c6
+    SC    0,    0     ; 665 enemy d3-c7
+    SC    0,    0     ; 666 enemy d4-c2
+    SC    0,    0     ; 667 enemy d4-c3
+    SC    0,    0     ; 668 enemy d4-c4
+    SC    0,    0     ; 669 enemy d4-c5
+    SC    0,    0     ; 670 enemy d4-c6
+    SC    0,    0     ; 671 enemy d4-c7
+    SC    0,    0     ; 672 enemy d5-c2
+    SC    0,    0     ; 673 enemy d5-c3
+    SC    0,    0     ; 674 enemy d5-c4
+    SC    0,    0     ; 675 enemy d5-c5
+    SC    0,    0     ; 676 enemy d5-c6
+    SC    0,    0     ; 677 enemy d5-c7
+    SC    0,    0     ; 678 enemy d6-c2
+    SC    0,    0     ; 679 enemy d6-c3
+    SC    0,    0     ; 680 enemy d6-c4
+    SC    0,    0     ; 681 enemy d6-c5
+    SC    0,    0     ; 682 enemy d6-c6
+    SC    0,    0     ; 683 enemy d6-c7
+    SC    0,    0     ; 684 enemy d7-c2
+    SC    0,    0     ; 685 enemy d7-c3
+    SC    0,    0     ; 686 enemy d7-c4
+    SC    0,    0     ; 687 enemy d7-c5
+    SC    0,    0     ; 688 enemy d7-c6
+    SC    0,    0     ; 689 enemy d7-c7
+    SC    0,    0     ; 690 enemy a2-c2
+    SC    0,    0     ; 691 enemy a2-c3
+    SC    0,    0     ; 692 enemy a2-c4
+    SC    0,    0     ; 693 enemy a2-c5
+    SC    0,    0     ; 694 enemy a2-c6
+    SC    0,    0     ; 695 enemy a2-c7
+    SC    0,    0     ; 696 enemy a3-c2
+    SC    0,    0     ; 697 enemy a3-c3
+    SC    0,    0     ; 698 enemy a3-c4
+    SC    0,    0     ; 699 enemy a3-c5
+    SC    0,    0     ; 700 enemy a3-c6
+    SC    0,    0     ; 701 enemy a3-c7
+    SC    0,    0     ; 702 enemy a4-c2
+    SC    0,    0     ; 703 enemy a4-c3
+    SC    0,    0     ; 704 enemy a4-c4
+    SC    0,    0     ; 705 enemy a4-c5
+    SC    0,    0     ; 706 enemy a4-c6
+    SC    0,    0     ; 707 enemy a4-c7
+    SC    0,    0     ; 708 enemy a5-c2
+    SC    0,    0     ; 709 enemy a5-c3
+    SC    0,    0     ; 710 enemy a5-c4
+    SC    0,    0     ; 711 enemy a5-c5
+    SC    0,    0     ; 712 enemy a5-c6
+    SC    0,    0     ; 713 enemy a5-c7
+    SC    0,    0     ; 714 enemy a6-c2
+    SC    0,    0     ; 715 enemy a6-c3
+    SC    0,    0     ; 716 enemy a6-c4
+    SC    0,    0     ; 717 enemy a6-c5
+    SC    0,    0     ; 718 enemy a6-c6
+    SC    0,    0     ; 719 enemy a6-c7
+    SC    0,    0     ; 720 enemy a7-c2
+    SC    0,    0     ; 721 enemy a7-c3
+    SC    0,    0     ; 722 enemy a7-c4
+    SC    0,    0     ; 723 enemy a7-c5
+    SC    0,    0     ; 724 enemy a7-c6
+    SC    0,    0     ; 725 enemy a7-c7
+    SC    0,    0     ; 726 enemy c2-a2
+    SC    0,    0     ; 727 enemy c2-a3
+    SC    0,    0     ; 728 enemy c2-a4
+    SC    0,    0     ; 729 enemy c2-a5
+    SC    0,    0     ; 730 enemy c2-a6
+    SC    0,    0     ; 731 enemy c2-a7
+    SC    0,    0     ; 732 enemy c3-a2
+    SC    0,    0     ; 733 enemy c3-a3
+    SC    0,    0     ; 734 enemy c3-a4
+    SC    0,    0     ; 735 enemy c3-a5
+    SC    0,    0     ; 736 enemy c3-a6
+    SC    0,    0     ; 737 enemy c3-a7
+    SC    0,    0     ; 738 enemy c4-a2
+    SC    0,    0     ; 739 enemy c4-a3
+    SC    0,    0     ; 740 enemy c4-a4
+    SC    0,    0     ; 741 enemy c4-a5
+    SC    0,    0     ; 742 enemy c4-a6
+    SC    0,    0     ; 743 enemy c4-a7
+    SC    0,    0     ; 744 enemy c5-a2
+    SC    0,    0     ; 745 enemy c5-a3
+    SC    0,    0     ; 746 enemy c5-a4
+    SC    0,    0     ; 747 enemy c5-a5
+    SC    0,    0     ; 748 enemy c5-a6
+    SC    0,    0     ; 749 enemy c5-a7
+    SC    0,    0     ; 750 enemy c6-a2
+    SC    0,    0     ; 751 enemy c6-a3
+    SC    0,    0     ; 752 enemy c6-a4
+    SC    0,    0     ; 753 enemy c6-a5
+    SC    0,    0     ; 754 enemy c6-a6
+    SC    0,    0     ; 755 enemy c6-a7
+    SC    0,    0     ; 756 enemy c7-a2
+    SC    0,    0     ; 757 enemy c7-a3
+    SC    0,    0     ; 758 enemy c7-a4
+    SC    0,    0     ; 759 enemy c7-a5
+    SC    0,    0     ; 760 enemy c7-a6
+    SC    0,    0     ; 761 enemy c7-a7
+    SC    0,    0     ; 762 enemy b2-d2
+    SC    0,    0     ; 763 enemy b2-d3
+    SC    0,    0     ; 764 enemy b2-d4
+    SC    0,    0     ; 765 enemy b2-d5
+    SC    0,    0     ; 766 enemy b2-d6
+    SC    0,    0     ; 767 enemy b2-d7
+    SC    0,    0     ; 768 enemy b3-d2
+    SC    0,    0     ; 769 enemy b3-d3
+    SC    0,    0     ; 770 enemy b3-d4
+    SC    0,    0     ; 771 enemy b3-d5
+    SC    0,    0     ; 772 enemy b3-d6
+    SC    0,    0     ; 773 enemy b3-d7
+    SC    0,    0     ; 774 enemy b4-d2
+    SC    0,    0     ; 775 enemy b4-d3
+    SC    0,    0     ; 776 enemy b4-d4
+    SC    0,    0     ; 777 enemy b4-d5
+    SC    0,    0     ; 778 enemy b4-d6
+    SC    0,    0     ; 779 enemy b4-d7
+    SC    0,    0     ; 780 enemy b5-d2
+    SC    0,    0     ; 781 enemy b5-d3
+    SC    0,    0     ; 782 enemy b5-d4
+    SC    0,    0     ; 783 enemy b5-d5
+    SC    0,    0     ; 784 enemy b5-d6
+    SC    0,    0     ; 785 enemy b5-d7
+    SC    0,    0     ; 786 enemy b6-d2
+    SC    0,    0     ; 787 enemy b6-d3
+    SC    0,    0     ; 788 enemy b6-d4
+    SC    0,    0     ; 789 enemy b6-d5
+    SC    0,    0     ; 790 enemy b6-d6
+    SC    0,    0     ; 791 enemy b6-d7
+    SC    0,    0     ; 792 enemy b7-d2
+    SC    0,    0     ; 793 enemy b7-d3
+    SC    0,    0     ; 794 enemy b7-d4
+    SC    0,    0     ; 795 enemy b7-d5
+    SC    0,    0     ; 796 enemy b7-d6
+    SC    0,    0     ; 797 enemy b7-d7
+    SC    0,    0     ; 798 enemy d2-b2
+    SC    0,    0     ; 799 enemy d2-b3
+    SC    0,    0     ; 800 enemy d2-b4
+    SC    0,    0     ; 801 enemy d2-b5
+    SC    0,    0     ; 802 enemy d2-b6
+    SC    0,    0     ; 803 enemy d2-b7
+    SC    0,    0     ; 804 enemy d3-b2
+    SC    0,    0     ; 805 enemy d3-b3
+    SC    0,    0     ; 806 enemy d3-b4
+    SC    0,    0     ; 807 enemy d3-b5
+    SC    0,    0     ; 808 enemy d3-b6
+    SC    0,    0     ; 809 enemy d3-b7
+    SC    0,    0     ; 810 enemy d4-b2
+    SC    0,    0     ; 811 enemy d4-b3
+    SC    0,    0     ; 812 enemy d4-b4
+    SC    0,    0     ; 813 enemy d4-b5
+    SC    0,    0     ; 814 enemy d4-b6
+    SC    0,    0     ; 815 enemy d4-b7
+    SC    0,    0     ; 816 enemy d5-b2
+    SC    0,    0     ; 817 enemy d5-b3
+    SC    0,    0     ; 818 enemy d5-b4
+    SC    0,    0     ; 819 enemy d5-b5
+    SC    0,    0     ; 820 enemy d5-b6
+    SC    0,    0     ; 821 enemy d5-b7
+    SC    0,    0     ; 822 enemy d6-b2
+    SC    0,    0     ; 823 enemy d6-b3
+    SC    0,    0     ; 824 enemy d6-b4
+    SC    0,    0     ; 825 enemy d6-b5
+    SC    0,    0     ; 826 enemy d6-b6
+    SC    0,    0     ; 827 enemy d6-b7
+    SC    0,    0     ; 828 enemy d7-b2
+    SC    0,    0     ; 829 enemy d7-b3
+    SC    0,    0     ; 830 enemy d7-b4
+    SC    0,    0     ; 831 enemy d7-b5
+    SC    0,    0     ; 832 enemy d7-b6
+    SC    0,    0     ; 833 enemy d7-b7
+    SC    0,    0     ; 834 enemy c2-e2
+    SC    0,    0     ; 835 enemy c2-e3
+    SC    0,    0     ; 836 enemy c2-e4
+    SC    0,    0     ; 837 enemy c2-e5
+    SC    0,    0     ; 838 enemy c2-e6
+    SC    0,    0     ; 839 enemy c2-e7
+    SC    0,    0     ; 840 enemy c3-e2
+    SC    0,    0     ; 841 enemy c3-e3
+    SC    0,    0     ; 842 enemy c3-e4
+    SC    0,    0     ; 843 enemy c3-e5
+    SC    0,    0     ; 844 enemy c3-e6
+    SC    0,    0     ; 845 enemy c3-e7
+    SC    0,    0     ; 846 enemy c4-e2
+    SC    0,    0     ; 847 enemy c4-e3
+    SC    0,    0     ; 848 enemy c4-e4
+    SC    0,    0     ; 849 enemy c4-e5
+    SC    0,    0     ; 850 enemy c4-e6
+    SC    0,    0     ; 851 enemy c4-e7
+    SC    0,    0     ; 852 enemy c5-e2
+    SC    0,    0     ; 853 enemy c5-e3
+    SC    0,    0     ; 854 enemy c5-e4
+    SC    0,    0     ; 855 enemy c5-e5
+    SC    0,    0     ; 856 enemy c5-e6
+    SC    0,    0     ; 857 enemy c5-e7
+    SC    0,    0     ; 858 enemy c6-e2
+    SC    0,    0     ; 859 enemy c6-e3
+    SC    0,    0     ; 860 enemy c6-e4
+    SC    0,    0     ; 861 enemy c6-e5
+    SC    0,    0     ; 862 enemy c6-e6
+    SC    0,    0     ; 863 enemy c6-e7
+    SC    0,    0     ; 864 enemy c7-e2
+    SC    0,    0     ; 865 enemy c7-e3
+    SC    0,    0     ; 866 enemy c7-e4
+    SC    0,    0     ; 867 enemy c7-e5
+    SC    0,    0     ; 868 enemy c7-e6
+    SC    0,    0     ; 869 enemy c7-e7
+    SC    0,    0     ; 870 enemy d2-f2
+    SC    0,    0     ; 871 enemy d2-f3
+    SC    0,    0     ; 872 enemy d2-f4
+    SC    0,    0     ; 873 enemy d2-f5
+    SC    0,    0     ; 874 enemy d2-f6
+    SC    0,    0     ; 875 enemy d2-f7
+    SC    0,    0     ; 876 enemy d3-f2
+    SC    0,    0     ; 877 enemy d3-f3
+    SC    0,    0     ; 878 enemy d3-f4
+    SC    0,    0     ; 879 enemy d3-f5
+    SC    0,    0     ; 880 enemy d3-f6
+    SC    0,    0     ; 881 enemy d3-f7
+    SC    0,    0     ; 882 enemy d4-f2
+    SC    0,    0     ; 883 enemy d4-f3
+    SC    0,    0     ; 884 enemy d4-f4
+    SC    0,    0     ; 885 enemy d4-f5
+    SC    0,    0     ; 886 enemy d4-f6
+    SC    0,    0     ; 887 enemy d4-f7
+    SC    0,    0     ; 888 enemy d5-f2
+    SC    0,    0     ; 889 enemy d5-f3
+    SC    0,    0     ; 890 enemy d5-f4
+    SC    0,    0     ; 891 enemy d5-f5
+    SC    0,    0     ; 892 enemy d5-f6
+    SC    0,    0     ; 893 enemy d5-f7
+    SC    0,    0     ; 894 enemy d6-f2
+    SC    0,    0     ; 895 enemy d6-f3
+    SC    0,    0     ; 896 enemy d6-f4
+    SC    0,    0     ; 897 enemy d6-f5
+    SC    0,    0     ; 898 enemy d6-f6
+    SC    0,    0     ; 899 enemy d6-f7
+    SC    0,    0     ; 900 enemy d7-f2
+    SC    0,    0     ; 901 enemy d7-f3
+    SC    0,    0     ; 902 enemy d7-f4
+    SC    0,    0     ; 903 enemy d7-f5
+    SC    0,    0     ; 904 enemy d7-f6
+    SC    0,    0     ; 905 enemy d7-f7
+    SC    0,    0     ; 906 enemy a2-d2 (file difference 3+)
+    SC    0,    0     ; 907 enemy a2-d3 (file difference 3+)
+    SC    0,    0     ; 908 enemy a2-d4 (file difference 3+)
+    SC    0,    0     ; 909 enemy a2-d5 (file difference 3+)
+    SC    0,    0     ; 910 enemy a2-d6 (file difference 3+)
+    SC    0,    0     ; 911 enemy a2-d7 (file difference 3+) (always 0)
+    SC    0,    0     ; 912 enemy a3-d2 (file difference 3+)
+    SC    0,    0     ; 913 enemy a3-d3 (file difference 3+)
+    SC    0,    0     ; 914 enemy a3-d4 (file difference 3+)
+    SC    0,    0     ; 915 enemy a3-d5 (file difference 3+)
+    SC    0,    0     ; 916 enemy a3-d6 (file difference 3+) (always 0)
+    SC    0,    0     ; 917 enemy a3-d7 (file difference 3+)
+    SC    0,    0     ; 918 enemy a4-d2 (file difference 3+)
+    SC    0,    0     ; 919 enemy a4-d3 (file difference 3+)
+    SC    0,    0     ; 920 enemy a4-d4 (file difference 3+)
+    SC    0,    0     ; 921 enemy a4-d5 (file difference 3+) (always 0)
+    SC    0,    0     ; 922 enemy a4-d6 (file difference 3+)
+    SC    0,    0     ; 923 enemy a4-d7 (file difference 3+)
+    SC    0,    0     ; 924 enemy a5-d2 (file difference 3+)
+    SC    0,    0     ; 925 enemy a5-d3 (file difference 3+)
+    SC    0,    0     ; 926 enemy a5-d4 (file difference 3+) (always 0)
+    SC    0,    0     ; 927 enemy a5-d5 (file difference 3+)
+    SC    0,    0     ; 928 enemy a5-d6 (file difference 3+)
+    SC    0,    0     ; 929 enemy a5-d7 (file difference 3+)
+    SC    0,    0     ; 930 enemy a6-d2 (file difference 3+)
+    SC    0,    0     ; 931 enemy a6-d3 (file difference 3+) (always 0)
+    SC    0,    0     ; 932 enemy a6-d4 (file difference 3+)
+    SC    0,    0     ; 933 enemy a6-d5 (file difference 3+)
+    SC    0,    0     ; 934 enemy a6-d6 (file difference 3+)
+    SC    0,    0     ; 935 enemy a6-d7 (file difference 3+)
+    SC    0,    0     ; 936 enemy a7-d2 (file difference 3+) (always 0)
+    SC    0,    0     ; 937 enemy a7-d3 (file difference 3+)
+    SC    0,    0     ; 938 enemy a7-d4 (file difference 3+)
+    SC    0,    0     ; 939 enemy a7-d5 (file difference 3+)
+    SC    0,    0     ; 940 enemy a7-d6 (file difference 3+)
+    SC    0,    0     ; 941 enemy a7-d7 (file difference 3+)
+ppv_end:
+%endif
 %if EVAL_FULL
 align 8
 ev_k55:     dq 0x5555555555555555   ; population count constants
@@ -2989,6 +3949,9 @@ init_eval:
     cmp ebx, 6
     jle .t
     pop rbx
+%if EV_PPAIRS
+    call init_ppairs
+%endif
 %if EV_PAIRS
     jmp init_pairs
 %else
@@ -3107,8 +4070,191 @@ init_pairs:
     pop rbx
     ret
 %endif
+%if EV_PPAIRS
+section .bss
+alignb 64
+ppt:        resd 64*128             ; EV_PPAIRS: row a (512 bytes): [b] two own pawns a < b, [64 + c] own pawn a and enemy pawn c
+section .text
+; PPTRI dst, lo, hi, n: dst = lo * (n - lo) / 2 + hi - lo   (n 11: index of lo < hi of 0..5, minus 1; n 13: index of lo <= hi of 0..5)
+%macro PPTRI 4
+    mov %1, %4
+    sub %1, %2
+    imul %1, %2
+    shr %1, 1
+    add %1, %3
+    sub %1, %2
+%endmacro
+; PPSORT lo, hi, tmp: lo <= hi
+%macro PPSORT 3
+    mov %3, %1
+    cmp %1, %2
+    cmova %1, %2
+    cmova %2, %3
+%endmacro
+; init_ppairs: expands ppv into ppt.  For two squares a != b of ranks 2..7 in the frame of the pawns' owner (file f = sq & 7, rank index
+; r = sq / 8 - 1): ppt[a][b] = ppv[own slot] for a < b and ppt[a][64 + b] = ppv[enemy slot] (own pawn on a, enemy pawn on b), packed
+; mg + 65536 * eg.  The slots are those of tuner/model.py (pp_slot_own, pp_slot_enemy), written here a second time, so that
+; tuner/check_eval.py compares two implementations.  Runs once (init_eval).
+init_ppairs:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov ebx, 8                      ; a
+.a: mov r12d, 8                     ; b
+.b: cmp r12d, ebx
+    je .n
+    mov r8d, ebx
+    and r8d, 7                      ; f1
+    mov r9d, ebx
+    shr r9d, 3
+    dec r9d                         ; r1
+    mov r10d, r12d
+    and r10d, 7                     ; f2
+    mov r11d, r12d
+    shr r11d, 3
+    dec r11d                        ; r2
+    mov r13d, ebx
+    shl r13d, 7
+    add r13d, r12d                  ; a * 128 + b
+    cmp r12d, ebx
+    jb .e                           ; own pairs: a < b only
+    ; ---- own slot
+    mov ecx, r8d                    ; (f1, r1), (f2, r2) -> (ecx, esi), (edx, edi) with ecx <= edx
+    mov esi, r9d
+    mov edx, r10d
+    mov edi, r11d
+    cmp ecx, edx
+    jbe .o1
+    xchg ecx, edx
+    xchg esi, edi
+.o1:mov eax, edx
+    sub eax, ecx                    ; file difference
+    jnz .o2
+    PPSORT esi, edi, r15d           ; same file: edge distance * 15 + index of the ranks (lo < hi)
+    mov eax, 7
+    sub eax, ecx
+    cmp eax, ecx
+    cmova eax, ecx
+    imul eax, eax, 15
+    PPTRI r14d, esi, edi, 11
+    lea eax, [rax+r14-1]
+    jmp .os
+.o2:cmp eax, 3
+    jae .o4
+    cmp eax, 1                      ; file difference 1, files d-e: 168 + index of the ranks (lo <= hi)
+    jne .o3
+    cmp ecx, 3
+    jne .o3
+    PPSORT esi, edi, r15d
+    PPTRI r14d, esi, edi, 13
+    lea eax, [r14+168]
+    jmp .os
+.o3:lea r14d, [rcx+rdx]             ; file difference 1 / 2: fold the pair to the a-side, then 60 / 189 + f1 * 36 + r1 * 6 + r2
+%if PPBREAK == 1
+    cmp r14d, 8                     ; self-test fault: files d-f and c-e (sum 8) not folded
+%else
+    cmp r14d, 7
+%endif
+    jbe .o3m
+    mov ecx, 7
+    sub ecx, edx
+    xchg esi, edi
+.o3m:
+    imul ecx, ecx, 36
+    imul esi, esi, 6
+    add ecx, esi
+    add ecx, edi
+    cmp eax, 1
+    lea eax, [rcx+60]
+    je .os
+    lea eax, [rcx+189]
+    jmp .os
+.o4:PPSORT esi, edi, r15d           ; file difference 3+: 297 + index of the ranks (lo <= hi)
+    PPTRI r14d, esi, edi, 13
+    lea eax, [r14+297]
+.os:mov eax, [ppv+rax*4]
+    mov [ppt+r13*4], eax
+    ; ---- enemy slot (own pawn f1 r1, enemy pawn f2 r2)
+.e: mov eax, r8d
+    sub eax, r10d
+    mov ecx, eax
+    neg ecx
+    cmovs ecx, eax                  ; file difference
+    lea edi, [r9+r9*2]
+    add edi, edi
+    add edi, r11d                   ; r1 * 6 + r2
+    test ecx, ecx
+    jnz .e1
+    mov eax, 7                      ; same file: 318 + edge distance * 30 + r1 * 5 + (r2, or r2 - 1 above r1)
+    sub eax, r8d
+    cmp eax, r8d
+    cmova eax, r8d
+    imul eax, eax, 30
+    lea edx, [r9+r9*4]
+    add eax, edx
+    mov edx, r11d
+    cmp r11d, r9d
+    jb .e0
+    dec edx
+.e0:lea eax, [rax+rdx+318]
+    jmp .es
+.e1:mov edx, r8d                    ; lo, hi = the two files
+    mov esi, r10d
+    PPSORT edx, esi, r15d
+    cmp ecx, 3
+    jae .e4
+    cmp ecx, 1                      ; file difference 1, files d-e: 438 + r1 * 6 + r2
+    jne .e2
+    cmp edx, 3
+    jne .e2
+    lea eax, [rdi+438]
+    jmp .es
+.e2:xor eax, eax                    ; file pair id and own pawn inner (1) / outer (0): lo <= 2: id lo, inner = own pawn on hi;
+    cmp edx, 2                      ; else id 7 - hi, inner = own pawn on lo
+    ja .e3
+    cmp r8d, esi
+    sete al
+    lea eax, [rax+rdx*2]
+    jmp .e5
+.e3:cmp r8d, edx
+%if PPBREAK == 3
+    setne al                        ; self-test fault: inner / outer swapped on the h-side
+%else
+    sete al
+%endif
+    mov r14d, 7
+    sub r14d, esi
+    lea eax, [rax+r14*2]
+.e5:imul eax, eax, 36               ; 474 / 690 + (id * 2 + inner) * 36 + r1 * 6 + r2
+    add eax, edi
+    add eax, 474
+    cmp ecx, 1
+    je .es
+    add eax, 690 - 474
+    jmp .es
+.e4:lea eax, [rdi+906]              ; file difference 3+: 906 + r1 * 6 + r2
+.es:mov eax, [ppv+rax*4]
+    mov [ppt+r13*4+256], eax
+.n: inc r12d
+    cmp r12d, 56
+    jb .b
+    inc ebx
+    cmp ebx, 56
+    jb .a
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+%endif
 %endif                          ; UNIT == 0 (parameters, init_eval)
 
+%if EV_PPAIRS
+SHARED ppt
+%endif
 %if EVAL_FULL
 SHARED evp, ev_k55, ev_k33, ev_k0f, ev_k01, ev_filea, ev_outr, ev_hw, ev_dark, ev_qside, ev_kside, ev_r23, ev_r5, ev_r6, ev_r7, ev_center, ev_space, ev_dtab
 %endif
@@ -3170,7 +4316,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     sub rax, rdx
 %endmacro
 ; ---- EV_CFG: evaluation switches of this build (console command "evalcfg"; tuner/model.py FLAG_BITS has the same bits)
-%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28) | (EV_SCTIE << 29) | (EV_ENDG3 << 30) | (EV_PAIRS << 31)
+%assign EV_CFG EVAL_FULL | (EV_TUNEMODE << 1) | (EV_ENDG << 2) | (EV_SCALE << 3) | (EV_LAZY << 4) | (EV_THRMIN << 5) | (EV_THRHANG << 6) | (EV_THRPAWN << 7) | (EV_THRRESTR << 8) | (EV_THRQUEEN << 9) | (EV_PINS << 10) | (EV_KDANGER << 11) | (EV_PASSED2 << 12) | (EV_PAWNS2 << 13) | (EV_SHELTER << 14) | (EV_PBISH << 15) | (EV_PMINOR << 16) | (EV_PROOK << 17) | (EV_PQUEEN << 18) | (EV_IMBAL << 19) | (EV_SPACE << 20) | (EV_INIT << 21) | (EV_GRAIN << 22) | (EV_SCALE6 << 23) | (EV_SCALE2 << 24) | (EV_ENDG2 << 25) | (EV_KLINES << 26) | (EV_SCMG << 27) | (EV_KS2 << 28) | (EV_SCTIE << 29) | (EV_ENDG3 << 30) | (EV_PAIRS << 31) | (EV_PPAIRS << 32)
 
 %if EVAL_FULL
 ; ---- helpers of the full evaluation
@@ -5309,6 +6455,42 @@ ev_side%1:
     and rdx, [ev_r6]
     POPC r10, rdx, r11
     TERM EV_BLOCK56+1, r10
+%endif
+%if EV_PPAIRS
+    ; ---- pawn pairs: for every own pawn a, ppt[a][b] of the own pawns b above it and ppt[a][64 + c] of every enemy pawn c
+    mov r8, rsi
+.pwa:
+    test r8, r8
+    jz .pwz
+    bsf rcx, r8
+    lea rax, [r8-1]
+    and r8, rax                     ; the own pawns left: b > a
+    shl ecx, 9
+    lea r10, [ppt+rcx]              ; row a
+    mov r11, r8
+.pwo:
+    test r11, r11
+    jz .pwe
+    bsf rcx, r11
+    lea rax, [r11-1]
+    and r11, rax
+    add r15d, [r10+rcx*4]
+    jmp .pwo
+.pwe:
+    mov r11, rdi
+%if PPBREAK == 2
+    lea rax, [rdi-1]                ; self-test fault: the enemy pawn on the lowest square is left out
+    and r11, rax
+%endif
+.pwt:
+    test r11, r11
+    jz .pwa
+    bsf rcx, r11
+    lea rax, [r11-1]
+    and r11, rax
+    add r15d, [r10+rcx*4+256]
+    jmp .pwt
+.pwz:
 %endif
     ; ---- passed pawns: no enemy pawn in front on the same or an adjacent file; ranks 2..7 only
     mov rax, rdi

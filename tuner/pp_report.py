@@ -14,9 +14,9 @@ Fits on the training games, with the current evaluation as a fixed offset (K fix
   A  the four pawn-structure terms of the model (doubled, isolated, supported, phalanx) refitted alone  (control)
   B  the pawn-pair table of layout 1 alone,  C  with the pawn terms:  the gain of layout 1 beyond the current terms is C - A
   D  the pawn-pair table of layout 2 alone,  E  with the pawn terms:  the gain of layout 2 beyond the current terms is E - A
-Layout 2 (942 slots, see slot2_own / slot2_enemy) takes every pawn pair of the board: file difference 0, 1, 2 or more, the ranks of both
-pawns and the file (folded by the left-right mirror), the shape of the pawn-pair input of large evaluation networks.
-with a paired bootstrap over games for each, for all validation positions and for each source file apart.
+with a paired bootstrap over games for each, for all validation positions and for each source file apart.  Layout 2 (942 slots, the
+layout of EV_PPAIRS, tuner/model.py pp_slot_own / pp_slot_enemy) takes every pawn pair of the board: file difference 0, 1, 2 or more,
+the ranks of both pawns and the file (folded by the left-right mirror), the shape of the pawn-pair input of large evaluation networks.
 
 Data: an .npz from tuner/extract.py --pawns (the pawn bitboards are needed), extracted with the switches of the engine.
 usage: python3 tuner/pp_report.py DATA.npz [--layout both] [--val 0.05] [--seed 1] [--max-n 2000000] [--l2 1.0] [--boot 400] [--out pp.json]
@@ -135,65 +135,9 @@ def selftest(n=3000, seed=1):
     sys.exit(1 if bad or bad2 or used != list(range(NS2)) else 0)
 
 
-# ---- layout 2 ("full"): every pawn pair of the board, as the pawn-pair input of large evaluation networks; 942 slots
-# r = rank index 0..5 (rank 2..7 seen from the side of the pair's owner); files folded by the left-right mirror
-#   own pawns     df 0   edge distance 0..3 x unordered ranks (lo < hi)                      60
-#                 df 1   file pair a-b, b-c, c-d (and mirrors) x ranks of both pawns        108
-#                        file pair d-e (its own mirror) x unordered ranks                    21
-#                 df 2   file pair a-c, b-d, c-e (and mirrors) x ranks of both pawns        108
-#                 df 3+  unordered ranks                                                     21
-#   enemy pawn    df 0   edge distance x own rank x enemy rank (not the same)              120
-#                 df 1   file pair a-b, b-c, c-d x own pawn inner / outer x both ranks     216
-#                        file pair d-e x both ranks                                          36
-#                 df 2   file pair a-c, b-d, c-e x own pawn inner / outer x both ranks     216
-#                 df 3+  both ranks                                                          36
+# ---- layout 2 ("full"): every pawn pair of the board, 942 slots: the layout of EV_PPAIRS (tuner/model.py pp_slot_own / pp_slot_enemy)
 NS2 = 942
-
-
-def _tri(lo, hi, n=6, strict=True):
-    """index of an unordered pair lo <= hi (lo < hi if strict) of 0..n-1"""
-    if strict:
-        return lo * (2 * n - lo - 1) // 2 + (hi - lo - 1)
-    return lo * (2 * n - lo + 1) // 2 + (hi - lo)
-
-
-def slot2_own(f1, r1, f2, r2):
-    df = abs(f1 - f2)
-    if df == 0:
-        if r1 == r2:
-            return -1
-        return min(f1, 7 - f1) * 15 + _tri(min(r1, r2), max(r1, r2))
-    if f1 > f2:
-        f1, f2, r1, r2 = f2, f1, r2, r1
-    if df == 1:
-        if (f1, f2) == (3, 4):
-            return 168 + _tri(min(r1, r2), max(r1, r2), strict=False)
-        if f1 >= 4:
-            f1, f2, r1, r2 = 7 - f2, 7 - f1, r2, r1
-        return 60 + f1 * 36 + r1 * 6 + r2
-    if df == 2:
-        if f1 >= 3:
-            f1, f2, r1, r2 = 7 - f2, 7 - f1, r2, r1
-        return 189 + f1 * 36 + r1 * 6 + r2
-    return 297 + _tri(min(r1, r2), max(r1, r2), strict=False)
-
-
-def slot2_enemy(fo, ro, fe, re):
-    df = abs(fo - fe)
-    if df == 0:
-        if ro == re:
-            return -1
-        return 318 + min(fo, 7 - fo) * 30 + ro * 5 + (re - 1 if re > ro else re)
-    lo, hi = min(fo, fe), max(fo, fe)
-    if df == 1 and (lo, hi) == (3, 4):
-        return 438 + ro * 6 + re
-    if df <= 2:
-        if hi <= 3 or (df == 2 and lo <= 2 and hi <= 4 and lo + hi <= 6):
-            pid, inner = lo, int(fo == hi)
-        else:
-            pid, inner = 7 - hi, int(fo == lo)
-        return (474 if df == 1 else 690) + (pid * 2 + inner) * 36 + ro * 6 + re
-    return 906 + ro * 6 + re
+slot2_own, slot2_enemy = model.pp_slot_own, model.pp_slot_enemy
 
 
 def _pairs2():

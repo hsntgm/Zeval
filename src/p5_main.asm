@@ -1688,7 +1688,11 @@ _start:
     OBS c_evalcfg, 7
     mov al, ' '
     call ob_ch
+%if EV_CFG >> 32
+    mov rax, EV_CFG                 ; bit 32 and up (EV_PPAIRS)
+%else
     mov eax, EV_CFG
+%endif
     call ob_num
     mov al, 10
     call ob_ch

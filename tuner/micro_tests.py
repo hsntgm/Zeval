@@ -474,7 +474,7 @@ def _():
 
 
 # ================================================================================================== A: apply
-@test("A1", "apply_params.patch: random tables read back exactly, idempotent, text outside the tables untouched")
+@test("A1", "apply_params.patch: random tables (evp and ppv) read back exactly, idempotent, text outside the tables untouched")
 def _():
     src = open(model.ASM).read(); t = model.load_tables(); rng = np.random.default_rng(9)
     tab = {"pst_mg": t["pst_mg"] + rng.integers(-300, 300, 384), "pst_eg": t["pst_eg"] + rng.integers(-300, 300, 384),
@@ -486,12 +486,12 @@ def _():
     for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg"): ok(np.array_equal(r[k], tab[k]), f"{k} read-back differs")
     ok((r["bp_mg"], r["bp_eg"], r["tempo"]) == (-17, 123, -4), "bp/tempo defines")
     ok(apply_params.patch(new, tab, note) == new, "patching twice with the same data is not idempotent")
-    a = src.index("pst_mg:\n"); e = src.index("evp_end:")
-    n_a = new.index("pst_mg:\n"); n_e = new.index("evp_end:")
+    a = src.index("pst_mg:\n"); e = src.index("evp_end:"); f = src.index("\nppv:", e); h = src.index("ppv_end:", f)
+    n_a = new.index("pst_mg:\n"); n_e = new.index("evp_end:"); n_f = new.index("\nppv:", n_e); n_h = new.index("ppv_end:", n_f)
     strip = lambda s: __import__("re").sub(r"(?m)^(%ifndef (BP_MG|BP_EG|TEMPO)\n%define \2\s+)-?\d+", r"\1X", s)
     head_old = strip(src[:a]); head_new = strip(new[:n_a]).replace(note + "\n", "")
     ok(head_old == head_new, "text before the tables changed (beyond the note and the three defines)")
-    ok(src[e:] == new[n_e:], "text after the tables changed")
+    ok(src[e:f] == new[n_e:n_f] and src[h:] == new[n_h:], "text between / after the tables changed")
 
 
 # ================================================================================================== N: eval scale normalisation (tune.py --norm-scale)

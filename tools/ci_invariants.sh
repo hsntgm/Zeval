@@ -87,6 +87,7 @@ if want eval; then  # the evaluation
   run evselftest python3 tests/t_eval.py --engine "$B/zeval_one" --selftest
   run evbound    python3 tests/t_evbound.py
   run pairs      python3 tests/t_pairs.py --quick
+  run ppairs     python3 tests/t_ppairs.py
 fi
 if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"

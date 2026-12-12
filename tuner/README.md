@@ -21,7 +21,7 @@ evaluation becomes part of the engine only after it is written into `src/eval.as
 - [Adding an evaluation term](#adding-an-evaluation-term)
 - [Troubleshooting](#troubleshooting)
 - [Piece-pair values (`EV_PAIRS`)](#piece-pair-values-ev_pairs)
-- [Pawn-pair values (offline check)](#pawn-pair-values-offline-check)
+- [Pawn-pair values (`EV_PPAIRS`)](#pawn-pair-values-ev_ppairs)
 
 ## How it works
 
@@ -85,7 +85,7 @@ Generated files go into `tuner/data/`, which git ignores.
 | `fit_scale.py`, `fit_special.py`, `fit_init.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
 | `pairs_report.py` | Does the piece-pair table (`EV_PAIRS`) predict the results: loss with and without it, per source, game bootstrap, alpha scan. |
-| `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); `--selftest` needs no data. |
+| `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); layout 2 is the term `EV_PPAIRS`; `--selftest` needs no data. |
 
 ## Step 0: check the tooling
 
@@ -286,7 +286,8 @@ must use the switches of the build the values are meant for:
   feature set stores them and `tune.py` uses them.
 - Build the engine with the same flags: `NASMFLAGS="-DEV_X=1 -DEV_Y=1" sh build/build.sh`.
 
-The `evp` table always holds the values of every term. A switched-off term simply has no features and keeps its values.
+The `evp` table always holds the values of every term (the pawn-pair values of `EV_PPAIRS` are in their own table `ppv`, in the source
+always, assembled only with the switch). A switched-off term simply has no features and keeps its values.
 
 Parts of the evaluation that are not linear are left out of the features:
 
@@ -325,8 +326,9 @@ tuner.
 1. In `src/eval.asm`, give the term an index after the existing ones (`%define EV_...`) and raise `EV_N`. Add its
    entries to `evp` at the same position, and count the feature in `ev_side`, or in `ev_sideb` for a term that needs the
    attack maps of both sides. The black side uses the mirrored board, so nothing is written twice.
-2. In `tuner/model.py`, add the term to `TERMS` at the same position with the same number of entries. Count it in
-   `side_terms` (or `side_terms_b`) by the same definition.
+2. In `tuner/model.py`, add the term to `TERMS` at the same position with the same number of entries, that is before `ppairs`, the
+   last entry, which lives in its own table `ppv` (`EVP_TAB` = `EV_N` of the source). Count it in `side_terms` (or `side_terms_b`)
+   by the same definition.
 3. Rebuild. `check_eval.py` must report 0 mismatches and `tests/t_eval.py` must pass before any tuning.
 4. Re-extract the data, tune the new term alone (`--free <term>`), then retune everything, apply, and run an SPRT.
 
@@ -382,7 +384,9 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   the `--norm-scale` factor. Run `pairs_report.py` first: on result data from other engines the table is worse at alpha 1 (alpha 0.25 fits best,
   196,381 positions of depth-12 games) and on own self-play it helps (start loss 0.058169 → 0.057134 on the E33 mix).
 
-## Pawn-pair values (offline check)
+## Pawn-pair values (`EV_PPAIRS`)
+
+### The offline check
 
 The piece-pair table has no pawn-pawn pairs: its key, the relative position of the two pieces, would let two enemy pawns cancel, and the
 fitter that made it left them out. `pp_report.py` measures, before any engine code, whether a pawn-pair table would add to the current
@@ -403,3 +407,36 @@ A gain that is negative with an interval that excludes 0 on the own games as wel
 term (section "Adding an evaluation term"); for scale, the E33 retune moved the validation loss by −0.00073. Soft labels (a reference
 engine's evaluation, `sf_soft_*.epd`) and game results are different targets, so the sources are read apart; the soft-label file has
 `game=` tags too, which is why the report splits by file and not by `game=` groups.
+
+The run on the E33 mix (2.0 million positions, 100,278 for validation; `--layout both`, then `--layout 2` with `--l2 10` and `--l2 100`):
+
+| Fit | L2 | Validation loss change, all | own games | Largest value |
+|---|---|---|---|---|
+| A: the four pawn terms refitted | 1 | −0.000002 | −0.000010 | – |
+| C − A: layout 1 | 1 | −0.000279 | +0.000025 | 131 cp |
+| E − A: layout 2 | 1 | −0.000550 | +0.000175 | 52 cp |
+| E − A: layout 2 | 10 | −0.000543 | +0.000084 | 39 cp |
+| E − A: layout 2 | 100 | −0.000488 | −0.000044 | 16 cp |
+
+The own-game intervals include 0 in every row; with L2 100 the gain of layout 2 is significant on 4 of the 6 sources. Layout 2 is the
+term `EV_PPAIRS` (E34).
+
+### The term `EV_PPAIRS`
+
+`ppairs` (942 entries, the last term of `TERMS`) counts the layout-2 slots of every pair of own pawns and every pair (own pawn, enemy pawn),
+for each side in its own frame, White − Black (`side_terms`; the slot functions `pp_slot_own` / `pp_slot_enemy`, the 64 × 64 tables
+`PP_OWN` / `PP_EN`, readable names `pp_slot_name`). A pair of an own and an enemy pawn is counted by both sides, so only the difference of
+its two slots acts; the 36 slots whose two views fall together are always 0 (`PP_NULL`, never free). The values are in `ppv` of
+`src/eval.asm` (one `SC` line per slot with its name; `apply_params.py` writes it), which `init_ppairs` expands into `ppt`. The values are 0
+until a tune fills them; a tune with the switch on:
+
+```sh
+python3 tuner/extract.py tuner/data/mix45pp.npz --sources tuner/data/mix45.csv --switches EV_PPAIRS=1 --cache-dir tuner/data/cache_pp1
+python3 tuner/tune.py tuner/data/mix45pp.npz --out tuner/data/pE34.json --free pst,bp,full --k 3.1544 --prior-sweep 100,300 --optimizer lbfgs --norm-scale asm
+python3 tuner/apply_params.py tuner/data/pE34.json --out-dir tuner/data/e34             # or in place, in the source of the candidate
+NASMFLAGS="-DEV_PPAIRS=1" sh build/build.sh                                            # then check_eval.py --engine dist/zeval, tests/t_ppairs.py
+```
+
+The tables of such a tune are tuned for `EV_PPAIRS=1`, as those of E33 are for `EV_PAIRS=1`: they belong to the candidate build
+(`E34_PPAIRS` in `candidates/FLAGS.txt`) and become the default together with the switch, after an SPRT. `tests/t_ppairs.py` checks the
+engine against the model with random values (the table of the source is 0, which proves nothing).

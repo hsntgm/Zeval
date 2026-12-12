@@ -16,7 +16,8 @@ so the score of a position is  X . w  with
         evaluation (layout TERMS below = evp in src/eval.asm),
     and one extra scalar: tempo (not tapered, sign = side to move).
 A black piece on table square k is a white-table entry at k ^ 56 with coefficient -1 (the engine mirrors the rank); the black side of the
-full evaluation is computed on the vertically mirrored board, exactly as the engine does.
+full evaluation is computed on the vertically mirrored board, exactly as the engine does.  The last term, ppairs (EV_PPAIRS), lives in the
+table ppv of src/eval.asm, not in evp (see EVP_TAB).
 
 The evaluation switches of the build (src/eval.asm, bit mask EV_CFG, console command "evalcfg") decide which terms exist: CFG below, read from the
 defaults in src/eval.asm, changed with set_cfg() / set_switches().  Positions that a non-linear special evaluation handles (special = True) are not part
@@ -49,12 +50,14 @@ TERMS = [("mob_n", 9), ("mob_b", 14), ("mob_r", 15), ("mob_q", 28), ("passed", 6
          ("bishop_pawns", 1), ("long_diag", 1), ("bishop_outpost", 1), ("reach_outpost", 1), ("minor_behind_pawn", 1), ("king_protector_n", 1),
          ("king_protector_b", 1), ("rook_closed", 1), ("trapped_rook", 1), ("rook_7th", 1), ("rooks_connected", 1), ("rook_behind_passer", 1),
          ("weak_queen", 1), ("imb_ours", 21), ("imb_theirs", 21), ("space", 1),
-         ("mob_n_pins", 9), ("mob_b_pins", 14), ("mob_r_pins", 15), ("mob_q_pins", 28), ("kl_open", 1), ("kl_storm", 1), ("kl_heavy", 1)]
+         ("mob_n_pins", 9), ("mob_b_pins", 14), ("mob_r_pins", 15), ("mob_q_pins", 28), ("kl_open", 1), ("kl_storm", 1), ("kl_heavy", 1),
+         ("ppairs", 942)]
 TERM_OFS = {}
 _o = 0
 for _n, _c in TERMS:
     TERM_OFS[_n] = _o; _o += _c
 EV_N = _o
+EVP_TAB = TERM_OFS["ppairs"]    # = EV_N of src/eval.asm: the entries of evp; ppairs, the last term, lives in its own table ppv (assembled with EV_PPAIRS only)
 NF = EVP0 + EV_N                # number of tapered parameters (each has an mg and an eg value)
 NPAR = 2 * NF + 1               # flat vector: [mg(NF) | eg(NF) | tempo]
 TEMPO_IDX = 2 * NF
@@ -82,6 +85,7 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
                "imbalance": ["imb_ours", "imb_theirs"],
                "space": ["space"],
                "klines": ["kl_open", "kl_storm", "kl_heavy"],
+               "ppairs": ["ppairs"],
                "full": [n for n, _ in TERMS]}
 
 
@@ -89,7 +93,7 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS"]                                        # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS", "EV_PPAIRS"]                           # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 
@@ -260,7 +264,8 @@ def never_free():
     """flat (mg) indices the tuner never moves: imb_ours (pair x pair) and (bishop x pair) repeat the bishop-pair term (both stay 0 in
     src/eval.asm); the diagonal of imb_theirs cancels between the two sides (no information in any data)"""
     o, t = term_range("imb_ours")[0], term_range("imb_theirs")[0]
-    return [o + 0, o + 6] + [t + d for d in (0, 2, 5, 9, 14, 20)]
+    p = term_range("ppairs")[0]
+    return [o + 0, o + 6] + [t + d for d in (0, 2, 5, 9, 14, 20)] + [p + k for k in PP_NULL]
 
 
 # ------------------------------------------------------------------------------------------------ the asm tables
@@ -285,6 +290,8 @@ def load_tables(asm=ASM):
     pst_eg = np.array(_block(src, "pst_eg", "evp"), np.int64)
     assert pst_mg.size == NPST and pst_eg.size == NPST, (pst_mg.size, pst_eg.size)
     ev = _block(src, "evp", "evp_end", "SC")
+    assert len(ev) == 2 * EVP_TAB, (len(ev), 2 * EVP_TAB)
+    ev += _block(src, "ppv", "ppv_end", "SC")                                     # EV_PPAIRS
     assert len(ev) == 2 * EV_N, (len(ev), 2 * EV_N)
     mat = {}
     for name in ("matmg", "mateg"):
@@ -458,6 +465,86 @@ def shelter_mg(d):
     return ((v + 32768) & 0xFFFF) - 32768
 
 
+# ------------------------------------------------------------------------------------------------ EV_PPAIRS: pawn-pair slots
+# Every pair of pawns of the board has a value, in the frame of the side that counts it (rank index r 0..5 = rank 2..7 of that side; the
+# left-right mirror folds the files).  Each side counts every pair of its own pawns once and every pair (own pawn, enemy pawn) once; the
+# evaluation is White's sum - Black's sum, as for every term.  942 slots:
+#   own pawns     file difference 0   edge distance 0..3 x unordered ranks (lo < hi)                         60    0 ..  59
+#                 file difference 1   file pair a-b, b-c, c-d (mirrors folded) x ranks of both pawns        108   60 .. 167
+#                                     file pair d-e (its own mirror) x unordered ranks (lo <= hi)            21  168 .. 188
+#                 file difference 2   file pair a-c, b-d, c-e (mirrors folded) x ranks of both pawns        108  189 .. 296
+#                 file difference 3+  unordered ranks (lo <= hi)                                             21  297 .. 317
+#   enemy pawn    file difference 0   edge distance x own rank x enemy rank (not the same)                  120  318 .. 437
+#                 file difference 1   file pair d-e x own rank x enemy rank                                   36  438 .. 473
+#                                     file pair a-b, b-c, c-d x own pawn inner / outer x both ranks         216  474 .. 689
+#                 file difference 2   file pair a-c, b-d, c-e x own pawn inner / outer x both ranks         216  690 .. 905
+#                 file difference 3+  own rank x enemy rank                                                  36  906 .. 941
+# A pair of an own and an enemy pawn is counted by both sides, once from each pawn, so only the difference of its two slots acts
+# (slot of (own a, enemy c) for one side, slot of (own c, enemy a) on the mirrored board for the other): 294 independent enemy values, and
+# 36 slots whose two views fall together are always 0 (PP_NULL).  318 + 294 = 612 independent values.
+def _tri(lo, hi, strict):
+    """index of an unordered pair lo <= hi (lo < hi if strict) of 0..5"""
+    return lo * (11 - lo) // 2 + hi - lo - 1 if strict else lo * (13 - lo) // 2 + hi - lo
+
+
+def pp_slot_own(f1, r1, f2, r2):
+    """slot of two own pawns (files 0..7, rank indexes 0..5 in their owner's frame); -1 for the same square"""
+    df = abs(f1 - f2)
+    if df == 0:
+        return -1 if r1 == r2 else min(f1, 7 - f1) * 15 + _tri(min(r1, r2), max(r1, r2), True)
+    if f1 > f2:
+        f1, f2, r1, r2 = f2, f1, r2, r1
+    if df == 1 and f1 == 3:
+        return 168 + _tri(min(r1, r2), max(r1, r2), False)
+    if df <= 2:
+        if f1 + f2 > 7:                                     # the mirror: the pair a-b of files 7 - f2, 7 - f1
+            f1, r1, r2 = 7 - f2, r2, r1
+        return (60 if df == 1 else 189) + f1 * 36 + r1 * 6 + r2
+    return 297 + _tri(min(r1, r2), max(r1, r2), False)
+
+
+def pp_slot_enemy(fo, ro, fe, re):
+    """slot of an own pawn (fo, ro) and an enemy pawn (fe, re), both in the own side's frame; -1 for the same square"""
+    df = abs(fo - fe)
+    if df == 0:
+        return -1 if ro == re else 318 + min(fo, 7 - fo) * 30 + ro * 5 + (re - 1 if re > ro else re)
+    lo, hi = min(fo, fe), max(fo, fe)
+    if df == 1 and lo == 3:
+        return 438 + ro * 6 + re
+    if df <= 2:
+        pid, inner = (lo, int(fo == hi)) if lo <= 2 else (7 - hi, int(fo == lo))
+        return (474 if df == 1 else 690) + (pid * 2 + inner) * 36 + ro * 6 + re
+    return 906 + ro * 6 + re
+
+
+def _pp_tables():
+    """PP_OWN[a][b] / PP_EN[a][c]: slot of the pawns on squares a, b / a, c (0..63, a1 = 0, ranks 2..7; -1 elsewhere)"""
+    own = [[-1] * 64 for _ in range(64)]; en = [[-1] * 64 for _ in range(64)]
+    for a in range(8, 56):
+        for b in range(8, 56):
+            fa, ra, fb, rb = a & 7, (a >> 3) - 1, b & 7, (b >> 3) - 1
+            own[a][b] = pp_slot_own(fa, ra, fb, rb)
+            en[a][b] = pp_slot_enemy(fa, ra, fb, rb)
+    null = sorted({en[a][c] for a in range(8, 56) for c in range(8, 56)
+                   if en[a][c] >= 0 and en[a][c] == en[(c & 7) + ((7 - (c >> 3)) << 3)][(a & 7) + ((7 - (a >> 3)) << 3)]})
+    return own, en, null
+
+
+PP_OWN, PP_EN, PP_NULL = _pp_tables()
+
+
+def pp_slot_name(k):
+    """a readable name of slot k: one pair of squares it holds (the left-right mirror and, for file difference 3+, other files too)"""
+    sqn = lambda s: "abcdefgh"[s & 7] + str((s >> 3) + 1)
+    for a in range(8, 56):
+        for b in range(8, 56):
+            if (a < b and PP_OWN[a][b] == k) or PP_EN[a][b] == k:
+                kind = "own" if a < b and PP_OWN[a][b] == k else "enemy"
+                far = " (file difference 3+)" if abs((a & 7) - (b & 7)) >= 3 else ""
+                return f"{kind} {sqn(a)}-{sqn(b)}{far}" + (" (always 0)" if k in PP_NULL else "")
+    return f"slot {k}"
+
+
 def side_terms(us, them, uk, tk, us_all, occ, acc, sign):
     """add sign * (feature counts of "us", who moves north) to acc (key = index into evp).
     us / them = [P, N, B, R, Q] bitboards, uk / tk = king squares, us_all = our pieces (kings included), occ = all pieces"""
@@ -517,6 +604,13 @@ def side_terms(us, them, uk, tk, us_all, occ, acc, sign):
         bl = P & (E >> 8)
         add(T["blocked56"], popcount(bl & 0x000000FF00000000))
         add(T["blocked56"] + 1, popcount(bl & 0x0000FF0000000000))
+    if CFG.get("EV_PPAIRS"):                                # pawn pairs: two own pawns once, every (own pawn, enemy pawn)
+        ps, es = list(bits(P)), list(bits(E))
+        for i, a in enumerate(ps):
+            for b in ps[i + 1:]:
+                add(T["ppairs"] + PP_OWN[a][b])
+            for c in es:
+                add(T["ppairs"] + PP_EN[a][c])
     s = sfill(E >> 8)
     blk = s | ((s & NOT_A) >> 1) | (((s & NOT_H) << 1) & M64)
     npass = 0

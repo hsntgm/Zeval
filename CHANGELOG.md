@@ -63,6 +63,24 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `tools/ci_invariants.sh`: `same_pairs` compares the default with `-DPAIRS_LAZY=0`. `candidates/FLAGS.txt`: `E32_PAIRS` (the default now) is replaced by
     the ablation `X29_NOPAIRS`.
 
+- **Pawn-pair values** (`EV_PPAIRS`, E34, off by default; `-DEV_PPAIRS=1`). Every pair of own pawns and every pair (own pawn, enemy pawn) is worth
+  `ppv[slot]`, 942 slots (file difference 0 / 1 / 2 / 3+, the ranks of both pawns from the owner's side, the files folded by the left-right mirror;
+  612 values act, an own-enemy pair being counted by both sides). A linear term of the model (`ppairs`, `tuner/model.py` `pp_slot_own` /
+  `pp_slot_enemy`), tuned like the others; `ppv` holds 0 until a tune with the switch on fills it. `init_ppairs` expands `ppv` into `ppt`
+  (2 × 64 × 64 packed dwords, 32 KB, shared by the thread units; the slots computed a second time in assembly); `ev_side` adds the pairs of
+  each own pawn in the pawn part, so the pawn cache keeps the sum (`EV_PHASH` now defaults to `EV_PPAIRS`). `EV_CFG` bit 32 (`evalcfg` prints
+  the 64-bit mask when a bit above 31 is set).
+  - The layout comes from `tuner/pp_report.py`: on the E33 mix (2.0 million positions) validation loss −0.00055 (L2 1) / −0.00049 (L2 100)
+    against −0.00028 for 196 slots of adjacent files, and nothing from refitting the four pawn-structure terms (−0.000002).
+  - Checks: with random values `check_eval` 0 mismatches (with and without the pawn cache), `t_mirror` 0 asymmetric, `prune_ab same`
+    without / with the cache / with a 16-entry cache the same tree; with the zero table the `-DEV_PPAIRS=1` build gives the golden tree. The
+    default build (ELF and exe) is byte-identical. Speed on a 2-core test machine, depth 14, the zero table (same tree): the pawn cache with
+    the pairs costs about as much time as the cache alone (+4 .. +6 %), without the cache the pairs cost +16 %; not measured on the target machine.
+  - `tests/t_ppairs.py` (new; `tools/ci_invariants.sh` part `eval`): random values in a copy of the source, the checks above, and three
+    deliberate faults (`-DPPBREAK=1..3`) that `check_eval` must catch. `candidates/FLAGS.txt`: `E34_PPAIRS`.
+  - Tuner: `ppv` is read by `model.load_tables` and written by `apply_params.py` (with the name of each slot); `model.EVP_TAB` = the
+    entries of `evp`. `pp_report.py` takes its layout-2 slots from the model.
+
 ### Tuner
 
 - **`pp_report.py`** (new, a report): is there a signal for pawn-pawn pair values, which the piece-pair table leaves out? Two layouts:
