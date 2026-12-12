@@ -41,7 +41,13 @@ def check(ok, msg):
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+
+
+def lines(o):
+    """the result lines of a run: stdout only (check_eval writes a note to stderr when no default engine is built, although every script
+    here is given its engine); stderr only when stdout is empty"""
+    return o.stdout.decode().strip().splitlines() or ["(no output) " + o.stderr.decode().strip()[-300:]]
 
 
 tmp = tempfile.mkdtemp(prefix="t_ppairs_")
@@ -70,7 +76,7 @@ try:
         exe[name] = os.path.join(tmp, "zeval_" + name)
         b = run(["sh", os.path.join(HERE, "build1.sh"), exe[name]] + flags, env=dict(os.environ, R=tmp))
         if b.returncode:
-            print(f"ERROR t_ppairs: build {name} failed\n{b.stdout.decode()[-800:]}"); sys.exit(2)
+            print(f"ERROR t_ppairs: build {name} failed\n{b.stdout.decode()[-800:]}{b.stderr.decode()[-800:]}"); sys.exit(2)
 
     fens = check_eval.positions(a.n, a.seed) + check_eval.endgame_positions(20, a.seed)
     fenfile = os.path.join(tmp, "fens.txt")
@@ -79,16 +85,16 @@ try:
 
     for name in ("nc", "c"):                                                        # 1. model
         o = run(ce + ["--engine", exe[name]])
-        line = (o.stdout.decode().strip().splitlines() or ["(no output)"])[0]
+        line = lines(o)[0]
         check(o.returncode == 0 and "EV_PPAIRS=1" in line, f"model  {name:3s} {line.split('(')[0].strip()}")
     o = run([sys.executable, "-B", os.path.join(HERE, "t_mirror.py"), "--engine", exe["c"], fenfile])          # 2. mirror
-    check(o.returncode == 0, "mirror " + (o.stdout.decode().strip().splitlines() or ["(no output)"])[-1])
+    check(o.returncode == 0, "mirror " + lines(o)[-1])
     o = run([sys.executable, "-B", os.path.join(HERE, "prune_ab.py"), "same", exe["nc"], exe["c"], exe["c4"], "--depth", str(a.depth)])   # 3. tree
-    check(o.returncode == 0, "tree   " + (o.stdout.decode().strip().splitlines() or ["(no output)"])[-1])
+    check(o.returncode == 0, "tree   " + lines(o)[-1])
     if not a.no_selftest:                                                           # 4. faults
         for i in (1, 2, 3):
             o = run(ce + ["--engine", exe[f"break{i}"]])
-            line = (o.stdout.decode().strip().splitlines() or ["(no output)"])[0]
+            line = lines(o)[0]
             check(o.returncode == 1, f"fault  PPBREAK={i} caught: {line.split('(')[0].strip()}")
 finally:
     if a.keep:

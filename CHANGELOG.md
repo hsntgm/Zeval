@@ -91,6 +91,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     2,048,504 nodes). `check_eval` 0 mismatches (3,030 positions with endgames), `tests/t_ppairs.py` passed.
   - `tests/t_phash.py`: the default has the pawn cache now, so it compares the default with `-DEV_PHASH=0`, the attack maps and a 16-entry
     cache; `candidates/FLAGS.txt`: `S2_PHASH` (the default now) is replaced by the ablation `S2_NOPHASH`.
+  - `tests/t_ppairs.py` reads the results of the scripts it runs from stdout only: in a checkout without a built default engine the note
+    of `check_eval` on stderr was taken for its result (two false failures).
   - `tests/t_ttr50.py`: search depth 22 → 24; with the new tables the rook mate of one of its positions (mate in 12) is found at depth 23
     instead of 21.
   - `candidates/FLAGS.txt`: `E34_PPAIRS` (the default now) is replaced by the ablation `X30_NOPPAIRS`. `README.md`, `CREDITS.md`: the pawn-pair
