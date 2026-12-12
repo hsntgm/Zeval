@@ -1,7 +1,8 @@
 
 ; ============================================================================================
 ; Static evaluation.  Everything the evaluation uses lives in this file: the parameters (material, piece-square tables, the
-; terms of the full evaluation, bishop pair, tempo, the piece-pair table of EV_PAIRS), init_eval and the eval routine itself.
+; terms of the full evaluation, bishop pair, tempo, the piece-pair table of EV_PAIRS, the pawn-pair table of EV_PPAIRS), init_eval and the
+; eval routine itself.
 ;
 ; Score of a position, White's view, then negated for Black to move and the tempo added:
 ;   mg = sum of material + PST + piece-pair values (EV_PAIRS; all kept incrementally in mgsc by domove, the pairs through pair_move /
@@ -18,7 +19,7 @@
 ;   mobility        knights, bishops, rooks, queens: one value per number of attacked squares that are neither occupied by an own piece nor
 ;                   attacked by an enemy pawn (table index = that count; sliders see through nothing, queens = rook + bishop lines)
 ;   pawn structure  doubled (an own pawn behind it on the file), isolated (no own pawn on an adjacent file), supported (defended by an own pawn),
-;                   phalanx (an own pawn beside it on the same rank)
+;                   phalanx (an own pawn beside it on the same rank); every pair of pawns with EV_PPAIRS (on, see below)
 ;   passed pawns    no enemy pawn in front on the same or an adjacent file (ranks 2..7): one value per rank, plus one value per king distance
 ;                   (Chebyshev, 0..7) of the own king and of the enemy king to the square in front of the pawn
 ;   rooks           on a file without pawns (open) / without own pawns (semi-open)

@@ -361,7 +361,8 @@ factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` 
   game-tested scale reference give the number (`--norm-scale CP`) measured on the engine build the search margins were tuned with.
 - `tune.py` prints the start validation loss with and without the pair table (same K).
 - K is fitted on the start eval (tables + pairs) unless `--k` is given; pass the same `--k` to `fit_scale.py`, `fit_init.py`, `fit_special.py`
-  and `eg_report.py` (their default is the fixed 3.1544). The prior pulls the parameters towards the START tables.
+  and `eg_report.py` (their default is the fixed 3.1544, the K of the tables before E33; on the E34 tables K is 2.876). The prior pulls the
+  parameters towards the START tables.
 - `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use an engine built with the same switches as the data (the default build has `EV_PAIRS` on). Their `--cache` files record the
   switches; a cache made with other switches is refused (delete it).
 - `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the
@@ -393,7 +394,7 @@ fitter that made it left them out. `pp_report.py` measures, before any engine co
 evaluation, in two layouts, each slot with an mg and an eg value, fitted on the training games on top of the current evaluation (K fixed):
 layout 1, 196 slots (own / enemy partner, file difference 0 / 1, rank 2 .. 7 of the pawn seen from its side, rank difference −3 .. +3);
 layout 2, 942 slots (every pawn pair of the board: file difference 0, 1, 2 or more, the ranks of both pawns, the files folded by the
-left-right mirror), the shape of the pawn-pair input of large evaluation networks. It compares the fits on the validation games, with a
+left-right mirror). It compares the fits on the validation games, with a
 game bootstrap, for all positions and for each source file apart: A the four pawn-structure terms of the model refitted alone (the
 control), B / D the table of layout 1 / 2 alone, C / E the table with those terms. The gain of a layout is C − A or E − A.
 

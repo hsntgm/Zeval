@@ -16,10 +16,11 @@ Fits on the training games, with the current evaluation as a fixed offset (K fix
   D  the pawn-pair table of layout 2 alone,  E  with the pawn terms:  the gain of layout 2 beyond the current terms is E - A
 with a paired bootstrap over games for each, for all validation positions and for each source file apart.  Layout 2 (942 slots, the
 layout of EV_PPAIRS, tuner/model.py pp_slot_own / pp_slot_enemy) takes every pawn pair of the board: file difference 0, 1, 2 or more,
-the ranks of both pawns and the file (folded by the left-right mirror), the shape of the pawn-pair input of large evaluation networks.
+the ranks of both pawns and the file (folded by the left-right mirror).
 
 Data: an .npz from tuner/extract.py --pawns (the pawn bitboards are needed), extracted with the switches of the engine.
-usage: python3 tuner/pp_report.py DATA.npz [--layout both] [--val 0.05] [--seed 1] [--max-n 2000000] [--l2 1.0] [--boot 400] [--out pp.json]
+usage: python3 tuner/pp_report.py DATA.npz [--layout both] [--val 0.05] [--seed 1] [--max-n 2000000] [--l2 1.0] [--k K] [--iters 300]
+                                  [--boot 400] [--out pp.json]
        python3 tuner/pp_report.py --selftest          (the vectorised features against the plain definition, no data needed)
 Reading it: a gain C - A (or E - A) that is negative with an interval that excludes 0, on the own games as well as on the other sources, is a signal worth
 an engine term (for scale: the E33 retune moved the validation loss by -0.00073).  Soft labels (a reference engine's evaluation) and game

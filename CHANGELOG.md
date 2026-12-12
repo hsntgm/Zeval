@@ -74,8 +74,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     against −0.00028 for 196 slots of adjacent files, and nothing from refitting the four pawn-structure terms (−0.000002).
   - Checks: with random values `check_eval` 0 mismatches (with and without the pawn cache), `t_mirror` 0 asymmetric, `prune_ab same`
     without / with the cache / with a 16-entry cache the same tree; with the zero table the `-DEV_PPAIRS=1` build gives the golden tree. The
-    default build (ELF and exe) is byte-identical. Speed on a 2-core test machine, depth 14, the zero table (same tree): the pawn cache with
-    the pairs costs about as much time as the cache alone (+4 .. +6 %), without the cache the pairs cost +16 %; not measured on the target machine.
+    default build (ELF and exe) is byte-identical.
   - `tests/t_ppairs.py` (new; `tools/ci_invariants.sh` part `eval`): random values in a copy of the source, the checks above, and three
     deliberate faults (`-DPPBREAK=1..3`) that `check_eval` must catch. `candidates/FLAGS.txt`: `E34_PPAIRS`.
   - Tuner: `ppv` is read by `model.load_tables` and written by `apply_params.py` (with the name of each slot); `model.EVP_TAB` = the
