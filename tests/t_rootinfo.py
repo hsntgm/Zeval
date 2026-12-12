@@ -2,11 +2,11 @@
 """ROOT_INFO: the UCI output of a root with a single move and of a root without a legal move (Linux: nasm, ld).
 
 Builds with tests/build1.sh (one unit, in a temporary folder):
-  -DROOT_INFO=0      a single legal move under a time limit is answered at once, without an info line; no legal move: only "bestmove 0000"
-  default (ROOT_INFO 1)   a single legal move is searched: under a clock for at most ROOT1_MS (500) ms, with go movetime for its whole time;
+  default            a single legal move under a time limit is answered at once, without an info line; no legal move: only "bestmove 0000"
+  -DROOT_INFO=1      a single legal move is searched: under a clock for at most ROOT1_MS (500) ms, with go movetime for its whole time;
                      info lines whose pv starts with the move, the same bestmove; go depth searches it as before; checkmate prints "info depth 0 score mate 0",
                      stalemate "info depth 0 score cp 0", then "bestmove 0000"; the golden search (golden_depth8.json) is unchanged
-  -DROOT1_MS=200     the cap follows ROOT1_MS
+  -DROOT_INFO=1 -DROOT1_MS=200   the cap follows ROOT1_MS
 usage: python3 tests/t_rootinfo.py          Exit code 0 = all passed, 1 = a check failed, 2 = a build failed.
 """
 import os, shutil, subprocess, sys, tempfile, time
@@ -54,15 +54,15 @@ def pv_lines(lines):
 def main():
     tmp = tempfile.mkdtemp(prefix="t_rootinfo_")
     try:
-        dflt, ri, ri200 = (os.path.join(tmp, n) for n in ("z0", "z1", "z2"))      # dflt: ROOT_INFO 0 (the old behaviour), ri: the default
-        build(dflt, ["-DROOT_INFO=0"]); build(ri, []); build(ri200, ["-DROOT1_MS=200"])
+        dflt, ri, ri200 = (os.path.join(tmp, n) for n in ("z0", "z1", "z2"))
+        build(dflt, []); build(ri, ["-DROOT_INFO=1"]); build(ri200, ["-DROOT_INFO=1", "-DROOT1_MS=200"])
 
         lines, dt = search(dflt, SINGLE, "go wtime 60000 btime 60000")
         check(not pv_lines(lines) and lines[-1].startswith("bestmove a8e8") and dt < 300,
-              f"ROOT_INFO 0, single move, clock: answered at once without an info line ({dt:.0f} ms, {lines[-1]})")
+              f"default, single move, clock: answered at once without an info line ({dt:.0f} ms, {lines[-1]})")
         for fen, name in ((MATED, "checkmate"), (STALE, "stalemate")):
             lines, _ = search(dflt, fen, "go wtime 1000 btime 1000")
-            check(lines == ["bestmove 0000"], f"ROOT_INFO 0, {name}: only 'bestmove 0000' ({lines})")
+            check(lines == ["bestmove 0000"], f"default, {name}: only 'bestmove 0000' ({lines})")
 
         for go, lo, hi in (("go wtime 60000 btime 60000", 400, 750), ("go wtime 300 btime 300", 0, 550),     # clock: at most ROOT1_MS
                            ("go movetime 1500", 1400, 1750), ("go movetime 100", 50, 350)):              # movetime: its whole time

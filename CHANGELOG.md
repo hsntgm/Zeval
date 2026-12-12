@@ -170,17 +170,19 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   docs/README.md section 1.5: the rules for search measurements.
 - **`tests/t_pv.py`**: the currmove check accepts move number 1 again within one depth (an aspiration fail searches the depth
   again without an info line); the faster search reached such a re-search inside its 3 s window.
-- **`SEEKM` (on by default; `-DSEEKM=0` or the ablation `X32_NOSEEKM` switches it off):** after a completed iteration with |score| ≥ `SEEKM_T` (default `EV_KNOWNWIN` / 2
+- **`SEEKM` (off by default, candidate `S7_SEEKM`):** after a completed iteration with |score| ≥ `SEEKM_T` (default `EV_KNOWNWIN` / 2
   = 5000: a mate, a tablebase win or a won class value of the special evaluations) the next iteration of the same thread does no
   razoring and no reverse futility. In a won position their static cutoffs return a plain score where the search would find the mate,
   so a quiet mating move was often not seen (a mate in 2 was missed even at depth 12 when the root score came from winning the last
-  enemy piece). Each thread keeps its own flag (`S_SEEKM`, a slot of `sevals` that exists only with the switch); every search
-  starts with it cleared.
+  enemy piece). Each
+  thread keeps its own flag (`S_SEEKM`, a slot of `sevals` that exists only with the switch); every search starts with it cleared.
   - `tests/t_matedist.py`, 300 positions, quiet key moves, shortest mate announced: depth 6 84.8 % → 98.3 % (no mate 13.5 % → 0.6 %),
     game clock 1 s 94.9 % → 98.3 %; forcing key moves 100 % from depth 4. Won endgames: nodes +5.7 % and +11.1 % (two sets of 250,
-    depth 14 and 12); a root below the threshold searches the same tree. `t_golden.py` identical.
-  - SPRT [0, 4] at 10+0.1 against the build without it: +0.3 ± 11.9 Elo (1000 games, +159 =683 −158, LLR −0.18, no decision):
-    neutral in games, as expected, since only roots that are already won search differently.
+    depth 14 and 12); a root below the threshold searches the same tree. `t_golden.py` identical; without the switch the binary is
+    the same.
+  - SPRT [0, 4] at 10+0.1 against the build without it: +0.3 ± 11.9 Elo (1000 games, +159 =683 −158, LLR −0.18, no decision).
+    It was on by default for a short time together with `ROOT_INFO`; both on against both off: −16.8 ± 13.4 Elo (620 games,
+    10+0.1, SPRT [−3, +1] stopped at LLR −1.32). Both are off again and wait for a retest one at a time at 10+0.1.
 - **`tests/t_matedist.py`** (new, a report, not a gate): random endgames with a forced mate in 1 or 2 moves, the reference (shortest
   mate and its first moves) from an exhaustive python-chess search; under `go depth`, `go movetime` and a game clock it counts the
   searches that announce the shortest mate with a correct first move, a longer mate or none, split into quiet and forcing key moves.
@@ -188,14 +190,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### UCI output
 
-- **`ROOT_INFO` (on by default; `-DROOT_INFO=0` or the ablation `X31_NOROOTINFO` switches it off):** a root with a single move (one legal move, or one left by
+- **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by
   `go searchmoves` or the tablebase ranking) is searched instead of getting `bestmove` at once without an info line, so a GUI
   shows a real score and depth instead of its placeholder (for example `1`, depth 0): under a clock for at most `ROOT1_MS`
   (500) ms, with `go movetime` or a plain `go` for its whole time (time a later move could not use). A root without a legal move prints `info depth 0 score mate 0` (checkmate) or `info depth 0 score cp 0`
   (stalemate) before `bestmove 0000`. The bestmove and the search of every other root are unchanged; `go depth`, `go nodes`
-  and `go infinite` search a single move as before. Self-play at 60+0 against the build without it: neutral (a non-regression SPRT
-  [−3, +1] stopped without a decision); the golden searches are unchanged.
-- **`tests/t_rootinfo.py`** (in `tools/ci_invariants.sh`, part search) checks the default and a `-DROOT_INFO=0` build: the cap under a clock, the whole time of
+  and `go infinite` search a single move as before. Default build unchanged (same binary).
+  - Self-play at 60+0: neutral (a non-regression SPRT [−3, +1] stopped without a decision). It was on by default for a short time
+    together with `SEEKM`; both on against both off at 10+0.1: −16.8 ± 13.4 Elo (620 games, SPRT [−3, +1] stopped at LLR −1.32).
+    Off again: to be retested alone at 10+0.1, with a review of the time a single-move root takes under a short clock.
+- **`tests/t_rootinfo.py`** (in `tools/ci_invariants.sh`, part search) checks both builds: the cap under a clock, the whole time of
   `go movetime`, `ROOT1_MS` 200, the depth-0 lines, and an unchanged golden search. `t_uci.py` accepts the single allowed `searchmoves`
   move searched for up to 0.5 s when the build prints info lines for it.
 

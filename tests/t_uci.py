@@ -243,8 +243,8 @@ def main():
     e.send("position startpos"); lines, ok, _ = e.go("go depth 3 searchmoves e9e9 zzzz")
     chk("searchmoves with no valid move is ignored", ok and legal_in(board_of(None), bm(lines)), lines[-1:])
     lines, ok, dt = e.go("go searchmoves e2e4 wtime 60000 btime 60000")
-    pvl = any(l.startswith("info") and " pv e2e4" in l for l in lines)       # ROOT_INFO (default) searches the single move (at most 500 ms)
-    chk("searchmoves + clock, single allowed move: within 0.5 s with info lines (ROOT_INFO, the default), or at once without info (ROOT_INFO 0)",
+    pvl = any(l.startswith("info") and " pv e2e4" in l for l in lines)       # a ROOT_INFO build searches the single move (at most 500 ms)
+    chk("searchmoves + clock, single allowed move: at once without info (default), or within 0.5 s with info lines (ROOT_INFO)",
         ok and bm(lines) == "e2e4" and (dt < 300 if not pvl else dt < 800), (lines[-1:], dt))
     # clocks
     e.send("position startpos")
