@@ -427,16 +427,18 @@ term `EV_PPAIRS` (E34).
 for each side in its own frame, White − Black (`side_terms`; the slot functions `pp_slot_own` / `pp_slot_enemy`, the 64 × 64 tables
 `PP_OWN` / `PP_EN`, readable names `pp_slot_name`). A pair of an own and an enemy pawn is counted by both sides, so only the difference of
 its two slots acts; the 36 slots whose two views fall together are always 0 (`PP_NULL`, never free). The values are in `ppv` of
-`src/eval.asm` (one `SC` line per slot with its name; `apply_params.py` writes it), which `init_ppairs` expands into `ppt`. The values are 0
-until a tune fills them; a tune with the switch on:
+`src/eval.asm` (one `SC` line per slot with its name; `apply_params.py` writes it), which `init_ppairs` expands into `ppt`. The switch is on
+by default, so an extraction counts the pairs without `--switches`. The tables of the source come from the E34 tune:
 
 ```sh
-python3 tuner/extract.py tuner/data/mix45pp.npz --sources tuner/data/mix45.csv --switches EV_PPAIRS=1 --cache-dir tuner/data/cache_pp1
-python3 tuner/tune.py tuner/data/mix45pp.npz --out tuner/data/pE34.json --free pst,bp,full --k 3.1544 --prior-sweep 100,300 --optimizer lbfgs --norm-scale asm
-python3 tuner/apply_params.py tuner/data/pE34.json --out-dir tuner/data/e34             # or in place, in the source of the candidate
-NASMFLAGS="-DEV_PPAIRS=1" sh build/build.sh                                            # then check_eval.py --engine dist/zeval, tests/t_ppairs.py
+python3 tuner/extract.py tuner/data/mix45pp.npz --sources tuner/data/mix45.csv --cache-dir tuner/data/cache_pp1
+python3 tuner/tune.py tuner/data/mix45pp.npz --out tuner/data/pE34.json --free pst,bp,full --prior-sweep 100,300 --optimizer lbfgs --norm-scale asm
+python3 tuner/apply_params.py tuner/data/pE34.json                                     # in place; then build, check_eval.py, tests/t_ppairs.py
 ```
 
-The tables of such a tune are tuned for `EV_PPAIRS=1`, as those of E33 are for `EV_PAIRS=1`: they belong to the candidate build
-(`E34_PPAIRS` in `candidates/FLAGS.txt`) and become the default together with the switch, after an SPRT. `tests/t_ppairs.py` checks the
-engine against the model with random values (the table of the source is 0, which proves nothing).
+No `--k`: K is fitted on the start evaluation (2.876 on the E33 tables; 3.1544 was the K of the tables before E33, and a K that is too
+large makes the free values shrink the evaluation). Prior 100 was chosen (300: −0.000627 against −0.000736 for the rounded tables).
+With only the pawn-pair values free (`--free ppairs`, no `--norm-scale`) the validation loss moves by −0.000554 (95 % [−0.000624,
+−0.000485]); with all tables free by −0.000736 (95 % [−0.000810, −0.000661]): the other tables move with the pairs, the pawn PST most
+(d5 mg 85 → 25). The tables are tuned for `EV_PPAIRS=1`, as those of E33 were for `EV_PAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them
+without the pairs. `tests/t_ppairs.py` checks the engine against the model with random values, so that every slot is tested.

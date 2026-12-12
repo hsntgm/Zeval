@@ -17,7 +17,7 @@ away, 99 without R50MATE; halfm + k <= 100 for a tablebase position k plies away
            decided score has the sign of the true value (searched to the end of the counter, the tables after a capture); the
            number of wrong ones of a build without TT_R50 is printed (a kept loss for every move of the defender reaches the root)
 
-usage: python3 tests/t_ttr50.py [--tb DIR] [--depth 22] [--n 40] [--quick]      (Linux: nasm, ld; --tb needs python-chess)
+usage: python3 tests/t_ttr50.py [--tb DIR] [--depth 24] [--n 40] [--quick]      (Linux: nasm, ld; --tb needs python-chess)
 Exit code 0 = all passed, 1 = a check failed, 2 = a tool failed."""
 import argparse, os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +39,8 @@ GOLDEN = {"golden_depth8.json": "", "golden_depth8_nopairs.json": "-DEV_PAIRS=0"
           "golden_depth8_0x88.json": "-DBB=0 -DDEV8SEARCH",
           "golden_depth8_0x88_nosee.json": "-DBB=0 -DDEV8SEARCH -DSEE_QS=0 -DSEE_ORD=0 -DSEE_BADLAST=0 -DSEE_PC=0 -DSEE_CM=0 -DSEE_PQ=0 "
                                            "-DSEE_QM=0"}
-# positions with a mate (side to move mates: > 0, is mated: < 0), found at counter 0 by a depth-22 search
+# positions with a mate (side to move mates: > 0, is mated: < 0), found at counter 0 by a depth-24 search (the rook mate of the
+# third one needs depth 23 with the E34 tables)
 MATES = ["7k/8/8/8/8/8/8/R3K3 w - -", "8/8/8/4k3/8/8/8/3QK3 w - -", "7k/R7/8/8/8/8/8/4K3 b - -", "8/5k2/8/8/8/2K5/8/1Q6 b - -",
          "6k1/8/6K1/8/8/8/8/7R b - -", "8/8/8/8/8/k7/2K5/1Q6 w - -"]
 
@@ -250,7 +251,7 @@ def tb_scenario(eng, tbdir, n, depth):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tb", default="")
-    ap.add_argument("--depth", type=int, default=22)
+    ap.add_argument("--depth", type=int, default=24)
     ap.add_argument("--n", type=int, default=40, help="--tb: positions of 6 men")
     ap.add_argument("--quick", action="store_true", help="no golden matrix")
     a = ap.parse_args()

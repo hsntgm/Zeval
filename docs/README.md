@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E33`. The next free number is `E34`.
+Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number is `E35`.
 
 ---
 
@@ -381,7 +381,7 @@ eval    = ±e + TEMPO                                                       (spe
 ```
 
 Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames, the piece-pair values (`EV_PAIRS`, a fixed offset) and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
-matches the engine bit for bit. Material, PST, the `evp` term table, the bishop pair (`BP_MG` / `BP_EG` 15 / 68) and `TEMPO` (18) are tuned values; the pawn-pair table `ppv` (`EV_PPAIRS`, off) holds 0 until it is tuned.
+matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pair table `ppv` (`EV_PPAIRS`), the bishop pair (`BP_MG` / `BP_EG` 17 / 69) and `TEMPO` (17) are tuned values.
 
 **Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + piece pairs + bishop pair + tempo only):
 
@@ -425,7 +425,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the bishop 
 | – | `EV_SCTIE` | The strong side of the scale factor when eg is exactly 0: the sign of mg instead of Black, so a position and its colour mirror get the same value (with 0, 934 of 5.2 million positions differed, by up to 56 cp) | 1 | Default | correctness fix: bench nodes and the depth-8 golden search unchanged; `tests/t_mirror.py` finds no asymmetry |
 | E26 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 1 | Default | +10.1 ± 10.9 (10+0.1); predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py`; ablation `X20_NOKS2` |
 | E32 | `EV_PAIRS` | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, the colours and the exact relative position (`pairs_pf`, 17,280 integers, 12,692 non-zero; fitted to reference evaluations on top of this evaluation (`CREDITS.md`), table at 70 %; written by `tools/gen_pairs.py`, expanded into `pairtab` by `init_pairs`). The sum lives in `mgsc` / `egsc`: `PREM` / `PADD` for a piece taken off or put on (`pair_sum`), one pass per move in `pair_move`, added late by `pair_flush` with `PAIRS_LAZY` (section 1.2). Not in the linear model: `tuner/model.py` `pair_offset` is a fixed offset; the tables of `src/eval.asm` were retuned with this switch on (E33). Needs `BB` 1 | 1 | Default | with the old tables, against none: fixed 20,000 nodes +81.7 ± 17.8 (1000 games); 40 ms per move +54.7 ± 20.2 (800 games, the speed cost included); 10+0.1: +46.5 ± 15.2 (1000 games, eager build before `PAIRS_LAZY`). Retuned tables, E33: +20.6 ± 9.8 at 10+0.1 against the old tables with pairs. Cost 3,590 → 3,888 instructions per node (callgrind), +144 KB `pairtab`. `check_eval` 0 mismatches, `tests/t_pairs.py`; ablation `X29_NOPAIRS` |
-| E34 | `EV_PPAIRS` | Pawn-pair values, the pairs that E32 leaves out: every pair of own pawns and every pair (own pawn, enemy pawn) is worth `ppv[slot]`, 942 slots: file difference 0 / 1 / 2 / 3+, the ranks of both pawns from the owner's side, the files folded by the left-right mirror (`tuner/model.py` `pp_slot_own` / `pp_slot_enemy`; an own-enemy pair is counted by both sides, so 612 values act). Linear: the term `ppairs` of the model, tuned like the others; its table `ppv` is assembled only with the switch and expanded by `init_ppairs` into `ppt` (2 × 64 × 64 packed dwords, 32 KB, shared). The sum is part of the pawn part of `ev_side` and so of the pawn cache, which the switch turns on (`EV_PHASH` follows it unless given). `ppv` holds 0 (not tuned) | 0 | Retest | offline fit on top of the E33 evaluation (`tuner/pp_report.py`, 2.0 million positions of the E33 mix, 100,278 for validation): validation loss −0.00055 with L2 1, −0.00049 with L2 100 (95 % [−0.00057, −0.00041]), against −0.00028 for a smaller table of adjacent files (196 slots); significant on 4 of 6 sources with L2 100, the own games −0.00004 (not significant). `check_eval` 0 mismatches and `tests/t_mirror.py` 0 asymmetric with random values, the same tree with and without the pawn cache (`tests/t_ppairs.py`); default build byte-identical. No retune, no SPRT yet: candidate `E34_PPAIRS` after a retune with the switch on (`tuner/README.md`) |
+| E34 | `EV_PPAIRS` | Pawn-pair values, the pairs that E32 leaves out: every pair of own pawns and every pair (own pawn, enemy pawn) is worth `ppv[slot]`, 942 slots: file difference 0 / 1 / 2 / 3+, the ranks of both pawns from the owner's side, the files folded by the left-right mirror (`tuner/model.py` `pp_slot_own` / `pp_slot_enemy`; an own-enemy pair is counted by both sides, so 612 values act). Linear: the term `ppairs` of the model, tuned with the other tables (E34, section 2.2); its table `ppv` is assembled only with the switch and expanded by `init_ppairs` into `ppt` (2 × 64 × 64 packed dwords, 32 KB, shared). The sum is part of the pawn part of `ev_side` and so of the pawn cache, which the switch turns on (`EV_PHASH` follows it unless given) | 1 | Default | SPRT [0, 4] against the E33 build, with the E34 tables: +40 Elo (10+0.1). Offline fit on top of the E33 evaluation (`tuner/pp_report.py`, 2.0 million positions of the E33 mix, 100,278 for validation): validation loss −0.00055 with L2 1, −0.00049 with L2 100 (95 % [−0.00057, −0.00041]), against −0.00028 for a smaller table of adjacent files (196 slots). Speed on the target machine (depth 15, 20 positions, 9 runs, same tree): the same time as without the switch; without the pawn cache +9.3 %. `check_eval` 0 mismatches and `tests/t_mirror.py` 0 asymmetric with random values, the same tree with and without the pawn cache (`tests/t_ppairs.py`); ablation `X30_NOPPAIRS` |
 
 The other numbers are not evaluation switches:
 
@@ -444,7 +444,11 @@ The other numbers are not evaluation switches:
 - **E33** is the retune of all tables with `EV_PAIRS=1`, the pair table as a fixed offset, on 4.35 million positions (own games, external sets and the
   pair corpus with soft labels; prior 300, `--norm-scale asm`): +20.6 ± 9.8 against the pair build with the old tables (1810 games, 10+0.1, LLR +2.91
   of 2.94). The explicit threat terms had counted what the pair table already holds; without the pair offset the same tune moves nothing
-  (`tuner/README.md`, section "Piece-pair values"). The tables are tuned for `EV_PAIRS=1`.
+  (`tuner/README.md`, section "Piece-pair values"). The tables are tuned for `EV_PAIRS=1`; E34 replaces them.
+- **E34** is the retune of all tables with `EV_PPAIRS=1` (the pawn-pair values a term of the tune, from 0) and `EV_PAIRS=1`, on the same 4.35 million
+  positions: K 2.876 fitted on the E33 tables, prior 100 (300 was worse), `--norm-scale asm` (the tuned evaluation had grown by 4.3 %). Validation loss
+  −0.000736 (95 % [−0.000810, −0.000661]) against −0.000554 when only the pawn-pair values are free: the rest is the other tables moving with the
+  pairs (the pawn PST on d5 mg 85 → 25). Bishop pair 17 / 69, tempo 17. SPRT: see E34 above. The tables are tuned for `EV_PAIRS=1` and `EV_PPAIRS=1`.
 
 ### 2.3 Infrastructure switches
 
@@ -456,7 +460,7 @@ The other numbers are not evaluation switches:
 | `EV_SFAST` | 1 | The scale factor 64 taken without `ev_scale` when no scale rule can give less (strong side with pawns on both flanks and enough of them for rule 6, not exactly one queen, no opposite-coloured bishops); `EV_SCALE2` and no `TUNE` only | Speed, same values: with the two below −1.5 % time at the same nodes on the target machine (`S6_NOEVSPEED` turns all three off) |
 | `EV_KLBITS` | 1 | King-line terms counted with bitboard operations instead of a loop over three files | Speed, same values (`S6_NOEVSPEED`) |
 | `EV_BRSIGN` | 1 | Strong side of the scale factor and side-to-move sign chosen without branches | Speed, same values (`S6_NOEVSPEED`) |
-| `EV_PHASH` | 0 (`EV_PPAIRS`: 1) | Pawn cache per thread (2^`EV_PHBITS` = 2^13 entries, 512 KiB): the pawn part of each side (doubled, isolated, supported, phalanx, the passed-pawn bitboard, the pawn-pair sum of `EV_PPAIRS`); same values | Speed, not yet measured on the target machine (`S2_PHASH`) |
+| `EV_PHASH` | `EV_PPAIRS` (1) | Pawn cache per thread (2^`EV_PHBITS` = 2^13 entries, 512 KiB): the pawn part of each side (doubled, isolated, supported, phalanx, the passed-pawn bitboard, the pawn-pair sum of `EV_PPAIRS`); same values | Speed, same values: on the target machine (depth 15, 20 positions, 9 runs) −0.8 % time without the pawn pairs (`S2_PHASH`), 0.0 % with them, whose sum costs +9.3 % without the cache; 2^11 entries the same as 2^13 |
 | `TTFIRST` | 0 (on with `STAGED`) | A TT move that `tt_pseudo` accepts is searched before any move is generated or scored; the rest is generated only if it does not cut. Changes move ordering (later scoring sees the TT subtree's history), so node counts differ; `BB` 1 only | Stage 1 of `STAGED`. Alone (`S3_TTFIRST` = `-DSTAGED=0 -DTTFIRST=1`): −2.4 % instructions per node, tree size unchanged; +1.7 ± 9.2 Elo (2 × 1000 games, 3+0.03) |
 | `STAGED` | 1 | Staged move picking (implies `TTFIRST`): the TT move, then the good captures (generated alone), the killers (checked with `tt_pseudo`), then the full list for the rest, with the earlier picks swapped to its front as `pick()` leaves them. Same band order; the quiet moves are scored later. No stages at the root, in an exclusion search, or when `tt_pseudo` rejects the TT move | Default: +16.5 ± 9.2 Elo against `STAGED` 0 (2 × 1000 games, 3+0.03); −6.2 % instructions per node, tree size unchanged (900 positions, depth 11: +0.3 ± 1.9 %), +5.2 % nps in the tactics suite with the same solve rate (`S5_NOSTAGED` turns it off) |
 | `CAPIDX` | 1 | `score_moves` keeps the capture-history value from the SEE-threshold lookup instead of looking it up a second time (`CAPHIST` 2, `SEE_ORD`) | Speed, same search (golden identical); −1.0 % instructions |
@@ -632,7 +636,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- an SPSA on the current evaluation (E33 with `EV_PAIRS`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
+- an SPSA on the current evaluation (E34 with `EV_PAIRS` and `EV_PPAIRS`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
   T89 (`SEE_QA`) and T76 (`LMP_B`, which decides which moves reach the deferred SEE test of `SEE_PQ` 2), then an SPRT; after it,
   the constants of the 23,000-game run (section 1.3) once more;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
@@ -649,8 +653,6 @@ All of these have only short time control or screening results; E31 has no game 
 
 - passed pawns on rank 5 and beyond in the middlegame (+24 cp mg in a data fit);
 - protected, connected and blockaded passers (8 .. 14 cp, small; a rook or queen behind a passer is part of `EV_PASSED2`, on);
-- E34 `EV_PPAIRS` (pawn-pair values, built, off): a retune of all tables with the switch on (`tuner/README.md`, "Pawn-pair values"), then
-  an SPRT of `E34_PPAIRS` against the default; the cost of the pawn cache on the target machine (`S2_PHASH`, `tests/prune_ab.py ttd`).
 
 **Missing endgame knowledge:**
 
@@ -673,7 +675,7 @@ T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king dange
 `EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
 games) and T90 (`QS_SEEM`). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
 1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
-All of these runs predate E33 and `EV_PAIRS` (section 2.2), which changed the spread of the evaluation (`K` −8.8 %); the search
-constants were not tuned again since (section 4).
+All of these runs predate E33 / E34 and `EV_PAIRS` / `EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 kept
+its scale (`--norm-scale asm`); the search constants were not tuned again since (section 4).
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).

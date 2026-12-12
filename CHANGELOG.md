@@ -81,6 +81,20 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   - Tuner: `ppv` is read by `model.load_tables` and written by `apply_params.py` (with the name of each slot); `model.EVP_TAB` = the
     entries of `evp`. `pp_report.py` takes its layout-2 slots from the model.
 
+- **`EV_PPAIRS` is on by default, with retuned tables (E34).** All tables were tuned again with the switch on (the pawn-pair values a term of
+  the tune, from 0; `EV_PAIRS` a fixed offset as before) on the 4.35 million positions of E33: K 2.876 fitted on the E33 tables, prior 100,
+  `--norm-scale asm`. Validation loss −0.000736 (95 % [−0.000810, −0.000661]), against −0.000554 with only the pawn-pair values free. Bishop
+  pair 15 / 68 → 17 / 69, tempo 18 → 17. SPRT [0, 4] against the E33 build: +40 Elo (10+0.1). The default build is the SPRT candidate byte for
+  byte (exe `c6203b3b…`).
+  - `EV_PHASH` follows the switch, so the pawn cache is on. Speed on the target machine (depth 15, 20 positions, 9 runs, same tree): the pawn
+    cache alone −0.8 % time, with the pawn pairs 0.0 %, the pairs without the cache +9.3 %.
+  - Golden references re-recorded (all 14 files; the PST changed, so the builds without the full evaluation too; default 2,072,136 →
+    2,048,504 nodes). `check_eval` 0 mismatches (3,030 positions with endgames), `tests/t_ppairs.py` passed.
+  - `tests/t_ttr50.py`: search depth 22 → 24; with the new tables the rook mate of one of its positions (mate in 12) is found at depth 23
+    instead of 21.
+  - `candidates/FLAGS.txt`: `E34_PPAIRS` (the default now) is replaced by the ablation `X30_NOPPAIRS`. `README.md`, `CREDITS.md`: the pawn-pair
+    values. `tuner/README.md`: the E34 tune (no `--k`: K is fitted on the start evaluation).
+
 ### Tuner
 
 - **Feature extraction about 9 times faster** (2,441 against 272 positions per second on one Linux core; the gain is larger on Windows, where

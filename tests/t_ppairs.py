@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pawn pairs (EV_PPAIRS): the engine's pawn-pair sum against the tuner's model, with values that are not 0.
 
-The ppv table of src/eval.asm holds 0 until a tune fills it, and a build with 0 everywhere evaluates like the build without the switch, so
-this test writes random values into a copy of the source first (tuner/apply_params.py patch, seeded) and builds from the copy.
+So that every slot is tested (also the slots that the tuned table leaves near 0, and the 36 that always cancel), this test writes random
+values into a copy of the source first (tuner/apply_params.py patch, seeded) and builds from the copy.
 Linux only (nasm, ld, tests/build1.sh).  Builds in a temp dir:
   nc   -DEV_PPAIRS=1 -DEV_PHASH=0           (no pawn cache: the sum is computed at every evaluation)
   c    -DEV_PPAIRS=1                        (the pawn cache keeps the sum; the default of the switch)

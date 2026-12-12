@@ -4,26 +4,26 @@
 A fixed-depth, single-threaded search is deterministic, so every correct build prints the same
 score / node count / best move per iteration ("pv" is the full line and bestmove may carry "ponder":
 only the first pv move and the bestmove move are compared; tests/t_pv.py checks the rest of the line).  Reference files (60 positions, depth 8):
-  golden_depth8.json                    current default build, recorded from the Linux ELF (2,072,136 nodes; EV_PAIRS 1)
-  golden_depth8_nopairs.json            build with -DEV_PAIRS=0, the default build of before the pair values were switched on (2,110,632 nodes)
-  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,043,722 nodes)
-  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (1,999,617 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
-  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,035,131 nodes; also with CAPIDX / QSSEE on or off)
-  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,054,895 nodes)
+  golden_depth8.json                    current default build, recorded from the Linux ELF (2,048,504 nodes; EV_PAIRS 1, EV_PPAIRS 1)
+  golden_depth8_nopairs.json            build with -DEV_PAIRS=0 (1,987,100 nodes)
+  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,057,483 nodes)
+  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,050,673 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
+  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,024,439 nodes; also with CAPIDX / QSSEE on or off)
+  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,125,218 nodes)
   golden_depth8_zeval10.json            build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0
-                                        -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0: the search switches of Zeval 1.0 (2,210,124 nodes)
-  golden_depth8_sem2.json               the zeval10 build with -DSE_M=2 -DSE_TTD=3 (2,313,283 nodes)
-  golden_depth8_nosing.json             the zeval10 build with -DSING=0 (1,750,225 nodes)
+                                        -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0: the search switches of Zeval 1.0 (2,267,568 nodes)
+  golden_depth8_sem2.json               the zeval10 build with -DSE_M=2 -DSE_TTD=3 (2,473,005 nodes)
+  golden_depth8_nosing.json             the zeval10 build with -DSING=0 (1,864,213 nodes)
   golden_depth8_nosing_nocont.json      build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 -DEV_KS2=0 -DSEE_PQ=0
-                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,773,912 nodes;
+                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,895,284 nodes;
                                         without CONTHIST the B2_* switches are 0)
   golden_depth8_evalfull0.json          build with -DSTAGED=0 -DCAPHIST=0 -DEVAL_FULL=0 -DSING=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DSEE_PQ=0
-                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,821,641 nodes)
-  golden_depth8_dev8search.json         build with -DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0 (2,480,419 nodes; DEV8SEARCH sets the B2_* switches, TT_R50, SEE_PQ,
+                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,845,256 nodes)
+  golden_depth8_dev8search.json         build with -DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0 (2,554,565 nodes; DEV8SEARCH sets the B2_* switches, TT_R50, SEE_PQ,
                                         QS_SEEM and QS_TTSP to 0)
-  golden_depth8_0x88.json               0x88 move generator: build with -DBB=0 -DDEV8SEARCH (2,557,449 nodes)
+  golden_depth8_0x88.json               0x88 move generator: build with -DBB=0 -DDEV8SEARCH (2,667,844 nodes)
   golden_depth8_0x88_nosee.json         0x88 move generator without SEE: build with -DBB=0 -DDEV8SEARCH and every SEE_* switch 0
-                                        (-DSEE_QS=0 -DSEE_ORD=0 -DSEE_BADLAST=0 -DSEE_PC=0 -DSEE_CM=0 -DSEE_PQ=0 -DSEE_QM=0; 3,657,872 nodes)
+                                        (-DSEE_QS=0 -DSEE_ORD=0 -DSEE_BADLAST=0 -DSEE_PC=0 -DSEE_CM=0 -DSEE_PQ=0 -DSEE_QM=0; 3,423,574 nodes)
 The Windows exe must reproduce the reference bit for bit (time / nps fields are ignored).
 Needs no python-chess.
 
