@@ -7,9 +7,9 @@ makes the engine exit with code 3.  This script runs that build on many position
 playouts, positions with many pins / sliders) and reports any search that ended with exit code 3 or without a bestmove.
 
 Build the test engine (Linux, one unit):
-    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY
+    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY            (the king steps of PPKING included; -DPPKING=0 without them)
 Run:    python3 tests/t_ppverify.py ./zeval_ppverify [--random 600] [--nodes 150000] [--seed 5]
-        python3 tests/t_ppverify.py --selftest      (builds pp_ok six + one ways broken; every broken build must be caught)
+        python3 tests/t_ppverify.py --selftest      (builds pp_ok twelve ways broken (and one unbroken); every broken build must be caught)
 Needs python-chess.
 """
 import os, random, re, shutil, subprocess, sys, tempfile
@@ -92,11 +92,12 @@ def build(flags, out, patch=None):
         for f in SRC:
             s = open(os.path.join(ROOT, "src", f), encoding="utf-8", errors="surrogateescape").read()
             if patch and f == "p2b_bb.asm":
-                rx, new = patch
-                s2, k = re.subn(rx, new, s, count=1, flags=re.S)
+                rx, new = patch[:2]
+                at = s.index(patch[2]) if len(patch) > 2 else 0     # an optional third element: the patch applies after this text (the PPKING code)
+                s2, k = re.subn(rx, new, s[at:], count=1, flags=re.S)
                 if k != 1:
                     raise SystemExit(f"selftest patch did not apply: {rx!r}")
-                s = s2
+                s = s[:at] + s2
             parts.append(s)
         cat = os.path.join(tmp, "c.asm")
         open(cat, "w", encoding="utf-8", errors="surrogateescape").write("".join(parts))
@@ -114,19 +115,25 @@ def selftest(seed):
         ("knight check test removed",          r"(\.kn:mov rax, \[knight_att\+rcx\]\s+bt rax, r9\s+)jc \.chk", r"\1nop"),
         ("pawn check test removed",            r"(mov rax, \[patt_to\+rax\][^\n]*\n\s+bt rax, r9\s+)jc \.chk", r"\1nop"),
         ("moving slider not swapped in the check test", r"\.tb:btc rdx, r8[^\n]*\n\s+btc rdx, r9", r".tb:nop\n    nop"),
+        # PPKING: the king step
+        ("king step: bishop / queen test removed",  r"(PPLOOK btab, rdi, r10\s+test rax, rdx\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
+        ("king step: rook / queen test removed",    r"(PPLOOK rtab, rdi, r10\s+test rax, rdx\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
+        ("king step: knight test removed",          r"(and rax, \[bbp\+r11\*8\+2\*8\][^\n]*\n\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
+        ("king step: pawn test removed",            r"(and rax, \[bbp\+r11\*8\+1\*8\][^\n]*\n\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
+        ("king step: enemy king test removed",      r"(and rax, \[bbp\+r11\*8\+6\*8\][^\n]*\n\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
     ]
     fens = random_positions(200, seed + 7)
     tmp = tempfile.mkdtemp()
     allok = True
     try:
         e = os.path.join(tmp, "good")
-        build(["-DPPVERIFY"], e)
+        build(["-DPPVERIFY", "-DPPKING=1"], e)
         done, bad, _ = search(e, fens, 60000)
         print(f"selftest (unbroken build passes on {done} positions): {'ok' if not bad else 'FAILED'}")
         allok = allok and not bad
-        for name, rx, new in patches:
+        for name, *patch in patches:
             e = os.path.join(tmp, "broken")
-            build(["-DPPVERIFY"], e, (rx, new))
+            build(["-DPPVERIFY", "-DPPKING=1"], e, tuple(patch))
             done, bad, _ = search(e, fens, 60000)
             print(f"selftest ({name}): caught = {bool(bad)}")
             allok = allok and bool(bad)

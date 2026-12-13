@@ -188,8 +188,9 @@ attacked:
 ; pp_ok(edi = move) -> eax:  0 = illegal (own king would be attacked)   1 = legal, gives no check
 ;                            2 = legal, gives check                      3 = not decided here: the caller makes the move
 ; Answers from the bitboards WITHOUT making the move ("pre-make pruning").  Contract: the side to move is NOT in check.
-; Decided: quiet moves (empty destination) of knights, bishops, rooks, queens and non-promoting straight pawn pushes.
-; Everything else (king moves incl. castling, captures, en passant, promotions) returns 3.
+; Decided: quiet moves (empty destination) of knights, bishops, rooks, queens and non-promoting straight pawn pushes; with PPKING also a quiet
+; king step (the legality then looks at the destination: sliders with the occupancy without the king, knights, pawns, the enemy king).
+; Everything else (castling, captures, en passant, promotions, and king moves without PPKING) returns 3.
 ;   legality : the move is quiet and nothing attacks the king now, so only a slider can appear: look the sliders up from the own king
 ;              square with the occupancy AFTER the move (this covers pins, and a pinned piece that moves along its pin line)
 ;   check    : knight / pawn: the destination attacks the enemy king; any piece: a slider of ours attacks the enemy king through the
@@ -219,7 +220,11 @@ pp_ok:
     xor r11d, 8                 ; enemy colour bits
     and eax, 7                  ; piece type
     cmp eax, 6
+%if PPKING
+    je .kq                      ; king: a quiet step is decided below (castling and captures are not)
+%else
     je .unk                     ; king (castling, king safety): not decided here
+%endif
     cmp byte [board+rdi], 0
     jne .unk                    ; not quiet
     cmp eax, 1
@@ -233,6 +238,17 @@ pp_ok:
     jz .unk                     ; promotion (rank 1)
     cmp ecx, 0x70
     je .unk                     ; promotion (rank 8)
+%if PPKING
+    jmp .sq
+.kq:mov ecx, edi
+    sub ecx, esi
+    cmp ecx, 2
+    je .unk                     ; castling
+    cmp ecx, -2
+    je .unk
+    cmp byte [board+rdi], 0
+    jne .unk                    ; a capture
+%endif
 .sq:mov ecx, esi
     and ecx, 7
     lea r8d, [rsi+rcx]
@@ -246,6 +262,10 @@ pp_ok:
     btr r10, r8
     bts r10, r9                 ; occupancy after the move
     mov esi, eax                ; esi = piece type from here on
+%if PPKING
+    cmp esi, 6
+    je .kleg
+%endif
     ; ---- legality: no enemy slider may reach our king through the new occupancy
     mov eax, ebx
     shr eax, 1                  ; 0 / 4 = byte offset of our king in ksq
@@ -264,6 +284,9 @@ pp_ok:
     PPLOOK rtab, rdi, r10
     test rax, rdx
     jnz .ill
+%if PPKING
+.ck:
+%endif
     ; ---- check: enemy king
     mov eax, r11d
     shr eax, 1
@@ -312,6 +335,35 @@ pp_ok:
     jnz .chk                    ; rook / queen check, direct or discovered
     mov eax, 1
     jmp .ret
+%if PPKING
+.kleg:                          ; king step: nothing of the enemy may attack the destination (the king itself has left "from": r10)
+    lea edi, [r9+r9]
+    shl edi, 4                  ; record offset of the destination
+    mov rdx, [bbp+r11*8+3*8]    ; enemy bishops | queens
+    or rdx, [bbp+r11*8+5*8]
+    PPLOOK btab, rdi, r10
+    test rax, rdx
+    jnz .ill
+    mov rdx, [bbp+r11*8+4*8]    ; enemy rooks | queens
+    or rdx, [bbp+r11*8+5*8]
+    PPLOOK rtab, rdi, r10
+    test rax, rdx
+    jnz .ill
+    mov ecx, edi
+    shr ecx, 2                  ; destination * 8
+    mov rax, [knight_att+rcx]
+    and rax, [bbp+r11*8+2*8]    ; enemy knights
+    jnz .ill
+    mov eax, r11d
+    shl eax, 6                  ; patt_to[enemy colour] (0 / 512)
+    mov rax, [patt_to+rax+rcx]
+    and rax, [bbp+r11*8+1*8]    ; enemy pawns
+    jnz .ill
+    mov rax, [king_att+rcx]
+    and rax, [bbp+r11*8+6*8]    ; the enemy king next to the destination
+    jnz .ill
+    jmp .ck
+%endif
 .ill:
     xor eax, eax
     jmp .ret
@@ -324,6 +376,111 @@ pp_ok:
     pop rbx
     ret
 %endif                          ; PREPRUNE
+
+%if EVPRE
+; ------------------------------------------------------------
+; ev_ok(edi = move) -> eax:  0 = illegal (the own king would be attacked after the move)   1 = legal   2 = not decided here (en passant,
+; castling: the caller makes the move).  For any position (used at nodes in check, where most of the pseudo-legal moves are illegal).  The answer is the one of domove: the move is played on a local occupancy (from cleared, to set) and the enemy pieces on "to"
+; are gone; the target square is the own king (any other piece) or the destination (king move), and nothing of the enemy may attack it:
+; sliders (magic lookup with the new occupancy), knights, pawns and, for a king move, the enemy king.
+; Clobbers rax rcx rdx rsi rdi r8 r9 r10 r11 (rbx is saved).
+; ------------------------------------------------------------
+ev_ok:
+    push rbx
+    mov esi, edi
+    and esi, 127                ; from (0x88)
+    shr edi, 7
+    and edi, 127                ; to (0x88)
+    movzx eax, byte [board+rsi]
+    mov ebx, eax
+    and ebx, 8                  ; own colour bits (0 / 8)
+    mov r11d, ebx
+    xor r11d, 8                 ; enemy colour bits
+    and eax, 7                  ; piece type
+    mov ecx, esi
+    and ecx, 7
+    lea r8d, [rsi+rcx]
+    shr r8d, 1                  ; from, 0..63
+    mov ecx, edi
+    and ecx, 7
+    lea r9d, [rdi+rcx]
+    shr r9d, 1                  ; to, 0..63
+    cmp eax, 6
+    je .king
+    cmp eax, 1
+    jne .nk
+    mov ecx, edi
+    xor ecx, esi
+    test cl, 7
+    jz .nk                      ; same file: a push
+    cmp byte [board+rdi], 0
+    je .ok                      ; a diagonal step onto an empty square: en passant, made by the caller
+.nk:mov eax, ebx
+    shr eax, 1
+    mov edx, [ksq+rax]          ; own king (0x88)
+    mov ecx, edx
+    and ecx, 7
+    add edx, ecx                ; 2 * square
+    xor esi, esi                ; esi = 0: the target is the own king
+    jmp .go
+.king:
+    mov ecx, edi
+    sub ecx, esi
+    cmp ecx, 2
+    je .ok                      ; castling: made by the caller
+    cmp ecx, -2
+    je .ok
+    lea edx, [r9+r9]            ; 2 * to
+    mov esi, 1                  ; esi = 1: the target is the destination, the enemy king counts
+.go:shl edx, 4                  ; record offset of the target square (square * 32)
+    mov edi, edx
+    mov r10, [bbc]
+    or r10, [bbc+8]
+    btr r10, r8
+    bts r10, r9                 ; occupancy after the move
+    mov rdx, [bbp+r11*8+3*8]    ; enemy bishops | queens (a piece taken by the move is gone)
+    or rdx, [bbp+r11*8+5*8]
+    btr rdx, r9
+    PPLOOK btab, rdi, r10
+    test rax, rdx
+    jnz .ill
+    mov rdx, [bbp+r11*8+4*8]    ; enemy rooks | queens
+    or rdx, [bbp+r11*8+5*8]
+    btr rdx, r9
+    PPLOOK rtab, rdi, r10
+    test rax, rdx
+    jnz .ill
+    mov ecx, edi
+    shr ecx, 2                  ; target square * 8
+    mov rax, [knight_att+rcx]
+    mov rdx, [bbp+r11*8+2*8]    ; enemy knights
+    btr rdx, r9
+    and rax, rdx
+    jnz .ill
+    mov eax, r11d
+    shl eax, 6                  ; patt_to[enemy colour] (0 / 512)
+    add eax, ecx
+    mov rax, [patt_to+rax]      ; squares from which an enemy pawn attacks the target
+    mov rdx, [bbp+r11*8+1*8]    ; enemy pawns
+    btr rdx, r9
+    and rax, rdx
+    jnz .ill
+    test esi, esi
+    jz .legal
+    mov rax, [king_att+rcx]     ; king move: the enemy king may not stand next to the destination
+    and rax, [bbp+r11*8+6*8]
+    jnz .ill
+.legal:
+    mov eax, 1
+    jmp .ret
+.ok:mov eax, 2
+    jmp .ret
+.ill:
+    xor eax, eax
+.ret:
+    pop rbx
+    ret
+%endif                          ; EVPRE
 
 %if TTFIRST || B2_TTH
 ; ------------------------------------------------------------

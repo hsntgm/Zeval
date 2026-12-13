@@ -187,6 +187,30 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   mate and its first moves) from an exhaustive python-chess search; under `go depth`, `go movetime` and a game clock it counts the
   searches that announce the shortest mate with a correct first move, a longer mate or none, split into quiet and forcing key moves.
   Exit code 1 for an unsound answer (a mate too short, a mate for the side being mated, or a wrong first move).
+- **`EVPRE` and `PPKING` (speed only, on by default; `S8_NOEVPRE` turns both off):** the same tree with fewer makes. A profile of the search (callgrind, 4 positions,
+  258,554 nodes) showed 340,000 `domove` calls, of which 146,600 (43 %) were made and unmade without a child search: 116,700 were illegal moves
+  (62,700 in the search, 54,000 in quiescence; nearly all at nodes in check, where the list holds every pseudo-legal move and only a few are legal) and
+  29,900 were late quiet moves that LMP, futility or the continuation-history test dropped after the make.
+  - `EVPRE`: at a node in check (search and quiescence) `ev_ok` (`src/p2b_bb.asm`) is asked before the make. It answers from the bitboards whether the move
+    leaves the own king attacked: the target square (the own king, or the destination of a king step) is looked up for sliders with the occupancy after the
+    move, then for knights, pawns and (king step) the enemy king; a piece taken by the move is gone. En passant and castling are not decided and are made.
+    An illegal move skips the make and the unmake, exactly the way `.illegal` / `.ill` continue.
+  - `PPKING`: `pp_ok` also decides a quiet king step (not castling): legality with the same lookups at the destination, and the check test (a discovered
+    check by a slider that the king uncovers) of the other pieces. A late king step that LMP or futility drops is then dropped before the make.
+  - Both are off without `PREPRUNE` (and so with `BB` 0).
+  - Same tree: 60 positions at depth 11 (`prune_ab.py same`, three builds) and 12: nodes, scores and best moves identical; 150 positions of the
+    tactics suites at depth 10: every info line identical in four builds; golden identical with the combined multi-unit build; with both
+    switches 0 the release `.exe` is byte-identical to the one before (sha256 c6203b3b9a939b41…).
+  - Instructions (callgrind, 4 positions, depth 10 .. 13): 839.35 M → 818.75 M with `EVPRE` (−2.5 %), 830.11 M with `PPKING` (−1.1 %), 809.44 M with both
+    (−3.6 %); the made-and-unmade moves 146,600 → 12,700. A second set (5 positions, one in check, depth 11): 1.2916 G → 1.2218 G (−5.4 %).
+  - Tactics suite (`tactics.sh ab`, all 7 suites, 1146 positions at 1000 ms): 774 against 771 solved (4 positions only with them, 1 only
+    without, p = 0.38); mean nps 1.80 M against 1.72 M (+4.7 %), mean depth 18.7 against 18.6.
+  - SPRT [−3, +1] at 10+0.1, both on against both off: H1 accepted; at 2830 games +7.1 ± 6.6 Elo (+462 =1964 −404, LLR +2.88). The
+    tree is the same, so the gain is the speed.
+  - `tests/t_evpre.py` (new): the test build `-DEVPRE=1 -DEVPREVERIFY` makes every move of a node in check anyway and compares (exit code 25: `ev_ok` says legal
+    and the make illegal, or the other way round), 325 positions, 115 of them in check; the same node count and best move as `EVPRE=0`; `--selftest` breaks
+    `ev_ok` seven ways and every one is caught. `tests/t_ppverify.py` self-tests the build with the king steps, five more broken variants (twelve, all caught).
+    `tools/ci_invariants.sh` (part search) runs both and the same-tree check of the two switches.
 
 ### UCI output
 

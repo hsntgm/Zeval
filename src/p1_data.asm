@@ -273,6 +273,20 @@ section .bss  align=64
 %ifndef PREPRUNE
 %define PREPRUNE 1
 %endif
+; ---- EVPRE (default 1; 0 = without; speed only, same tree): a node in check (search and quiescence) asks ev_ok (p2b_bb.asm) before it makes a move.  ev_ok answers
+; ---- from the bitboards whether the move would leave the own king attacked and drops such a move without make and unmake; en passant and
+; ---- castling are made as before.  A pseudo-legal evasion list holds mostly illegal moves, each of which cost a make and an unmake.
+; ---- Needs BB=1 and PREPRUNE=1 (off without them).  -DEVPREVERIFY (test build): ev_ok is asked for every move and compared with the make; an answer of ev_ok that the make does not
+; ---- confirm (legal / illegal; en passant and castling are not decided) exits with code 25 (tests/t_evpre.py).
+%ifndef EVPRE
+%define EVPRE 1
+%endif
+; ---- PPKING (default 1; 0 = without; speed only, same tree; off without PREPRUNE): pp_ok also judges a quiet king move (not castling): legal when nothing of the enemy attacks the
+; ---- destination through the occupancy without the king, and a discovered check by a slider that the king uncovers.  A late king move that LMP
+; ---- or futility drops was made, tested for check and unmade; with PPKING the pre-make pruning drops it before the make like any other quiet move.
+%ifndef PPKING
+%define PPKING 1
+%endif
 ; ---- SEE_PQD (default 1; speed only, same tree): with SEE_PQ 2 and PREPRUNE the SEE test of a quiet move is made only when the late move
 ; ---- pruning (LMP, futility) keeps the move; a move those drop is dropped whatever its SEE.  SEEQDEF = 1 when this applies.
 %ifndef SEE_PQD
@@ -874,6 +888,10 @@ section .bss  align=64
 %if BB == 0
 %undef PREPRUNE
 %define PREPRUNE 0
+%undef EVPRE
+%define EVPRE 0
+%undef PPKING
+%define PPKING 0
 %undef TTFIRST
 %define TTFIRST 0               ; tt_pseudo works on the bitboards
 %undef STAGED
@@ -937,6 +955,17 @@ section .bss  align=64
 %ifdef PPVERIFY
 %if PREPRUNE == 0
 %error "PPVERIFY needs PREPRUNE=1 and BB=1"
+%endif
+%endif
+%if PREPRUNE == 0                   ; EVPRE shares the slider lookup of pp_ok, PPKING is a part of pp_ok
+%undef EVPRE
+%define EVPRE 0
+%undef PPKING
+%define PPKING 0
+%endif
+%ifdef EVPREVERIFY
+%if EVPRE == 0
+%error "EVPREVERIFY needs EVPRE=1"
 %endif
 %endif
 %if BB

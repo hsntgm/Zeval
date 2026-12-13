@@ -467,6 +467,8 @@ The other numbers are not evaluation switches:
 | `STAGED` | 1 | Staged move picking (implies `TTFIRST`): the TT move, then the good captures (generated alone), the killers (checked with `tt_pseudo`), then the full list for the rest, with the earlier picks swapped to its front as `pick()` leaves them. Same band order; the quiet moves are scored later. No stages at the root, in an exclusion search, or when `tt_pseudo` rejects the TT move | Default: +16.5 ± 9.2 Elo against `STAGED` 0 (2 × 1000 games, 3+0.03); −6.2 % instructions per node, tree size unchanged (900 positions, depth 11: +0.3 ± 1.9 %), +5.2 % nps in the tactics suite with the same solve rate (`S5_NOSTAGED` turns it off) |
 | `CAPIDX` | 1 | `score_moves` keeps the capture-history value from the SEE-threshold lookup instead of looking it up a second time (`CAPHIST` 2, `SEE_ORD`) | Speed, same search (golden identical); −1.0 % instructions |
 | `QSSEE` | 1 | Quiescence skips the second `see_ge` for a capture that `score_moves` already found to have SEE < t ≤ −`QS_SEEM` (implies `CAPIDX`; `SEE_QS`, `CAPHIST` 2, `CAP_SEEPOS` 1, no `TUNE`) | Speed, same search (golden identical); −0.3 % more instructions; both together −0.9 % time on the target machine (`S4_NOSEEREUSE` turns both off) |
+| `EVPRE` | 1 | A node in check (search and quiescence) asks `ev_ok` before it makes a move: a move that leaves the own king attacked (sliders with the new occupancy, knights, pawns, the enemy king next to a king step) is dropped without make and unmake; en passant and castling are made as before. Off without `PREPRUNE` | Default: speed, same tree (golden identical; 150 tactics positions at depth 10: every info line identical). With `PPKING`: SPRT [−3, +1] at 10+0.1 against both off, H1 accepted (at 2830 games +7.1 ± 6.6 Elo, LLR +2.88); tactics suite, 1146 positions at 1000 ms: 774 against 771 solved, nps +4.7 %; callgrind −3.6 % and −5.4 % instructions (two position sets). `EVPREVERIFY` (`tests/t_evpre.py`); `S8_NOEVPRE` turns both off |
+| `PPKING` | 1 | `pp_ok` also decides a quiet king step (not castling), so the pre-make pruning of late quiet moves (LMP, futility) drops it before the make like any other quiet move. Off without `PREPRUNE` | Default: speed, same tree; callgrind −1.1 % instructions alone, −3.6 % with `EVPRE`; tested in games together with it (above); `PPVERIFY` covers it (`tests/t_ppverify.py`) |
 | `EV_ATTMAPS` | auto | Attack maps of both sides and the second evaluation pass; forced on by every second-pass term | – |
 | `EV_TUNEMODE` | 0 | Turns off every non-linear part (lazy, initiative, grain) for tuning builds | Diagnostic |
 | `EV_OSCALE` | 1024 | Scales the normal evaluation by N/1024 (test builds) | Diagnostic |
@@ -530,6 +532,7 @@ difference.
 | Flag | What it checks | Used by |
 |---|---|---|
 | `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake | `tests/t_ppverify.py` |
+| `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
 | `CUTVERIFY` | cutNode is 0 / 1 and never set at a PV node (exit 7) | manual |

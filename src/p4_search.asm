@@ -1932,8 +1932,36 @@ qsearch:
     mov ecx, [ply]
     mov [chp+rcx*8+16], rax
 %endif
+%if EVPRE
+    cmp dword [rbp+Q_INCHK], 0
+    je .evq0
+    mov edi, [rbp+Q_MV]
+    call ev_ok                      ; evasion: dropped without make and unmake when it leaves the own king attacked
+%ifdef EVPREVERIFY
+    push rax
+%else
+    test eax, eax
+    jz .loop
+%endif
+.evq0:
+%endif
     mov edi, [rbp+Q_MV]
     call domove
+%if EVPRE
+%ifdef EVPREVERIFY
+    cmp dword [rbp+Q_INCHK], 0
+    je .evqv0
+    pop rcx
+    cmp ecx, 2
+    je .evqv0
+    xor edx, edx
+    test eax, eax
+    setnz dl
+    cmp ecx, edx
+    jne .evqfail
+.evqv0:
+%endif
+%endif
     test eax, eax
     jz .ill
     inc dword [ply]
@@ -1971,6 +1999,15 @@ qsearch:
 .ill:
     call undomove
     jmp .loop
+%ifdef EVPREVERIFY
+.evqfail:
+%ifdef WIN
+%error "EVPREVERIFY is a Linux test build"
+%endif
+    mov eax, 231                    ; exit_group
+    mov edi, 25
+    syscall
+%endif
 %ifdef INCHKVERIFY
 .qicfail:
     mov eax, 231
@@ -3802,8 +3839,36 @@ search:
     je .sevf9
 .sev9:
 %endif
+%if EVPRE
+    cmp dword [rbp+L_INCHK], 0
+    je .evp0
+    mov edi, [rbp+L_MV]
+    call ev_ok                      ; a node in check: most of the pseudo-legal moves are illegal, dropped here without make and unmake
+%ifdef EVPREVERIFY
+    push rax                        ; test build: make it anyway and compare
+%else
+    test eax, eax
+    jz .mloop                       ; exactly what .illegal does after the make
+%endif
+.evp0:
+%endif
     mov edi, [rbp+L_MV]
     call domove
+%if EVPRE
+%ifdef EVPREVERIFY
+    cmp dword [rbp+L_INCHK], 0
+    je .evv0
+    pop rcx
+    cmp ecx, 2
+    je .evv0                        ; not decided (en passant, castling)
+    xor edx, edx
+    test eax, eax
+    setnz dl                        ; 1 = the make says legal
+    cmp ecx, edx
+    jne .evfail                     ; ev_ok and the make disagree
+.evv0:
+%endif
+%endif
 %ifdef PPVERIFY
     mov [rbp+L_PPL], eax
     mov ecx, [rbp+L_PPR]
@@ -4250,6 +4315,15 @@ search:
 .illegal:
     call undomove
     jmp .mloop
+%ifdef EVPREVERIFY
+.evfail:
+%ifdef WIN
+%error "EVPREVERIFY is a Linux test build"
+%endif
+    mov eax, 231
+    mov edi, 25
+    syscall
+%endif
 %ifdef INCHKVERIFY
 .icfail:
     mov eax, 231
