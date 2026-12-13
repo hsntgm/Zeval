@@ -8,9 +8,10 @@ away, 99 without R50MATE; halfm + k <= 100 for a tablebase position k plies away
   verify   test build -DTT_R50=1 -DTTR50VERIFY (every decision recomputed in another way, exit code 21 on a difference), also with
            -DR50MATE=0 (limit 99): mate positions are searched at counter 0 and then, with the table kept, at counters around the
            limit of their mate (the entries of the first search are read at a higher counter).  The engine never stops; the
-           counters ("ttr50") show dropped scores, scores kept at slack 0 and dropped at slack -1.  Every mate the engine reports
-           at counter h <= 99 fits (plies + h <= limit; these positions have no capture or pawn move on the way); where the verdict
-           differs from that of a fresh engine, the kept table found a fitting mate the fresh search missed.
+           counters ("ttr50") show dropped scores, scores kept at slack 0 and dropped at slack -1.  Every mate reported at
+           counter h <= 99, with the kept table and by a fresh engine, fits (plies + h <= limit; these positions have no capture or
+           pawn move on the way).  Where the two verdicts differ (a mate close to the limit that one of the two searches finds) the
+           split is printed: which search finds it depends on the tree, not on the rule.
   tb       (--tb DIR) the same with a SYZYGY build and the tables, on random 6-men positions with a capture into the tables at
            counters 0 and 92 .. 99: no stop, decided tablebase scores dropped, and the line of every tablebase score printed at the
            root never passes a fifty-move draw.  Pawnless positions of 6 men at counters 96 / 99 after a search at counter 0: every
@@ -133,8 +134,10 @@ def mate_scenario(eng, depth, limit, label):
             fresh = Eng(eng)
             rf = fresh.go(f"{f} {h} 1", depth)
             fresh.close()
+            if rf is not None and rf[0] == "mate" and plies(rf) + h > limit:
+                bad_fit.append((f, h, "fresh", rf))
             if (r[0] == "mate") != (rf is not None and rf[0] == "mate") or (r[0] == "mate" and r != rf):
-                bad_agree.append((f, h, r, rf))         # (the kept table may know a fitting mate a fresh search misses)
+                bad_agree.append((f, h, r, rf))         # a mate close to the limit that only one of the two searches finds
         c = e.counters()
         rc = e.close()
         if c is None or rc != 0:
@@ -145,11 +148,11 @@ def mate_scenario(eng, depth, limit, label):
     check(tot[2] > 0 and tot[3] > 0 and tot[4] > 0,
           f"{label}: decided mates read {tot[0]}, dropped {tot[2]}, kept at slack 0 {tot[3]}, dropped at slack -1 {tot[4]} "
           f"(of {tot[5]} decisions)")
-    check(not bad_fit, f"{label}: every mate reported at counter h fits the limit {limit} ({bad_fit[:3]})")
-    print(f"     {label}: {len(bad_agree)} verdicts differ from a fresh engine's, all of them fitting mates found with the kept "
-          f"table {bad_agree[:3]}")
-    check(all(r[0] == "mate" and plies(r) + h <= limit for f, h, r, rf in bad_agree),
-          f"{label}: where the verdict differs from a fresh engine's, the kept table found a fitting mate")
+    check(not bad_fit, f"{label}: every mate reported at counter h, with the kept table and by a fresh engine, fits the limit {limit} "
+          f"({bad_fit[:3]})")
+    kept = sum(1 for f, h, r, rf in bad_agree if r[0] == "mate" and not (rf is not None and rf[0] == "mate" and plies(rf) <= plies(r)))
+    print(f"     {label}: {len(bad_agree)} verdicts differ from a fresh engine's ({kept} with the shorter or only mate found with the kept "
+          f"table, {len(bad_agree) - kept} by the fresh engine) {bad_agree[:3]}")
 
 
 def truth(b, t, memo):

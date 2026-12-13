@@ -7,7 +7,7 @@ makes the engine exit with code 3.  This script runs that build on many position
 playouts, positions with many pins / sliders) and reports any search that ended with exit code 3 or without a bestmove.
 
 Build the test engine (Linux, one unit):
-    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY            (the king steps of PPKING included; -DPPKING=0 without them; -DPPFAST=1 with the line filters)
+    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY            (the king steps of PPKING and the line filters of PPFAST included; -DPPKING=0 / -DPPFAST=0 without them)
 Run:    python3 tests/t_ppverify.py ./zeval_ppverify [--random 600] [--nodes 150000] [--seed 5]
         python3 tests/t_ppverify.py --selftest      (builds pp_ok twelve ways broken, and with PPFAST five more ways (and one unbroken
                                                      build of each); every broken build must be caught)
@@ -134,7 +134,7 @@ def selftest(seed):
     tmp = tempfile.mkdtemp()
     allok = True
     try:
-        for flags, group in ((["-DPPVERIFY", "-DPPKING=1"], patches), (["-DPPVERIFY", "-DPPKING=1", "-DPPFAST=1"], fast)):
+        for flags, group in ((["-DPPVERIFY", "-DPPKING=1", "-DPPFAST=0"], patches), (["-DPPVERIFY", "-DPPKING=1", "-DPPFAST=1"], fast)):
             e = os.path.join(tmp, "good")
             build(flags, e)
             done, bad, _ = search(e, fens, 60000)

@@ -61,8 +61,8 @@ fi
 if want search; then  # search and move generation invariants
   run b_ppv      sh tests/build1.sh "$B/zeval_ppv" -DPPVERIFY -DPPKING=0
   run b_ppvk     sh tests/build1.sh "$B/zeval_ppvk" -DPPVERIFY
-  run b_ppvf     sh tests/build1.sh "$B/zeval_ppvf" -DPPVERIFY -DPPFAST=1
-  run b_lmps     sh tests/build1.sh "$B/zeval_lmps" -DLMPSKIP=1
+  run b_ppvf     sh tests/build1.sh "$B/zeval_ppvf" -DPPVERIFY -DPPFAST=0
+  run b_lmps     sh tests/build1.sh "$B/zeval_lmps"
   run b_see      sh tests/build1.sh "$B/zeval_see" -DSEETEST
   run b_se       sh tests/build1.sh "$B/zeval_se" -DSING=2 -DSEVERIFY -DSESTAT
   run b_tmc      sh tests/build1.sh "$B/zeval_tmc" -DTMCDBG
@@ -73,7 +73,7 @@ if want search; then  # search and move generation invariants
   run seereuse   python3 tests/t_seereuse.py
   run ppverify   python3 tests/t_ppverify.py "$B/zeval_ppv"
   run ppverify_k python3 tests/t_ppverify.py "$B/zeval_ppvk"
-  run ppverify_f python3 tests/t_ppverify.py "$B/zeval_ppvf"
+  run ppverify_f python3 tests/t_ppverify.py "$B/zeval_ppvf"   # pp_ok without the line filters of PPFAST
   run evpre      python3 tests/t_evpre.py
   run lmpskip    python3 tests/t_lmpskip.py --random 150 --golden 30   # LMPSKIP: predicted = dropped, every move once, the move count
   run lmps_smoke python3 tests/smoke_switches.py "$B/zeval_lmps" 100 0 clock   # LMPSKIP under a clock: legal moves, exit code 0
@@ -84,9 +84,11 @@ if want search; then  # search and move generation invariants
   run ttr50      python3 tests/t_ttr50.py $Q
   run rootinfo   python3 tests/t_rootinfo.py
   run golden_all python3 tests/t_syzygy_off.py --golden
-  run same_tree  python3 tests/prune_ab.py same build: build:-DSEE_PQD=0 build:-DPREPRUNE=0 --depth 10   # speed-only switches: the same tree
-  run same_evpre python3 tests/prune_ab.py same build: build:-DEVPRE=0 build:-DPPKING=0 "build:-DEVPRE=0 -DPPKING=0" --depth 10   # EVPRE / PPKING: the same tree
-  run same_ppfast python3 tests/prune_ab.py same build: build:-DPPFAST=1 --depth 10   # PPFAST: the same tree
+  run same_tree  python3 tests/prune_ab.py same build:-DLMPSKIP=0 "build:-DLMPSKIP=0 -DSEE_PQD=0" "build:-DLMPSKIP=0 -DPREPRUNE=0" --depth 10   # speed-only switches: the same tree (they turn LMPSKIP off)
+  run same_evpre python3 tests/prune_ab.py same build:-DLMPSKIP=0 "build:-DLMPSKIP=0 -DEVPRE=0" "build:-DLMPSKIP=0 -DPPKING=0" "build:-DLMPSKIP=0 -DEVPRE=0 -DPPKING=0" --depth 10   # EVPRE / PPKING: the same tree (PPKING 0 changes the moves LMPSKIP drops)
+  run same_evprl python3 tests/prune_ab.py same build: build:-DEVPRE=0 --depth 10   # EVPRE with LMPSKIP: the same tree
+  run same_ppfast python3 tests/prune_ab.py same build: build:-DPPFAST=0 --depth 10   # PPFAST: the same tree
+  run same_ppfst0 python3 tests/prune_ab.py same build:-DLMPSKIP=0 "build:-DLMPSKIP=0 -DPPFAST=0" --depth 10   # PPFAST without LMPSKIP: the same tree
   run same_pairs python3 tests/prune_ab.py same build:-DPAIRS_LAZY=0 build: --depth 10   # PAIRS_LAZY: the same tree (EV_PAIRS 1 is the default)
 fi
 if want eval; then  # the evaluation

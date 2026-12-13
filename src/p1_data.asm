@@ -287,13 +287,13 @@ section .bss  align=64
 %ifndef PPKING
 %define PPKING 1
 %endif
-; ---- PPFAST (default 0; speed only, same tree; off without PREPRUNE): pp_ok skips the two slider lookups of its legality test when "from" is on none of the lines of the own
+; ---- PPFAST (default 1; 0 = without; speed only, same tree; off without PREPRUNE): pp_ok skips the two slider lookups of its legality test when "from" is on none of the lines of the own
 ; ---- king (a piece off those lines cannot be pinned), and the two of its check test when "from" is on none of the lines of the enemy king and the
 ; ---- mover is not a slider that could give a direct check from "to" (qline: the lines of a square on the empty board, built in init_bb).
 %ifndef PPFAST
-%define PPFAST 0
+%define PPFAST 1
 %endif
-; ---- LMPSKIP (default 0; it changes the tree, so it needs an SPRT): the late move count of the pruning of late quiet moves (LMP) depends only on
+; ---- LMPSKIP (default 1; 0 = without; it changes the tree): the late move count of the pruning of late quiet moves (LMP) depends only on
 ; ----   the depth and "improving", and the move count only grows, so once the count is reached at a node that prunes (not PV, not in check, not
 ; ----   the root, depth <= PR_MAXD) every later quiet move that pp_ok answers "illegal" or "legal, no check" is dropped.  The first time per node
 ; ----   (the full list: stage 4, or a node without stages) the rest of the list is gone through once instead: such a move leaves the list now
@@ -306,7 +306,7 @@ section .bss  align=64
 ; ----   node goes on as without LMPSKIP, and when it ends without a cutoff the moves the pruning dropped one by one must be exactly the
 ; ----   predicted ones (count, xor, sum of each kind), else exit code 26 (tests/t_lmpskip.py).
 %ifndef LMPSKIP
-%define LMPSKIP 0
+%define LMPSKIP 1
 %endif
 ; ---- SEE_PQD (default 1; speed only, same tree): with SEE_PQ 2 and PREPRUNE the SEE test of a quiet move is made only when the late move
 ; ---- pruning (LMP, futility) keeps the move; a move those drop is dropped whatever its SEE.  SEEQDEF = 1 when this applies.

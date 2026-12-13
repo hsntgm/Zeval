@@ -111,7 +111,7 @@ probe that changes the position stops it (exit code 20).
 | `t_ttfuzz.py` | *build* With random moves in every table hit, no illegal move is ever played or announced as ponder. |
 | `t_hugepage.py` | Linux: the table is 2 MB aligned and backed by huge pages; resizing leaks no memory. |
 | `t_rootinfo.py` | *build* `ROOT_INFO`: the default answers a single legal move under a time limit at once without an info line; with `ROOT_INFO` 1 it is searched, under a clock for at most `ROOT1_MS` (also with `ROOT1_MS` 200), with `go movetime` and a plain `go` for their whole time, with info lines whose pv starts with the move and the same bestmove; checkmate and stalemate print `info depth 0 score mate 0` / `score cp 0`; the golden search is unchanged. |
-| `t_ttr50.py` | *build* `TT_R50`: every golden reference is reproduced with it on; a `TTR50VERIFY` build (also with `R50MATE` 0 and `SYZYGY` 1) searches mate positions at counter 0 and then, with the table kept, at counters around their limit: no decision differs from the recomputation, both edges (slack 0 kept, −1 dropped) occur, every reported mate fits the counter. `--tb DIR`: the same for tablebase scores, whose lines never pass a fifty-move draw, and every decided score at counters 96 / 99 of pawnless 6-men positions has the sign of the true value (a search to the end of the counter); a build without `TT_R50` gets some wrong. |
+| `t_ttr50.py` | *build* `TT_R50`: every golden reference is reproduced with it on; a `TTR50VERIFY` build (also with `R50MATE` 0 and `SYZYGY` 1) searches mate positions at counter 0 and then, with the table kept, at counters around their limit: no decision differs from the recomputation, both edges (slack 0 kept, −1 dropped) occur, every mate reported with the kept table and by a fresh engine fits the counter. `--tb DIR`: the same for tablebase scores, whose lines never pass a fifty-move draw, and every decided score at counters 96 / 99 of pawnless 6-men positions has the sign of the true value (a search to the end of the counter); a build without `TT_R50` gets some wrong. |
 
 ## Diagnostics with special builds
 
@@ -120,7 +120,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 | Script | What it checks |
 |---|---|
 | `t_see.py` | Static exchange evaluation against an independent python-chess reference. |
-| `t_ppverify.py` | The pre-make legality and check test against make / unmake (the king steps of `PPKING` included; `-DPPKING=0` without them; `-DPPFAST=1` with the line filters); `--selftest` builds broken variants. |
+| `t_ppverify.py` | The pre-make legality and check test against make / unmake (the king steps of `PPKING` and the line filters of `PPFAST` included; `-DPPKING=0` / `-DPPFAST=0` without them); `--selftest` builds broken variants. |
 | `t_lmpskip.py` | `LMPSKIP` (it changes the tree, so no same-tree check): `LMPSKIPVERIFY` (the moves the pass would drop = the moves the pruning drops one by one, exit 26), `STAGEVERIFY` with the real pass (every move of the list picked or dropped once), `MCNTVERIFY` with and without `LMPSKIP` (the move count against the legal moves of the list, exit 27); `--selftest` builds ten broken variants. |
 | `t_evpre.py` | `ev_ok` of `EVPRE` against the make at every move of a node in check (`EVPREVERIFY`, exit 25) on random positions, a third of them in check; the same node count and best move as `EVPRE=0`; `--selftest` builds seven broken variants. |
 | `t_singular.py` | Rules and counters of the singular-extension exclusion search. |

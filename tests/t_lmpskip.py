@@ -9,7 +9,7 @@ many positions (the fixed and random positions of t_ppverify.py and the golden p
   2. -DLMPSKIP=1 -DSTAGEVERIFY -DMCNTVERIFY: the real pass.  Every move of the list is picked or dropped exactly once (exit 15 / 16), and
      at a node that ends without a cutoff the move count plus the legal moves skipped without counting equals the legal moves of the list,
      and the illegal ones skipped equal the rest (exit 27).
-  3. -DMCNTVERIFY: the same count check on the default search (without LMPSKIP).
+  3. -DMCNTVERIFY -DLMPSKIP=0: the same count check on the search without LMPSKIP.
 --selftest builds the checked code broken in several ways; every broken build must be caught.
 usage:  python3 tests/t_lmpskip.py [--random 300] [--nodes 100000] [--seed 5] [--golden 60]
         python3 tests/t_lmpskip.py --selftest
@@ -21,7 +21,7 @@ import t_ppverify as V
 ROOT = V.ROOT
 VERIFY = ["-DLMPSKIP=1", "-DLMPSKIPVERIFY", "-DMCNTVERIFY"]
 REAL = ["-DLMPSKIP=1", "-DSTAGEVERIFY", "-DMCNTVERIFY"]
-COUNT = ["-DMCNTVERIFY"]
+COUNT = ["-DMCNTVERIFY", "-DLMPSKIP=0"]
 
 
 def build(flags, out, patch=None):

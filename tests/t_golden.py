@@ -4,9 +4,9 @@
 A fixed-depth, single-threaded search is deterministic, so every correct build prints the same
 score / node count / best move per iteration ("pv" is the full line and bestmove may carry "ponder":
 only the first pv move and the bestmove move are compared; tests/t_pv.py checks the rest of the line).  Reference files (60 positions, depth 8):
-  golden_depth8.json                    current default build, recorded from the Linux ELF (2,048,504 nodes; EV_PAIRS 1, EV_PPAIRS 1)
-  golden_depth8_nopairs.json            build with -DEV_PAIRS=0 (1,987,100 nodes)
-  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,057,483 nodes)
+  golden_depth8.json                    current default build, recorded from the Linux ELF (2,048,365 nodes; EV_PAIRS 1, EV_PPAIRS 1, LMPSKIP 1)
+  golden_depth8_nopairs.json            build with -DEV_PAIRS=0 (1,990,955 nodes)
+  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,078,980 nodes)
   golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,050,673 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
   golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,024,439 nodes; also with CAPIDX / QSSEE on or off)
   golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,125,218 nodes)

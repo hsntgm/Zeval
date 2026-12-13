@@ -212,17 +212,17 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `ev_ok` seven ways and every one is caught. `tests/t_ppverify.py` self-tests the build with the king steps, five more broken variants (twelve, all caught).
     `tools/ci_invariants.sh` (part search) runs both and the same-tree check of the two switches.
 
-- **`PPFAST` (speed only, off by default; `S9_PPFAST` turns it on):** `pp_ok` is called for 320,000 moves of the profile (258,554 nodes) and 95 % of them answer "legal,
+- **`PPFAST` (speed only, on by default; `S9_NOPPFAST` turns it off):** `pp_ok` is called for 320,000 moves of the profile (258,554 nodes) and 95 % of them answer "legal,
   no check" (the move is then dropped before the make). It did two slider lookups for the legality of the own king and two for the check test every time. A piece that is
   on none of the lines of the own king cannot be pinned, and one that is on none of the lines of the enemy king (and, for a slider, cannot reach one of them from the
   destination) cannot give a check by itself or by uncovering a slider, so those lookups are skipped; the mask of the relevance bits of the lookup record is exactly
   the line without its end squares (nothing stands behind an end square), and a 64-entry table `qline` (the lines of a square on the empty board, built in `init_bb`)
   serves the direct check. Off without `PREPRUNE`.
   - Same tree: `tests/t_ppverify.py` against make / unmake on 514 positions (random 500 and the fixed ones): 0 failures; `--selftest` builds four broken filters and
-    a broken `qline` (the 12 older variants stay on the default build) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
+    a broken `qline` (the 12 older variants are built with `-DPPFAST=0`) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
   - Instructions (callgrind, same 4 positions): 809.15 M → 801.77 M (−0.9 %); `pp_ok` 110 → 87 instructions per call.
 
-- **`LMPSKIP` (off by default; candidate `S10_LMPSKIP`; it changes the tree, so it needs an SPRT):** of the late quiet moves that the
+- **`LMPSKIP` (on by default; `S10_NOLMPSKIP` turns it off; it changes the tree, its SPRT is pending):** of the late quiet moves that the
   pruning drops before the make, 90 % are dropped because the late move count of LMP is reached; each cost a pick (a scan of the rest of
   the list), a trip round the move loop and a `pp_ok`. The count depends only on the depth and "improving", and the move count only
   grows, so once it is reached every later quiet move that `pp_ok` answers "illegal" or "legal, no check" is dropped.
@@ -236,11 +236,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `tests/t_lmpskip.py` (new) runs the three on the fixed, random and golden positions (0 failures; on 3 positions at depth 11 the
     prediction was compared at 10,483 nodes and the count at 14,765) and its `--selftest` breaks the pass ten ways, all caught.
     `tools/ci_invariants.sh` runs it and a smoke test under a clock.
-  - Off: the binary is the same (sha256 a7b0dac67c7bfa55…). On: 109 build combinations (every candidate of `FLAGS.txt`, every test
+  - Off (`-DLMPSKIP=0 -DPPFAST=0`): the binary of the earlier default (sha256 a7b0dac67c7bfa55…). On: 109 build combinations (every candidate of `FLAGS.txt`, every test
     build, `TUNE`, `SYZYGY`, `BB` 0) assemble as without it, and it turns itself off where it must (`STAGED` 0, `SEE_PQD` 0, `PREPRUNE`
-    0, `PPVERIFY`, `ORDSTAT`). With it on by default every check of the CI job and of `tools/ci_invariants.sh` passes (golden references
-    recorded again) except three that rest on the tree it changes: the same-tree checks that turn it off or use `PPKING` 0, and the
-    kept-table check of `t_ttr50` (one mate at the fifty-move limit found by the fresh search instead of the one with the kept table).
+    0, `PPVERIFY`, `ORDSTAT`).
+  - On by default: golden references recorded again (`golden_depth8` 9 of 60 positions changed, 2,048,365 nodes; `nopairs` 13,
+    `noscmg` 8; the same best moves; the others build without stages, where it is off). The same-tree checks of `SEE_PQD`,
+    `PREPRUNE`, `EVPRE` / `PPKING` and `PPFAST` in `tools/ci_invariants.sh` run with `-DLMPSKIP=0` (and `EVPRE`, `PPFAST` also
+    with it); `t_ppverify` builds its twelve older variants and `ci_invariants` one build with `-DPPFAST=0`; the count check of
+    `t_lmpskip` part 3 runs with `-DLMPSKIP=0`. The kept-table check of `t_ttr50` asked that where the verdict differs from a fresh
+    engine's the kept table found the mate; with `LMPSKIP` one mate at the fifty-move limit (KQK, counter 85) is found by the fresh
+    search instead, so it now checks the rule itself: every mate either search reports fits the limit, and the split is printed.
   - Instructions per node −2.9 % and −3.6 % (two sets of 8 positions, depth 11). 60 positions at depth 10 / 11 / 12: median node ratio
     1.000 (sum +0.4 % / +0.4 % / +4.6 %, driven by three positions), the same best move in 60 / 58 / 58. Tactics suite, 1146
     positions at 1000 ms: 774 solved against 778 without it (24 / 20 positions solved by only one of the two, p = 0.65), mean nps 1.81 M
