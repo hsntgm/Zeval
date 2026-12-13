@@ -100,7 +100,7 @@ probe that changes the position stops it (exit code 20).
 | `t_smp_vote.py` | *build* The best-thread vote chooses exactly what its written rules choose. |
 | `t_smp_audit.py` | *build* Static audit of the helper code: it writes no shared variable except the transposition table. |
 | `t_chshared.py` | *build* With `CH_SHARED`, helpers write into the main thread's continuation history and nowhere else. |
-| `t_units.py` | *build* Every thread unit searches exactly like unit 0 (golden), plus symbol audit and memory layout. |
+| `t_units.py` | *build* Every thread unit searches exactly like unit 0 (golden), plus symbol audit and memory layout; units 1, N/2 and N−1 print the same info lines as unit 0, the whole pv included (self-test `-DUNITPVBREAK`). |
 | `t_units_conc.py` | *build* 5 and 32 units searching at the same time give the same results as each unit alone. |
 
 ## Transposition table

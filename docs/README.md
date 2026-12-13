@@ -560,6 +560,7 @@ difference.
 |---|---|---|
 | `UNITTEST` | Single-thread engine with a UCI option `Unit`: the search runs in thread unit k | `tests/t_units.py`, `t_units_conc.py`, `verify_units.bat` |
 | `UNITBREAK` | A unit that does not receive the position, to prove that `t_units.py` fails | `tests/t_units.py` |
+| `UNITPVBREAK` | A unit k ≥ 1 prints its moves as unit 0 does, from unit 0's board (the promotion letter of a move follows that board), to prove that the line test of `t_units.py` fails | `tests/t_units.py` |
 | `SMPTEST` | Helpers run to their own end without stop, `CH_SHARED` forced off, unit reports | `tests/t_smp_equiv.py`, `verify_smp.bat` |
 | `NOTT` | Transposition table off: concurrent searches become deterministic | `t_units_conc.py`, `t_smp_equiv.py` |
 | `TTPLAIN` | Plain (not lock-free) TT stores, the variant that must fail the race test | `tests/t_ttrace.py` |

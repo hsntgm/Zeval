@@ -321,6 +321,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Test and match tools
 
+- **Thread units of the test builds print their own moves right:** in the single-thread test builds (`-DUNITTEST`) a unit k ≥ 1
+  printed the moves of its pv through `ob_move`, which decides the promotion letter from unit 0's board, so a piece moving to the
+  last rank from a square where unit 0's root position has a pawn got a letter (`h5h1n` for a rook move `h5h1`). Such a unit now
+  passes the piece from its own position (`ob_move_pc`, only in builds without Lazy SMP; the release build is unchanged, the
+  helpers of Lazy SMP print nothing). `tests/t_units.py` compared only the first pv move; it now also compares the whole info lines
+  of units 1, N/2 and N−1 with those of unit 0 (20 positions at depth 9), and a self-test build `-DUNITPVBREAK` (the old printing)
+  must fail it. The old code failed the new check (unit 1, position 11).
 - **`tests/match.py`:** a move that ends the game by the rules (mate, stalemate, insufficient material, repetition, fifty moves) is
   scored by the rules before any adjudication. Before, the sixth ply of a ±700 run was adjudicated as a win even when that ply was a
   stalemate or left insufficient material, and the ply cap scored a mate on its last ply as a draw. The cap is now 400 plies, as

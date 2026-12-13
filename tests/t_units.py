@@ -14,11 +14,15 @@ copied from unit 0 (unit_import), the root result copied back (unit_export).
   3. audit:      per helper object: the undefined symbols (what the unit takes from unit 0) must all be on the shared list, none may be one of
                  the thread-local symbols, and the thread-local symbols must be defined in the object itself.
   4. layout:     the state blocks of all units are distinct, do not overlap, and have the same size.
+  5. lines:      units 1, N/2 and N-1 print the same info lines as unit 0, the whole pv included (depth, score, nodes, pv, bestmove;
+                 20 golden positions at depth 9, ucinewgame before each): golden compares only the first pv move.  A unit k prints its
+                 lines from its own board; the promotion letter must not come from unit 0's.  Self-test: -DUNITPVBREAK (the moves of a
+                 unit k >= 1 printed as by unit 0, reading unit 0's board) must fail it.
 
 usage:  python3 tests/t_units.py [--units 32] [--bb 0|1]           (default 32 units, magic-bitboard build)
 Exit code 0 = everything passed.
 """
-import os, re, subprocess, sys, tempfile, shutil
+import json, os, re, subprocess, sys, tempfile, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 args = sys.argv[1:]
@@ -35,15 +39,16 @@ def sh(cmd, **kw):
     if r.returncode: print("FAILED:", " ".join(cmd), "\n", r.stdout[-800:], r.stderr[-1500:]); sys.exit(2)
     return r.stdout
 
-def build(tmp, name, extra):
+def build(tmp, name, extra, units=None):
+    units = units or N
     asm_path = os.path.join(tmp, "zeval.asm")
     parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
     with open(asm_path, "wb") as o:
         for p in parts: o.write(open(os.path.join(ROOT, "src", p), "rb").read())
     objs = []
-    for k in range(N):
+    for k in range(units):
         ob = os.path.join(tmp, f"{name}_u{k}.o")
-        sh(["nasm", "-f", "elf64", f"-DUNIT={k}", f"-DNUNITS={N}"] + BBFLAGS + ["-DUNITTEST"] + extra + [asm_path, "-o", ob]); objs.append(ob)
+        sh(["nasm", "-f", "elf64", f"-DUNIT={k}", f"-DNUNITS={units}"] + BBFLAGS + ["-DUNITTEST"] + extra + [asm_path, "-o", ob]); objs.append(ob)
     exe = os.path.join(tmp, name)
     sh(["ld"] + objs + ["-o", exe])
     return exe, objs
@@ -56,6 +61,43 @@ def golden(exe, unit):
         return False, "timeout (600 s): the golden run hung"
     last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "(no output) " + r.stderr[-200:]
     return r.returncode == 0, last
+
+LINE_RE = re.compile(r"^info depth (\d+) .*?score (\w+ -?\d+) .*?nodes (\d+) .*? pv (.*)$")
+
+def lines(exe, unit, fens, depth):
+    """the info lines (depth, score, nodes, pv) and the bestmove of a search of every position by unit 'unit'; ucinewgame before each"""
+    p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    def send(s): p.stdin.write(s + "\n"); p.stdin.flush()
+    def until(tok, out=None):
+        while True:
+            l = p.stdout.readline()
+            if not l: raise RuntimeError(f"unit {unit}: the engine ended before '{tok}'")
+            m = LINE_RE.match(l.strip())
+            if out is not None and m: out.append(m.groups())
+            if l.startswith(tok):
+                if out is not None: out.append(l.strip())
+                return
+    res = []
+    try:
+        send("uci"); until("uciok"); send(f"setoption name Unit value {unit}")
+        for f in fens:
+            r = []; send("ucinewgame"); send("isready"); until("readyok")
+            send(f"position fen {f}"); send(f"go depth {depth}"); until("bestmove", r); res.append(r)
+        send("quit"); p.wait(30)
+    finally:
+        if p.poll() is None: p.kill()
+    return res
+
+def same_lines(exe, units, fens, depth=9):
+    """-> (ok, text): units print the same lines as unit 0"""
+    ref = lines(exe, 0, fens, depth)
+    for k in units:
+        got = lines(exe, k, fens, depth)
+        for i, (a, b) in enumerate(zip(ref, got)):
+            if a != b:
+                d = next(j for j, (x, y) in enumerate(zip(a, b)) if x != y) if any(x != y for x, y in zip(a, b)) else min(len(a), len(b))
+                return False, f"unit {k}, position {i + 1}: {b[d] if d < len(b) else '-'} (unit 0: {a[d] if d < len(a) else '-'})"
+    return True, f"{len(fens)} positions, {sum(len(r) for r in ref)} lines each"
 
 bad = 0
 def check(ok, msg):
@@ -96,6 +138,15 @@ try:
     helper_gaps = gaps[1:-1] if len(gaps) > 2 else gaps[1:]
     check(all(g >= 0x40000 for g in gaps) and len(set(helper_gaps)) <= 1,
           f"layout: no overlap (block >= 266 KB), helper blocks equally spaced (spacing {sorted(set(helper_gaps))} bytes, unit 0 -> 1: {gaps[0] if gaps else '-'})")
+    # 5. whole info lines, pv included (golden compares the first pv move only)
+    if N > 1:
+        fens = json.load(open(os.path.join(HERE, GOLD)))["fens"][:20]
+        units = sorted({1, N // 2, N - 1} - {0})
+        ok, txt = same_lines(exe, units, fens)
+        check(ok, f"lines: units {units} print the same info lines as unit 0, pv included ({txt})")
+        exep, _ = build(tmp, "zeval_pvbreak", ["-DUNITPVBREAK"], units=2)
+        ok, txt = same_lines(exep, [1], fens)
+        check(not ok, f"self-test: a unit that prints its moves from unit 0's board FAILS the line test ({txt})")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 print("ALL PASSED" if not bad else f"{bad} FAILED")

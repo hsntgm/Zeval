@@ -5555,11 +5555,20 @@ print_currmove:                 ; (search calls it at the root; a helper thread 
 %else
 ; ob_move_made(edi = move): print a move that domove has just applied.  The from-square is empty by now, so the
 ; moving piece is put back from the undo record for the duration of ob_move (promotion letter).  keeps rbx, rbp, r12
+; A unit k >= 1 (only in the single-thread test builds; a helper thread prints nothing) passes the piece to ob_move_pc
+; instead: ob_move would read unit 0's board.  -DUNITPVBREAK (test build) keeps the unit 0 code there: tests/t_units.py must fail.
 ob_move_made:
     mov eax, [gply]
     dec eax
     shl eax, 5
     movzx edx, byte [ustack+rax+28]
+%if UNIT == 0
+%define OBMM_BOARD
+%endif
+%ifdef UNITPVBREAK
+%define OBMM_BOARD
+%endif
+%ifdef OBMM_BOARD
     mov ecx, edi
     and ecx, 127
     mov [board+rcx], dl
@@ -5568,6 +5577,11 @@ ob_move_made:
     pop rcx
     mov byte [board+rcx], 0
     ret
+%else
+    mov r9d, edx
+    jmp ob_move_pc
+%endif
+%undef OBMM_BOARD
 
 ; print_currmove(edi = move just made at the root, esi = its number): UCI only, after 3 s of search
 print_currmove:
@@ -5736,7 +5750,14 @@ print_pv:
     jnz .ul
     jmp .x
 .fb:mov edi, [rootbest]
+%if UNIT == 0
     call ob_move
+%else
+    mov ecx, edi                    ; a unit k >= 1: the piece from its own board (ob_move reads unit 0's)
+    and ecx, 127
+    movzx r9d, byte [board+rcx]
+    call ob_move_pc
+%endif
 .x: pop r12
     pop rbp
     pop rbx

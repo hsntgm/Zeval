@@ -72,8 +72,8 @@ ob_num:                         ; rax = signed value
 %endmacro
 
 %if UNIT == 0
-; ob_move(edi = move) - call while the position is still the one the move is played from
-ob_move:
+; OBMOVE pc: the body of ob_move (pc 0: the moving piece is read from the board) and of ob_move_pc (pc 1: it is in r9d)
+%macro OBMOVE 1
     mov rax, [optr]
     mov ecx, edi
     and ecx, 127
@@ -97,25 +97,39 @@ ob_move:
     add cl, '1'
     mov [rax+3], cl
     add rax, 4
+%if %1
+    mov edx, r9d
+%else
     movzx edx, byte [board+rsi]
+%endif
     and edx, 7
     cmp edx, 1
-    jne .done
+    jne %%done
     mov ecx, r8d
     and ecx, 0xF0
     cmp ecx, 0x70
-    je .pr
+    je %%pr
     test ecx, ecx
-    jnz .done
-.pr:
+    jnz %%done
+%%pr:
     mov ecx, edi
     shr ecx, 14
     movzx edx, byte [promochars+rcx]
     mov [rax], dl
     inc rax
-.done:
+%%done:
     mov [optr], rax
     ret
+%endmacro
+; ob_move(edi = move) - call while the position is still the one the move is played from
+ob_move:
+    OBMOVE 0
+%if SMP == 0
+; ob_move_pc(edi = move, r9d = the piece that makes it): for the thread units k >= 1 of the single-thread test builds (-DUNITTEST),
+; which print their own lines from their own board: ob_move reads unit 0's board, so the promotion letter would follow that board.
+ob_move_pc:
+    OBMOVE 1
+%endif
 section .data
 promochars: db "nbrq"
 section .text

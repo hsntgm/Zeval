@@ -1458,6 +1458,9 @@ SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mg
 SHARED pairtab, pairra, pairrb, sq88tab
 %endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
+%if SMP == 0
+SHARED ob_move_pc
+%endif
 SHARED s_cmnum, s_currmove, s_hashfull, s_info, s_nodes, s_nps, s_pv, s_score_cp, s_score_mt, s_seldepth, s_tbhits, s_time
 %if ROOT_INFO
 SHARED s_info0m, s_info0d
