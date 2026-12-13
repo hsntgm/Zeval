@@ -222,6 +222,31 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     a broken `qline` (the 12 older variants stay on the default build) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
   - Instructions (callgrind, same 4 positions): 809.15 M → 801.77 M (−0.9 %); `pp_ok` 110 → 87 instructions per call.
 
+- **`LMPSKIP` (off by default; candidate `S10_LMPSKIP`; it changes the tree, so it needs an SPRT):** of the late quiet moves that the
+  pruning drops before the make, 90 % are dropped because the late move count of LMP is reached; each cost a pick (a scan of the rest of
+  the list), a trip round the move loop and a `pp_ok`. The count depends only on the depth and "improving", and the move count only
+  grows, so once it is reached every later quiet move that `pp_ok` answers "illegal" or "legal, no check" is dropped.
+  - The first time per node (the full list: stage 4, or a node without stages) the rest of the list is gone through once: such a move
+    leaves the list now (legal: counted in `MCNT`; illegal: not counted); a move that is not quiet, gives check, is not decided
+    (castling) or is the excluded move of an exclusion search keeps its place in the order. The same moves are dropped as before; the
+    moves searched after that point see the whole count at once (more reduction), and equal scores may change their order.
+  - Test builds: `LMPSKIPVERIFY` (the pass only predicts; when the node ends without a cutoff the moves the pruning dropped one by one
+    must be the predicted ones, exit 26), `MCNTVERIFY` (with or without `LMPSKIP`: move count + legal moves skipped without counting =
+    the legal moves of the list, illegal skipped = the rest, exit 27), and `STAGEVERIFY` now counts a dropped move as picked.
+    `tests/t_lmpskip.py` (new) runs the three on the fixed, random and golden positions (0 failures; on 3 positions at depth 11 the
+    prediction was compared at 10,483 nodes and the count at 14,765) and its `--selftest` breaks the pass ten ways, all caught.
+    `tools/ci_invariants.sh` runs it and a smoke test under a clock.
+  - Off: the binary is the same (sha256 a7b0dac67c7bfa55…). On: 109 build combinations (every candidate of `FLAGS.txt`, every test
+    build, `TUNE`, `SYZYGY`, `BB` 0) assemble as without it, and it turns itself off where it must (`STAGED` 0, `SEE_PQD` 0, `PREPRUNE`
+    0, `PPVERIFY`, `ORDSTAT`). With it on by default every check of the CI job and of `tools/ci_invariants.sh` passes (golden references
+    recorded again) except three that rest on the tree it changes: the same-tree checks that turn it off or use `PPKING` 0, and the
+    kept-table check of `t_ttr50` (one mate at the fifty-move limit found by the fresh search instead of the one with the kept table).
+  - Instructions per node −2.9 % and −3.6 % (two sets of 8 positions, depth 11). 60 positions at depth 10 / 11 / 12: median node ratio
+    1.000 (sum +0.4 % / +0.4 % / +4.6 %, driven by three positions), the same best move in 60 / 58 / 58. Tactics suite, 1146
+    positions at 1000 ms: 774 solved against 778 without it (24 / 20 positions solved by only one of the two, p = 0.65), mean nps 1.81 M
+    against 1.80 M on the 2-core test machine: the lower instruction count shows little in the time.
+    `t_matedist` and `t_endgames`: no change.
+
 ### UCI output
 
 - **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by

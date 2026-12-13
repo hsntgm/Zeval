@@ -293,6 +293,21 @@ section .bss  align=64
 %ifndef PPFAST
 %define PPFAST 0
 %endif
+; ---- LMPSKIP (default 0; it changes the tree, so it needs an SPRT): the late move count of the pruning of late quiet moves (LMP) depends only on
+; ----   the depth and "improving", and the move count only grows, so once the count is reached at a node that prunes (not PV, not in check, not
+; ----   the root, depth <= PR_MAXD) every later quiet move that pp_ok answers "illegal" or "legal, no check" is dropped.  The first time per node
+; ----   (the full list: stage 4, or a node without stages) the rest of the list is gone through once instead: such a move leaves the list now
+; ----   (legal: counted in MCNT, as the pre-make pruning counts it; illegal: not counted), every other move (not quiet, gives check, not decided,
+; ----   the excluded move of an exclusion search) keeps its place in the order.  That saves the pick and the trip round the loop of each.  The
+; ----   same moves are dropped; the tree differs because the moves searched after that point see the whole count at once (a higher move number,
+; ----   so more reduction) and because the order of equal scores can change; PPKING 0 then changes the tree too (a king step that pp_ok does
+; ----   not decide stays and is counted when it is picked).  Needs SEE_PQD (SEEQDEF, so not with PPVERIFY) and STAGED; off in
+; ----   an ORDSTAT build (its move positions count picks).  -DLMPSKIPVERIFY (test build): the pass only predicts the moves it would drop; the
+; ----   node goes on as without LMPSKIP, and when it ends without a cutoff the moves the pruning dropped one by one must be exactly the
+; ----   predicted ones (count, xor, sum of each kind), else exit code 26 (tests/t_lmpskip.py).
+%ifndef LMPSKIP
+%define LMPSKIP 0
+%endif
 ; ---- SEE_PQD (default 1; speed only, same tree): with SEE_PQ 2 and PREPRUNE the SEE test of a quiet move is made only when the late move
 ; ---- pruning (LMP, futility) keeps the move; a move those drop is dropped whatever its SEE.  SEEQDEF = 1 when this applies.
 %ifndef SEE_PQD
@@ -909,6 +924,35 @@ section .bss  align=64
 %if SEE_PQ == 2 && SEE_PQD && PREPRUNE
 %ifndef PPVERIFY
 %assign SEEQDEF 1
+%endif
+%endif
+%if LMPSKIP && (SEEQDEF == 0 || STAGED == 0)
+%undef LMPSKIP
+%define LMPSKIP 0               ; LMPSKIP works inside the pre-make pruning of SEEQDEF and on the full list of the stages
+%endif
+%ifdef ORDSTAT
+%undef LMPSKIP
+%define LMPSKIP 0               ; ORDSTAT counts the position of a move among the picks of the node
+%endif
+; ---- -DMCNTVERIFY (test build, needs STAGED; with or without LMPSKIP): at a node (not the root) whose full list ran out without a cutoff,
+; ----   every move of gen's list was counted (MCNT) or skipped without counting; a skipped move is illegal (pp_ok, ev_ok, the make, the pass
+; ----   of LMPSKIP) or legal (the excluded move, a hopeless capture: their legality is tested by a make).  With L the legal moves of the list
+; ----   (make / unmake each): MCNT + legal skipped = L and illegal skipped = n - L, else exit code 27 (tests/t_lmpskip.py).  Checks every
+; ----   place that counts a move, and that only legal moves are counted.
+%ifdef MCNTVERIFY
+%if STAGED == 0
+%error "MCNTVERIFY needs STAGED"
+%endif
+%ifdef WIN
+%error "MCNTVERIFY is a Linux test build"
+%endif
+%endif
+%ifdef LMPSKIPVERIFY
+%if LMPSKIP == 0
+%error "LMPSKIPVERIFY needs LMPSKIP=1 (with SEE_PQD, STAGED, and without PPVERIFY or ORDSTAT)"
+%endif
+%ifdef WIN
+%error "LMPSKIPVERIFY is a Linux test build"
 %endif
 %endif
 %if STAGED

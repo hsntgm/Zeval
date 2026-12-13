@@ -1401,7 +1401,7 @@ pick:
     ret
 
 %endif
-%if B2_TTH || B2_BEST
+%if B2_TTH || B2_BEST || LMPSKIP
 ; b2_isq(edi = move, the board before it) -> eax = 1 when the move is quiet: a piece on from, an empty destination, no promotion and no en
 ; passant (castling counts as quiet, as at a cutoff).  The move must be well formed (from the move list); a TT move also needs tt_pseudo.
 ; Keeps edi.  clobbers eax, ecx, edx
@@ -2145,6 +2145,23 @@ qsearch:
 %assign L_NLOG   SF_TOP            ; STAGEVERIFY: moves picked at this node
 %assign L_LOG    SF_TOP+16         ; STAGEVERIFY: ... the moves
 %assign SF_TOP SF_TOP+16+4*STG_LOGN
+%endif
+%endif
+%ifdef MCNTVERIFY
+%assign L_MVU    SF_TOP            ; MCNTVERIFY: moves of this node skipped without counting: illegal ...
+%assign L_MVL    SF_TOP+4          ; MCNTVERIFY: ... legal (the excluded move, a hopeless capture)
+%assign L_MVN    SF_TOP+8          ; MCNTVERIFY: (scratch) the moves of the list, and its legal ones
+%assign L_MVG    SF_TOP+12
+%assign SF_TOP SF_TOP+16
+%endif
+%if LMPSKIP
+%assign L_LMPS   SF_TOP            ; LMPSKIP: 1 once the rest of the full list has been gone through at this node
+%assign L_LVT    SF_TOP+4          ; LMPSKIPVERIFY: index of the first move of that rest (0: not yet)
+%assign SF_TOP SF_TOP+16
+%ifdef LMPSKIPVERIFY
+%assign L_LVP    SF_TOP            ; LMPSKIPVERIFY: predicted, legal without check: count, xor, sum; illegal: count, xor, sum
+%assign L_LVA    SF_TOP+32         ; LMPSKIPVERIFY: the same for the moves the pruning dropped one by one
+%assign SF_TOP SF_TOP+64
 %endif
 %endif
 %if CAPHIST
@@ -3236,6 +3253,20 @@ search:
     ; ---- TTFIRST (see p1_data.asm): a TT move that tt_pseudo accepts is searched before anything is generated.  The list holds only that move
     ; ---- (score 0x40000000, as score_moves would give it); .tfgen below fills in the rest when the loop runs out of moves.
     mov dword [rbp+L_LAZY], 0
+%ifdef MCNTVERIFY
+    mov dword [rbp+L_MVU], 0
+    mov dword [rbp+L_MVL], 0
+%endif
+%if LMPSKIP
+    mov dword [rbp+L_LMPS], 0
+    mov dword [rbp+L_LVT], 0
+%ifdef LMPSKIPVERIFY
+    lea rdi, [rbp+L_LVP]
+    xor eax, eax
+    mov ecx, 16
+    rep stosd                       ; L_LVP and L_LVA (two blocks of 8 dwords, 6 used each)
+%endif
+%endif
 %if STAGED
     mov dword [rbp+L_STG], 0
     mov dword [rbp+L_TTDONE], 0
@@ -3467,7 +3498,11 @@ search:
 %endif
 %if SING
     cmp eax, [rbp+L_EXCL]           ; exclusion search: the excluded move is not searched and not counted
+%ifdef MCNTVERIFY
+    je .mvs
+%else
     je .mloop
+%endif
 %endif
 %ifdef ORDSTAT
     ORDFIRST
@@ -3565,7 +3600,11 @@ search:
     mov edi, [rbp+L_MV]
     call see_ge
     test eax, eax
+%ifdef MCNTVERIFY
+    jz .mvs
+%else
     jz .mloop                   ; hopeless capture: skip it
+%endif
 %endif
     jmp .nosee
 .seeq:
@@ -3636,7 +3675,11 @@ search:
     LMPLIM
     cmp [rbp+L_MCNT], eax
 %if SEEQDEF
+%if LMPSKIP
+    jge .lmps
+%else
     jge .ppcl
+%endif
 %else
     jge .ppc                    ; MCNT + 1 > limit: the post-make test "cmp MCNT, limit; jg .prune"
 %endif
@@ -3657,6 +3700,93 @@ search:
 %if SEEQDEF
     jg .ppsee
     jmp .ppcl
+%if LMPSKIP
+.lmps:
+    ; LMPSKIP: the late move count is reached, and it stays reached for every later move of this node.  The first time (the full list:
+    ; stage 4, or a node without stages) the rest of the list is gone through once: a quiet move that pp_ok answers "legal, no check"
+    ; (counted, as .ppc counts it) or "illegal" (not counted) leaves the list; every other move keeps its place in the order.
+    cmp dword [rbp+L_LMPS], 0
+    jne .ppcl                       ; done at this node: the rest holds no such move any more
+    cmp dword [rbp+L_LAZY], 0
+    jne .ppcl                       ; the list is not generated yet (TTFIRST: only the TT move)
+    mov eax, [rbp+L_STG]
+    cmp eax, 2
+    je .ppcl                        ; stage 2 (good captures) / 3 (killers): not the full list, one by one as before
+    cmp eax, 3
+    je .ppcl
+    mov dword [rbp+L_LMPS], 1
+%ifdef LMPSKIPVERIFY
+    mov eax, [rbp+L_IDX]
+    mov [rbp+L_LVT], eax            ; test build: the rest starts after the current move (at least 1), whatever the pass reads
+%endif
+    mov r8d, [rbp+L_IDX]            ; read index: the move after the current one (pick moved the current one to L_IDX - 1)
+    mov r9d, r8d                    ; write index
+.lmc:
+    cmp r8d, [rbp+L_N]
+    jge .lme
+    mov edi, [rbp+r8*4+L_MOVES]
+%if SING
+    cmp edi, [rbp+L_EXCL]
+    je .lmk                         ; the excluded move of an exclusion search: picked and skipped as before, never counted
+%endif
+    call b2_isq                     ; keeps edi, r8 .. r11
+    test eax, eax
+    jz .lmk                         ; not quiet: stays
+    push r8
+    push r9                         ; (two pushes: the stack stays aligned for the call)
+    call pp_ok
+    pop r9
+    pop r8
+    mov edi, [rbp+r8*4+L_MOVES]
+    cmp eax, 1
+    je .lmd1
+    test eax, eax
+    jnz .lmk                        ; gives check, or not decided (castling): stays
+%ifdef LMPSKIPVERIFY
+    inc dword [rbp+L_LVP+12]        ; predicted: illegal
+    xor [rbp+L_LVP+16], edi
+    add [rbp+L_LVP+20], edi
+    jmp .lmk                        ; (the test build drops nothing)
+%else
+%ifdef MCNTVERIFY
+    inc dword [rbp+L_MVU]
+%endif
+    jmp .lmd                        ; illegal: dropped, not counted
+%endif
+.lmd1:
+%ifdef LMPSKIPVERIFY
+    inc dword [rbp+L_LVP]           ; predicted: legal, no check
+    xor [rbp+L_LVP+4], edi
+    add [rbp+L_LVP+8], edi
+    jmp .lmk
+%else
+    inc dword [rbp+L_MCNT]          ; legal, no check: counted and dropped, as .ppc would do when it comes to it
+%endif
+.lmd:
+%ifdef STAGEVERIFY
+    mov ecx, [rbp+L_NLOG]           ; test build: a dropped move counts as picked (every move of the list once)
+    cmp ecx, STG_LOGN
+    jae .svf16
+    mov [rbp+rcx*4+L_LOG], edi
+    inc dword [rbp+L_NLOG]
+%endif
+    jmp .lmn
+.lmk:
+    mov eax, [rbp+r8*4+L_SCORES]
+    mov [rbp+r9*4+L_MOVES], edi
+    mov [rbp+r9*4+L_SCORES], eax
+    inc r9d
+.lmn:
+    inc r8d
+    jmp .lmc
+.lme:
+    mov [rbp+L_N], r9d
+    mov dword [rbp+r9*4+L_SCORES], 0x80000000   ; pick() reads up to 3 entries past n
+    mov dword [rbp+r9*4+L_SCORES+4], 0x80000000
+    mov dword [rbp+r9*4+L_SCORES+8], 0x80000000
+    mov dword [rbp+r9*4+L_SCORES+12], 0x80000000
+    jmp .ppcl
+%endif
 .ppsee:
     ; LMP / futility keep the move: now the pending SEE test (SEE_PQ 2), as it would have been made before
     cmp dword [rbp+L_SEEB], 2
@@ -3682,8 +3812,35 @@ search:
 .ppc:
     mov edi, [rbp+L_MV]
     call pp_ok
+%ifdef LMPSKIPVERIFY
+    mov ecx, [rbp+L_LVT]            ; test build: a move of the rest after the count was reached, dropped here one by one
+    test ecx, ecx
+    jz .lva9
+    mov edx, [rbp+L_IDX]
+    dec edx                         ; the index of the current move
+    cmp edx, ecx
+    jl .lva9
+    mov edx, [rbp+L_MV]
+    cmp eax, 1
+    jne .lva1
+    inc dword [rbp+L_LVA]
+    xor [rbp+L_LVA+4], edx
+    add [rbp+L_LVA+8], edx
+    jmp .lva9
+.lva1:
     test eax, eax
+    jnz .lva9
+    inc dword [rbp+L_LVA+12]
+    xor [rbp+L_LVA+16], edx
+    add [rbp+L_LVA+20], edx
+.lva9:
+%endif
+    test eax, eax
+%ifdef MCNTVERIFY
+    jz .mvu
+%else
     jz .mloop                   ; illegal: skipped and not counted, exactly like .illegal
+%endif
     cmp eax, 1
     jne .nopp                   ; gives check (exempt from pruning) or not decided: make it
     inc dword [rbp+L_MCNT]      ; legal, no check, would be pruned: count it and go on
@@ -3848,7 +4005,11 @@ search:
     push rax                        ; test build: make it anyway and compare
 %else
     test eax, eax
+%ifdef MCNTVERIFY
+    jz .mvu
+%else
     jz .mloop                       ; exactly what .illegal does after the make
+%endif
 %endif
 .evp0:
 %endif
@@ -4314,6 +4475,22 @@ search:
 %endif
 .illegal:
     call undomove
+%ifdef MCNTVERIFY
+.mvu:
+    inc dword [rbp+L_MVU]           ; test build: an illegal move skipped without counting
+    jmp .mloop
+.mvs:                               ; test build: a move skipped without counting before its legality is known: the make tells
+    mov edi, [rbp+L_MV]
+    call domove
+    push rax
+    push rax
+    call undomove
+    pop rax
+    pop rax
+    test eax, eax
+    jz .mvu
+    inc dword [rbp+L_MVL]
+%endif
     jmp .mloop
 %ifdef EVPREVERIFY
 .evfail:
@@ -4730,6 +4907,18 @@ search:
     call pick                       ; the TT move to index 0 (searched in stage 1)
     mov dword [rbp+L_IDX], 1
     jmp .mloop
+%ifdef MCNTVERIFY
+.mvf:
+    mov eax, 231                    ; exit_group(27): count + skipped without counting != the moves of the list
+    mov edi, 27
+    syscall
+%endif
+%ifdef LMPSKIPVERIFY
+.lvf:
+    mov eax, 231                    ; exit_group(26): LMPSKIP would have dropped other moves than the pruning drops one by one
+    mov edi, 26
+    syscall
+%endif
 %ifdef STAGEVERIFY
 .svf15:
     mov eax, 231                    ; exit_group
@@ -4788,6 +4977,63 @@ search:
 %elif TTFIRST
     cmp dword [rbp+L_LAZY], 0
     jne .tfgen
+%endif
+%ifdef LMPSKIPVERIFY
+    cmp dword [rbp+L_LVT], 0        ; test build: the list ran out (no cutoff) after the prediction: it must match what was dropped
+    je .lvx
+    xor ecx, ecx
+.lvc:
+    mov eax, [rbp+rcx*4+L_LVP]
+    cmp eax, [rbp+rcx*4+L_LVA]
+    jne .lvf
+    inc ecx
+    cmp ecx, 6
+    jl .lvc
+.lvx:
+%endif
+%ifdef MCNTVERIFY
+    cmp dword [rbp+L_ROOT], 0       ; test build: the full list ran out without a cutoff (not the root: go searchmoves)
+    jne .mvx
+    cmp dword [rbp+L_LAZY], 0
+    jne .mvx
+    mov eax, [rbp+L_STG]
+    cmp eax, 4
+    je .mv1
+    test eax, eax
+    jnz .mvx
+.mv1:
+    lea rdi, [rbp+L_MOVES]
+    xor esi, esi
+    call gen
+    lea rcx, [rbp+L_MOVES]
+    sub rax, rcx
+    shr eax, 2
+    mov [rbp+L_MVN], eax
+    mov dword [rbp+L_MVG], 0
+    xor ecx, ecx
+.mv2:                               ; the legal moves of the list (make / unmake each)
+    cmp ecx, [rbp+L_MVN]
+    jge .mv3
+    push rcx
+    push rcx                        ; (the loop index, twice: the stack stays aligned)
+    mov edi, [rbp+rcx*4+L_MOVES]
+    call domove
+    add [rbp+L_MVG], eax            ; 1 = legal
+    call undomove
+    pop rcx
+    pop rcx
+    inc ecx
+    jmp .mv2
+.mv3:
+    mov ecx, [rbp+L_MCNT]
+    add ecx, [rbp+L_MVL]
+    cmp ecx, [rbp+L_MVG]            ; counted + legal skipped = the legal moves
+    jne .mvf
+    mov ecx, [rbp+L_MVN]
+    sub ecx, [rbp+L_MVG]
+    cmp ecx, [rbp+L_MVU]            ; illegal skipped = the illegal moves
+    jne .mvf
+.mvx:
 %endif
     cmp dword [rbp+L_MCNT], 0
     jne .store
