@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="22" viewBox="0 0 200 22" role="img" aria-labelledby="t">
-<title id="t">Zeval CCRL 3250 ± 50</title>
-<desc id="d">Rolling digits settle on 3250, the Zeval estimated CCRL rating.</desc>
+<title id="t">Zeval CCRL 3450 ± 50</title>
+<desc id="d">Rolling digits settle on 3450, the Zeval estimated CCRL rating.</desc>
 <defs>
   <linearGradient id="ember" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#FFD166"/>
@@ -45,15 +45,17 @@
       <text class="dig" x="68"  y="38">2</text>
       <text class="dig" x="68"  y="49">3</text>
     </g>
-    <!-- 2 -->
+    <!-- 4 -->
     <g>
       <animateTransform attributeName="transform" type="translate"
-        values="0 0;0 -22;0 -22" keyTimes="0;0.3;1" dur="5s"
+        values="0 0;0 -44;0 -44" keyTimes="0;0.3;1" dur="5s"
         repeatCount="indefinite" calcMode="spline"
         keySplines="0.16 0.84 0.24 1;0 0 1 1"/>
       <text class="dig" x="85"  y="16">0</text>
       <text class="dig" x="85"  y="27">1</text>
       <text class="dig" x="85"  y="38">2</text>
+      <text class="dig" x="85"  y="49">3</text>
+      <text class="dig" x="85"  y="60">4</text>
     </g>
     <!-- 5 -->
     <g>
