@@ -222,7 +222,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     a broken `qline` (the 12 older variants are built with `-DPPFAST=0`) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
   - Instructions (callgrind, same 4 positions): 809.15 M → 801.77 M (−0.9 %); `pp_ok` 110 → 87 instructions per call.
 
-- **`LMPSKIP` (on by default; `S10_NOLMPSKIP` turns it off; it changes the tree, its SPRT is pending):** of the late quiet moves that the
+- **`LMPSKIP` (on by default; `S10_NOLMPSKIP` turns it off; it changes the tree):** of the late quiet moves that the
   pruning drops before the make, 90 % are dropped because the late move count of LMP is reached; each cost a pick (a scan of the rest of
   the list), a trip round the move loop and a `pp_ok`. The count depends only on the depth and "improving", and the move count only
   grows, so once it is reached every later quiet move that `pp_ok` answers "illegal" or "legal, no check" is dropped.
@@ -246,6 +246,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `t_lmpskip` part 3 runs with `-DLMPSKIP=0`. The kept-table check of `t_ttr50` asked that where the verdict differs from a fresh
     engine's the kept table found the mate; with `LMPSKIP` one mate at the fifty-move limit (KQK, counter 85) is found by the fresh
     search instead, so it now checks the rule itself: every mate either search reports fits the limit, and the split is printed.
+  - Self-play, SPRT [−3, +1] at 10+0.1: with `EVPRE` and `PPKING` against the default before them (all three off), H1 accepted (at
+    2026 games +11.7 ± 8.1 Elo, LLR +2.95); `EVPRE` and `PPKING` alone had given +7.1 ± 6.6.
   - Instructions per node −2.9 % and −3.6 % (two sets of 8 positions, depth 11). 60 positions at depth 10 / 11 / 12: median node ratio
     1.000 (sum +0.4 % / +0.4 % / +4.6 %, driven by three positions), the same best move in 60 / 58 / 58. Tactics suite, 1146
     positions at 1000 ms: 774 solved against 778 without it (24 / 20 positions solved by only one of the two, p = 0.65), mean nps 1.81 M
