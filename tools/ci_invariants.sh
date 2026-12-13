@@ -61,6 +61,7 @@ fi
 if want search; then  # search and move generation invariants
   run b_ppv      sh tests/build1.sh "$B/zeval_ppv" -DPPVERIFY -DPPKING=0
   run b_ppvk     sh tests/build1.sh "$B/zeval_ppvk" -DPPVERIFY
+  run b_ppvf     sh tests/build1.sh "$B/zeval_ppvf" -DPPVERIFY -DPPFAST=1
   run b_see      sh tests/build1.sh "$B/zeval_see" -DSEETEST
   run b_se       sh tests/build1.sh "$B/zeval_se" -DSING=2 -DSEVERIFY -DSESTAT
   run b_tmc      sh tests/build1.sh "$B/zeval_tmc" -DTMCDBG
@@ -71,6 +72,7 @@ if want search; then  # search and move generation invariants
   run seereuse   python3 tests/t_seereuse.py
   run ppverify   python3 tests/t_ppverify.py "$B/zeval_ppv"
   run ppverify_k python3 tests/t_ppverify.py "$B/zeval_ppvk"
+  run ppverify_f python3 tests/t_ppverify.py "$B/zeval_ppvf"
   run evpre      python3 tests/t_evpre.py
   run see        python3 tests/t_see.py "$B/zeval_see"
   run singular   python3 tests/t_singular.py "$B/zeval_se"
@@ -81,6 +83,7 @@ if want search; then  # search and move generation invariants
   run golden_all python3 tests/t_syzygy_off.py --golden
   run same_tree  python3 tests/prune_ab.py same build: build:-DSEE_PQD=0 build:-DPREPRUNE=0 --depth 10   # speed-only switches: the same tree
   run same_evpre python3 tests/prune_ab.py same build: build:-DEVPRE=0 build:-DPPKING=0 "build:-DEVPRE=0 -DPPKING=0" --depth 10   # EVPRE / PPKING: the same tree
+  run same_ppfast python3 tests/prune_ab.py same build: build:-DPPFAST=1 --depth 10   # PPFAST: the same tree
   run same_pairs python3 tests/prune_ab.py same build:-DPAIRS_LAZY=0 build: --depth 10   # PAIRS_LAZY: the same tree (EV_PAIRS 1 is the default)
 fi
 if want eval; then  # the evaluation

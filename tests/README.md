@@ -120,7 +120,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 | Script | What it checks |
 |---|---|
 | `t_see.py` | Static exchange evaluation against an independent python-chess reference. |
-| `t_ppverify.py` | The pre-make legality and check test against make / unmake (the king steps of `PPKING` included; `-DPPKING=0` without them); `--selftest` builds broken variants. |
+| `t_ppverify.py` | The pre-make legality and check test against make / unmake (the king steps of `PPKING` included; `-DPPKING=0` without them; `-DPPFAST=1` with the line filters); `--selftest` builds broken variants. |
 | `t_evpre.py` | `ev_ok` of `EVPRE` against the make at every move of a node in check (`EVPREVERIFY`, exit 25) on random positions, a third of them in check; the same node count and best move as `EVPRE=0`; `--selftest` builds seven broken variants. |
 | `t_singular.py` | Rules and counters of the singular-extension exclusion search. |
 | `t_ttfirst.py` | `TTFIRST` alone (`-DSTAGED=0`, with `-DEV_SCMG=0`): eager build = `golden_depth8_nostaged.json`, `tt_pseudo` against `gen` (bit flips and random values), garbage TT moves, lazy build = `golden_depth8_ttfirst.json`; `--selftest` builds 12 broken validators. |

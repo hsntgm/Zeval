@@ -7,9 +7,10 @@ makes the engine exit with code 3.  This script runs that build on many position
 playouts, positions with many pins / sliders) and reports any search that ended with exit code 3 or without a bestmove.
 
 Build the test engine (Linux, one unit):
-    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY            (the king steps of PPKING included; -DPPKING=0 without them)
+    sh tests/build1.sh ./zeval_ppverify -DPPVERIFY            (the king steps of PPKING included; -DPPKING=0 without them; -DPPFAST=1 with the line filters)
 Run:    python3 tests/t_ppverify.py ./zeval_ppverify [--random 600] [--nodes 150000] [--seed 5]
-        python3 tests/t_ppverify.py --selftest      (builds pp_ok twelve ways broken (and one unbroken); every broken build must be caught)
+        python3 tests/t_ppverify.py --selftest      (builds pp_ok twelve ways broken, and with PPFAST five more ways (and one unbroken
+                                                     build of each); every broken build must be caught)
 Needs python-chess.
 """
 import os, random, re, shutil, subprocess, sys, tempfile
@@ -122,21 +123,29 @@ def selftest(seed):
         ("king step: pawn test removed",            r"(and rax, \[bbp\+r11\*8\+1\*8\][^\n]*\n\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
         ("king step: enemy king test removed",      r"(and rax, \[bbp\+r11\*8\+6\*8\][^\n]*\n\s+)jnz \.ill", r"\1nop", "\n.kleg:"),
     ]
+    fast = [    # PPFAST (built with -DPPFAST=1): the line filters in front of the slider lookups, and the table qline
+        ("PPFAST: legality filter skips every move",         r"jnc \.ck(\s+; \"from\" is on none)", r"jmp .ck\1"),
+        ("PPFAST: check filter ignores the uncovered line",  r"(bt rdx, r8\n\s+)jc \.slf", r"\1nop"),
+        ("PPFAST: check filter ignores the direct line",     r"jnc \.noch(\s+; a slider that does not reach)", r"jmp .noch\1"),
+        ("PPFAST: check filter accepts only bishops",        r"lea eax, \[rsi-3\]\n\s+cmp eax, 2", r"lea eax, [rsi-3]\n    cmp eax, 0"),
+        ("PPFAST: qline without the bishop lines",           r"(mov edx, bdirs\n\s+call bb_slide\n\s+)or rax, rbx", r"\1mov rax, rbx"),
+    ]
     fens = random_positions(200, seed + 7)
     tmp = tempfile.mkdtemp()
     allok = True
     try:
-        e = os.path.join(tmp, "good")
-        build(["-DPPVERIFY", "-DPPKING=1"], e)
-        done, bad, _ = search(e, fens, 60000)
-        print(f"selftest (unbroken build passes on {done} positions): {'ok' if not bad else 'FAILED'}")
-        allok = allok and not bad
-        for name, *patch in patches:
-            e = os.path.join(tmp, "broken")
-            build(["-DPPVERIFY", "-DPPKING=1"], e, tuple(patch))
+        for flags, group in ((["-DPPVERIFY", "-DPPKING=1"], patches), (["-DPPVERIFY", "-DPPKING=1", "-DPPFAST=1"], fast)):
+            e = os.path.join(tmp, "good")
+            build(flags, e)
             done, bad, _ = search(e, fens, 60000)
-            print(f"selftest ({name}): caught = {bool(bad)}")
-            allok = allok and bool(bad)
+            print(f"selftest (unbroken build {' '.join(flags[1:])} passes on {done} positions): {'ok' if not bad else 'FAILED'}")
+            allok = allok and not bad
+            for name, *patch in group:
+                e = os.path.join(tmp, "broken")
+                build(flags, e, tuple(patch))
+                done, bad, _ = search(e, fens, 60000)
+                print(f"selftest ({name}): caught = {bool(bad)}")
+                allok = allok and bool(bad)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("SELFTEST", "PASSED" if allok else "FAILED")

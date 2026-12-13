@@ -287,6 +287,12 @@ section .bss  align=64
 %ifndef PPKING
 %define PPKING 1
 %endif
+; ---- PPFAST (default 0; speed only, same tree; off without PREPRUNE): pp_ok skips the two slider lookups of its legality test when "from" is on none of the lines of the own
+; ---- king (a piece off those lines cannot be pinned), and the two of its check test when "from" is on none of the lines of the enemy king and the
+; ---- mover is not a slider that could give a direct check from "to" (qline: the lines of a square on the empty board, built in init_bb).
+%ifndef PPFAST
+%define PPFAST 0
+%endif
 ; ---- SEE_PQD (default 1; speed only, same tree): with SEE_PQ 2 and PREPRUNE the SEE test of a quiet move is made only when the late move
 ; ---- pruning (LMP, futility) keeps the move; a move those drop is dropped whatever its SEE.  SEEQDEF = 1 when this applies.
 %ifndef SEE_PQD
@@ -892,6 +898,8 @@ section .bss  align=64
 %define EVPRE 0
 %undef PPKING
 %define PPKING 0
+%undef PPFAST
+%define PPFAST 0
 %undef TTFIRST
 %define TTFIRST 0               ; tt_pseudo works on the bitboards
 %undef STAGED
@@ -957,11 +965,13 @@ section .bss  align=64
 %error "PPVERIFY needs PREPRUNE=1 and BB=1"
 %endif
 %endif
-%if PREPRUNE == 0                   ; EVPRE shares the slider lookup of pp_ok, PPKING is a part of pp_ok
+%if PREPRUNE == 0                   ; EVPRE shares the slider lookup of pp_ok, PPKING and PPFAST are parts of pp_ok
 %undef EVPRE
 %define EVPRE 0
 %undef PPKING
 %define PPKING 0
+%undef PPFAST
+%define PPFAST 0
 %endif
 %ifdef EVPREVERIFY
 %if EVPRE == 0
@@ -1418,6 +1428,9 @@ SHARED os_syscall                   ; (test build) pair_verify of every unit end
 %endif
 %if BB
 SHARED atab, rtab, btab, knight_att, king_att, patt_to, to7, k_nfa, k_nfh, k_r1, k_r3, k_r6, k_r8, k_nr1, k_nr8
+%if PPFAST
+SHARED qline
+%endif
 %else
 SHARED knightoff, kingoff, bishoff, rookoff, ptab, pcnt
 %endif

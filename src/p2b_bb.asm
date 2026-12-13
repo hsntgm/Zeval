@@ -17,6 +17,9 @@ vbufa:      resd 512            ; verify_gen: move lists of gen and gen_88
 vbufb:      resd 512
 alignb 64
 atab:       resq ATABN
+%if PPFAST
+qline:      resq 64             ; PPFAST: the rook and bishop lines of a square on the empty board (end squares included)
+%endif
 
 section .data
 rdirs:      db 1,0, -1,0, 0,1, 0,-1
@@ -117,6 +120,23 @@ init_bb:
     inc r15d
     cmp r15d, 2
     jl .tab
+%if PPFAST
+    xor ebp, ebp
+.ql:mov edi, ebp                ; qline[square] = rook lines | bishop lines on the empty board
+    xor esi, esi
+    mov edx, rdirs
+    call bb_slide
+    mov rbx, rax
+    mov edi, ebp
+    xor esi, esi
+    mov edx, bdirs
+    call bb_slide
+    or rax, rbx
+    mov [qline+rbp*8], rax
+    inc ebp
+    cmp ebp, 64
+    jl .ql
+%endif
     pop r15
     pop r14
     pop r13
@@ -274,6 +294,12 @@ pp_ok:
     and ecx, 7
     add edi, ecx                ; 0x88 square + file = 2 * (square 0..63) ...
     shl edi, 4                  ; ... so this is the record offset (square 0..63) * 32
+%if PPFAST
+    mov rdx, [btab+rdi]
+    or rdx, [rtab+rdi]          ; the squares a pinned piece can stand on: the lines of the king without their end squares (nothing stands behind an end square)
+    bt rdx, r8
+    jnc .ck                     ; "from" is on none of them: the move uncovers nothing
+%endif
     mov rdx, [bbp+r11*8+3*8]    ; enemy bishops | queens
     or rdx, [bbp+r11*8+5*8]
     PPLOOK btab, rdi, r10
@@ -284,7 +310,7 @@ pp_ok:
     PPLOOK rtab, rdi, r10
     test rax, rdx
     jnz .ill
-%if PPKING
+%if PPKING || PPFAST
 .ck:
 %endif
     ; ---- check: enemy king
@@ -311,7 +337,23 @@ pp_ok:
 .kn:mov rax, [knight_att+rcx]
     bt rax, r9
     jc .chk                     ; the knight gives check
-.sl:mov rdx, [bbp+rbx*8+3*8]    ; our bishops | queens
+.sl:
+%if PPFAST
+    mov rdx, [btab+rdi]
+    or rdx, [rtab+rdi]          ; "from" between one of our sliders and the enemy king (not an end square of a line of the king) uncovers a check
+    bt rdx, r8
+    jc .slf
+    lea eax, [rsi-3]
+    cmp eax, 2
+    ja .noch                    ; not a bishop, rook or queen: no direct check by a slider
+    mov ecx, edi
+    shr ecx, 2                  ; enemy king square * 8
+    mov rdx, [qline+rcx]
+    bt rdx, r9
+    jnc .noch                   ; a slider that does not reach a line of the enemy king from "to" gives no direct check
+.slf:
+%endif
+    mov rdx, [bbp+rbx*8+3*8]    ; our bishops | queens
     or rdx, [bbp+rbx*8+5*8]
     cmp esi, 3
     je .tb
@@ -333,6 +375,9 @@ pp_ok:
 .nr:PPLOOK rtab, rdi, r10
     test rax, rdx
     jnz .chk                    ; rook / queen check, direct or discovered
+%if PPFAST
+.noch:
+%endif
     mov eax, 1
     jmp .ret
 %if PPKING

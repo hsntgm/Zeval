@@ -212,6 +212,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     `ev_ok` seven ways and every one is caught. `tests/t_ppverify.py` self-tests the build with the king steps, five more broken variants (twelve, all caught).
     `tools/ci_invariants.sh` (part search) runs both and the same-tree check of the two switches.
 
+- **`PPFAST` (speed only, off by default; `S9_PPFAST` turns it on):** `pp_ok` is called for 320,000 moves of the profile (258,554 nodes) and 95 % of them answer "legal,
+  no check" (the move is then dropped before the make). It did two slider lookups for the legality of the own king and two for the check test every time. A piece that is
+  on none of the lines of the own king cannot be pinned, and one that is on none of the lines of the enemy king (and, for a slider, cannot reach one of them from the
+  destination) cannot give a check by itself or by uncovering a slider, so those lookups are skipped; the mask of the relevance bits of the lookup record is exactly
+  the line without its end squares (nothing stands behind an end square), and a 64-entry table `qline` (the lines of a square on the empty board, built in `init_bb`)
+  serves the direct check. Off without `PREPRUNE`.
+  - Same tree: `tests/t_ppverify.py` against make / unmake on 514 positions (random 500 and the fixed ones): 0 failures; `--selftest` builds four broken filters and
+    a broken `qline` (the 12 older variants stay on the default build) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
+  - Instructions (callgrind, same 4 positions): 809.15 M → 801.77 M (−0.9 %); `pp_ok` 110 → 87 instructions per call.
+
 ### UCI output
 
 - **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by
