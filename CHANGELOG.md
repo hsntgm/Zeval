@@ -254,6 +254,22 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     against 1.80 M on the 2-core test machine: the lower instruction count shows little in the time.
     `t_matedist` and `t_endgames`: no change.
 
+- **`EV_CORR` (still off by default; candidates `E17_CORR`, `E17_CORR3`):** two faults of the pawn correction history fixed, so that a
+  retest measures the idea.
+  - Index: the black pawn bitboard was rotated by 32 bits and combined with the white one, so a white and a black pawn four ranks apart on
+    a file (e2 and e6, c3 and c7 ...) cancelled and different structures shared an entry (3.9 % of 14,311 structures from test positions
+    and random play shared a 64-bit key). Black's bitboard is now multiplied by its own odd constant first: no shared key in the same set,
+    and the 14-bit index is shared at the rate of a random hash (58.1 % against 58.3 % expected).
+  - Scale: entries were in 1/8 cp and the update was (best − eval) · min(depth, 8), so one update at depth 8 learnt the whole error of that
+    node for every position with the same pawns, up to 128 cp. Entries are now in 1/256 cp; the update is scaled by 2^(5 − `CORR_RS`)
+    (`CORR_RS` 5, default: 1/32 of the error at depth 8; 0: the earlier rate) and the bound is `CORR_CAP` cp (16; at most 127). The
+    correction is rounded to cp instead of truncated towards minus infinity.
+  - `EV_CORR` is off with `BB` 0 (the index needs the pawn bitboards; such a build failed to assemble before).
+  - Default build unchanged (same binary). With it on: 32 thread units search exactly like unit 0 (UNITTEST build, 20 positions at
+    depth 9 in one game and with `ucinewgame` before each; `ucinewgame` clears the table of every unit); `t_smp`, `t_smp_audit`, `t_stress`
+    and the switch smoke test (depth and clock) pass. Nodes at depth 10 on the 60 golden positions against off: +2.0 % (`CORR_RS` 5),
+    +13.8 % (3), +9.0 % for the earlier form.
+
 ### UCI output
 
 - **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by

@@ -418,10 +418,12 @@ section .bss  align=64
 ; ----   TM_INST 1  best move changes (decaying count) -> longer                           TM_EFFORT 1  best move got >= 93 % of the iteration's nodes (depth >= 10) -> shorter
 ; ---- Static eval adjustments in the search (default 0; applied after the eval cache, so the cached eval stays a function of the position):
 ; ----   EV_R50 1   eval -= trunc(eval * halfmove clock / EV_R50C) (EV_R50C 200): the eval fades towards 0 as the fifty-move rule comes closer
-; ----   EV_CORR 1  pawn correction history: per thread unit and side to move, 2^CORR_BITS (14) entries (int16, 1/8 cp) indexed by both pawn
-; ----              bitboards; eval += entry / 8.  At the end of a search node (not in check, best move not a capture, no mate score, the bound
-; ----              does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8), +-CORR_BMAX), entry += bonus - entry * |bonus| /
-; ----              CORR_LIMIT (clamped to +-CORR_LIMIT = 1024 = 128 cp).  Cleared with the other tables (ucinewgame / Clear Hash).
+; ----   EV_CORR 1  pawn correction history: per thread unit and side to move, 2^CORR_BITS (14) entries (int16, 1/256 cp) indexed by a hash of
+; ----              both pawn bitboards (black's multiplied by its own odd constant before the two are combined, so that no white pawn and black
+; ----              pawn cancel); eval += the entry rounded to cp.  At the end of a search node (not in check, best move not a capture, no mate
+; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
+; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
+; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).
 ; ---- -DTUNE (test build, never the release): options T0 .. T90 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
@@ -441,8 +443,20 @@ section .bss  align=64
 %ifndef CORR_BITS
 %define CORR_BITS 14
 %endif
-%define CORR_LIMIT 1024
-%define CORR_BMAX 256
+%ifndef CORR_RS
+%define CORR_RS 5                   ; EV_CORR: one update at depth 8 moves the entry by 2^-CORR_RS of the error (0 .. 5)
+%endif
+%ifndef CORR_CAP
+%define CORR_CAP 16                 ; EV_CORR: the largest correction in cp (1 .. 127)
+%endif
+%if CORR_RS < 0 || CORR_RS > 5
+%error "CORR_RS must be 0 .. 5"
+%endif
+%if CORR_CAP < 1 || CORR_CAP > 127
+%error "CORR_CAP must be 1 .. 127 (cp)"
+%endif
+%define CORR_LIMIT (CORR_CAP * 256)  ; entry bound in 1/256 cp (int16)
+%define CORR_BMAX (CORR_LIMIT / 4)   ; update bound
 %ifdef DEV8SEARCH            ; reference search: the 16 switches of that group are 0 unless given explicitly with -D
 %ifndef CONTHIST
 %define CONTHIST 0           ; no continuation history in the reference search
@@ -909,6 +923,8 @@ section .bss  align=64
 %if BB == 0
 %undef PREPRUNE
 %define PREPRUNE 0
+%undef EV_CORR
+%define EV_CORR 0               ; corr_ptr hashes the pawn bitboards
 %undef EVPRE
 %define EVPRE 0
 %undef PPKING

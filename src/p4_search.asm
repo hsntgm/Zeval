@@ -1607,7 +1607,8 @@ cap_update:
     push rdi
     call corr_ptr
     movsx ecx, word [rdi]
-    sar ecx, 3
+    add ecx, 128
+    sar ecx, 8                      ; the entry (1/256 cp) rounded to cp
     add eax, ecx
     pop rdi
 %endif
@@ -1624,9 +1625,10 @@ cap_update:
 %if EV_CORR
 ; corr_ptr -> rdi = address of the correction entry of the side to move and the pawn structure.  clobbers rcx
 corr_ptr:
-    mov rdi, [bbp+72]
-    rol rdi, 32
-    xor rdi, [bbp+8]
+    mov rdi, [bbp+72]               ; black pawns, mixed first: a plain rotation let a white and a black pawn four ranks apart cancel
+    mov rcx, 0xC2B2AE3D27D4EB4F
+    imul rdi, rcx
+    xor rdi, [bbp+8]                ; white pawns
     mov rcx, 0x9E3779B97F4A7C15
     imul rdi, rcx
     shr rdi, 64-CORR_BITS
@@ -2790,7 +2792,7 @@ search:
 .impdone:
 %if EVALDIFF_HIST
     ; the history of the opponent's last QUIET move is nudged by how much the static eval moved: evalDiff = clamp(-(parentEval + eval), -200, 156) + 58.
-    ; Not at the root, not after a null move (nullok = 0), not when the parent was in check (no eval), not after a capture.  [sevals+ply*4] is the raw eval.
+    ; Not at the root, not after a null move (nullok = 0), not when the parent was in check (no eval), not after a capture.  [sevals+ply*4] is the static eval of the search (EVADJ applied).
     cmp dword [ply], 0
     je .edh0
     cmp dword [rbp+L_NULLOK], 0
@@ -5217,7 +5219,10 @@ search:
     mov eax, 8
     cmp esi, eax
     cmovg esi, eax
-    imul edx, esi
+    imul edx, esi                   ; (best - eval) * min(depth, 8)
+%if CORR_RS < 5
+    shl edx, 5 - CORR_RS            ; in 1/256 cp: at depth 8, 2^-CORR_RS of the error
+%endif
     mov eax, CORR_BMAX
     cmp edx, eax
     cmovg edx, eax
