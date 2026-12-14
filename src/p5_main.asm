@@ -320,7 +320,7 @@ clear_tables:
 %endif
 %if EV_CORR
     mov edi, corrtab
-    mov ecx, (2 << CORR_BITS) / 4
+    mov ecx, ((2 << CORR_BITS) * CORR_NT) / 4
     rep stosq
 %endif
 %if CONTHIST
@@ -362,7 +362,7 @@ clear_tables:
 %if EV_CORR
     mov rax, [unit_tab+rbx*8]
     lea rdi, [rax + (corrtab - tlb_0)]
-    mov ecx, (2 << CORR_BITS) / 4
+    mov ecx, ((2 << CORR_BITS) * CORR_NT) / 4
     xor eax, eax
     rep stosq
 %endif

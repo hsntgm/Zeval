@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number is `E35`.
+Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number is `E39`.
 
 ---
 
@@ -169,6 +169,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number i
 |---|---|---|---|---|
 | `EV_R50` | 0 | Eval fades towards 0 with the fifty-move counter: eval · (1 − halfmove / `EV_R50C`) (E16) | Retest | screening only: −5.2 ± 39 (200, 20 ms) |
 | `EV_CORR` | 1 | Pawn-structure correction history added to the eval (E17): per thread unit and side to move, an entry per pawn structure learns the difference between the search result and the static eval at the end of a node; eval + the entry (at most `CORR_CAP` cp). One update at depth 8 moves the entry by 2^−`CORR_RS` of the error. Off without `BB` | Default (`CORR_RS` 3), about +10 Elo: SPRT [0, 4] at 10+0.1 H1 in two runs (+14.4 ± 8.0, 2034 games; +12.1 ± 7.2, 2534). An earlier form (an index in which pawns cancelled, a learning rate 8 times higher) gave −13.2 ± 16.4. `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower |
+| `CORR_X` | 0 | More correction tables next to the pawn table (needs `EV_CORR`; off with `BB` 0): bit 0 the knights and bishops of both sides, bit 1 the other pieces of White and of Black (two tables); each [side to move][2^`CORR_BITS`], indexed by a hash of those pieces. The entries add up (at most `CORR_TOT` cp); every table learns the same error at the rate 2^−`CORR_RSX` | Retest | `CORR_X` 3 (`E37`): SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152); `E35`, `E36`, `E38` no game result |
 
 **Endgame tablebases**
 
@@ -232,6 +233,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number i
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
 | `CORR_RS` | 3 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
 | `CORR_CAP` | 16 | – | `EV_CORR`: largest correction in cp (1 .. 127) |
+| `CORR_RSX` | 4 | – | `CORR_X`: learning rate 2^−`CORR_RSX` of the other tables (0 .. 5) |
+| `CORR_TOT` | 32 | – | `CORR_X`: largest sum of all entries in cp |
 
 The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
 iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
@@ -430,6 +433,10 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E26 | `EV_KS2` | King safety core: ring attackers × weights, attacks next to the king, weak ring squares, safe checks per piece and unsafe check squares, blockers of either colour, flank attack and defence, mobility difference, no queen, defending knight, shelter / storm tables with castling (cached per thread), quadratic danger; replaces the `EV_KDANGER` table and the king shield (the ring and counters of `EV_KDANGER` stay); constants `KS2_*` fitted to game results (self-play and external games), conversion `KS2_MGS` / `KS2_EGS` (`T87` / `T88`) | 1 | Default | +10.1 ± 10.9 (10+0.1); predicts game results better than the default king terms on games not used for tuning; every value checked against `tests/t_ks2.py`; ablation `X20_NOKS2` |
 | E32 | `EV_PAIRS` | Piece-pair values: every pair of pieces (pawn-pawn excluded) is worth a value by the two types, the colours and the relative position (`pairs_pf`, 17,280 integers fitted to reference evaluations (`CREDITS.md`), used at 70 %; written by `tools/gen_pairs.py`, expanded into `pairtab` by `init_pairs`). Kept in `mgsc` / `egsc` move by move (`pair_move`; late with `PAIRS_LAZY`, section 1.2). A fixed offset in the tuner (`pair_offset`); the tables were retuned with it (E33, then E34). Needs `BB` 1 | 1 | Default | with the old tables: +46.5 ± 15.2 at 10+0.1 (1000 games); the retuned tables (E33) +20.6 ± 9.8 on top. `check_eval`, `tests/t_pairs.py`; ablation `X29_NOPAIRS` |
 | E34 | `EV_PPAIRS` | Pawn-pair values (the pairs E32 leaves out): every pair of own pawns and every pair (own pawn, enemy pawn) is worth `ppv[slot]`; 942 slots by file difference 0 / 1 / 2 / 3+ and the ranks of both pawns, the files folded (`tuner/model.py` `pp_slot_own` / `pp_slot_enemy`). Linear, tuned with the other tables (E34 below); `init_ppairs` expands `ppv` into `ppt`. Part of the pawn part of `ev_side`, so the pawn cache keeps it (`EV_PHASH` follows the switch) | 1 | Default | +40 at 10+0.1 (SPRT [0, 4] against the E33 build); the layout came from an offline fit (`tuner/pp_report.py`); the same time to depth with the pawn cache. `tests/t_ppairs.py`; ablation `X30_NOPPAIRS` |
+| E35 | `CORR_X` 1 | Correction table of the knights and bishops of both sides | 1 | Retest | no game result |
+| E36 | `CORR_X` 2 | Correction tables of the other pieces of White and of Black | 1 | Retest | no game result |
+| E37 | `CORR_X` 3 | All three tables | 1 | Retest | SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152) |
+| E38 | `CORR_X` 3, `CORR_CAP` 24, `CORR_TOT` 48 | All three tables, `CORR_CAP` 24 (also the pawn table) and `CORR_TOT` 48 | 1 | Retest | no game result |
 
 The other numbers are not evaluation switches:
 

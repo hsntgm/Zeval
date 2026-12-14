@@ -457,6 +457,30 @@ section .bss  align=64
 %endif
 %define CORR_LIMIT (CORR_CAP * 256)  ; entry bound in 1/256 cp (int16)
 %define CORR_BMAX (CORR_LIMIT / 4)   ; update bound
+; ---- CORR_X (default 0; needs EV_CORR; 0 with BB 0): more correction tables, each [side to move][2^CORR_BITS] int16 like the pawn table, indexed by a hash of the
+; ----   placement of other pieces, summed with the pawn entry (the total at most CORR_TOT cp), every table updated with the same error (search result - the
+; ----   eval the search used), at the rate 2^-CORR_RSX.  Bit 0 = minor pieces (knights and bishops of both sides), bit 1 = the other pieces of White and
+; ----   of Black (two tables: knights, bishops, rooks, queens and the king of that side).  Candidates E35 .. E38.
+%ifndef CORR_X
+%define CORR_X 0
+%endif
+%ifndef CORR_RSX
+%define CORR_RSX 4
+%endif
+%ifndef CORR_TOT
+%define CORR_TOT 32
+%endif
+%if CORR_X < 0 || CORR_X > 3
+%error "CORR_X must be 0 .. 3 (bit 0 minor pieces, bit 1 the other pieces of each side)"
+%endif
+%if CORR_RSX < 0 || CORR_RSX > 5
+%error "CORR_RSX must be 0 .. 5"
+%endif
+%if CORR_X
+%define CORR_NT 4                    ; tables in corrtab: pawn, minor, White's other pieces, Black's other pieces
+%else
+%define CORR_NT 1
+%endif
 %ifdef DEV8SEARCH            ; reference search: the 16 switches of that group are 0 unless given explicitly with -D
 %ifndef CONTHIST
 %define CONTHIST 0           ; no continuation history in the reference search
@@ -925,6 +949,10 @@ section .bss  align=64
 %define PREPRUNE 0
 %undef EV_CORR
 %define EV_CORR 0               ; corr_ptr hashes the pawn bitboards
+%undef CORR_X
+%define CORR_X 0
+%undef CORR_NT
+%define CORR_NT 1
 %undef EVPRE
 %define EVPRE 0
 %undef PPKING
@@ -1420,7 +1448,7 @@ pvsave:     resb 2*(pos_end - pos_start)    ; PAIRVERIFY: the block as it was, t
 %endif
 alignb 64
 %if EV_CORR
-corrtab:    resw 2 << CORR_BITS     ; pawn correction history of this unit (EV_CORR): [side to move][pawn index]
+corrtab:    resw (2 << CORR_BITS) * CORR_NT   ; correction history of this unit (EV_CORR): [side to move][pawn index]; CORR_X: then the minor piece and the two other-piece tables
 alignb 64
 %endif
 %if CONTHIST

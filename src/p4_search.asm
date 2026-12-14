@@ -1601,15 +1601,77 @@ cap_update:
     call eval
 %endif
 %endmacro
+%if EV_CORR
+; CORRUPD ptr, rate: the entry of the table that the routine %1 points to moves towards the error: [rsp] = (best - eval) * min(depth, 8); bonus =
+; clamp(error << (5 - %2), +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, within +-CORR_LIMIT.  clobbers eax, ecx, edx, esi, rdi
+%macro CORRUPD 2
+    mov edx, [rsp]
+%if %2 < 5
+    shl edx, 5 - %2                 ; in 1/256 cp: at depth 8, 2^-rate of the error
+%endif
+    mov eax, CORR_BMAX
+    cmp edx, eax
+    cmovg edx, eax
+    neg eax
+    cmp edx, eax
+    cmovl edx, eax                  ; bonus
+    call %1
+    movsx esi, word [rdi]
+    mov eax, edx
+    neg eax
+    cmovs eax, edx
+    imul eax, esi
+    push rdx
+    cdq
+    mov ecx, CORR_LIMIT
+    idiv ecx
+    pop rdx
+    add esi, edx
+    sub esi, eax
+    mov eax, CORR_LIMIT
+    cmp esi, eax
+    cmovg esi, eax
+    neg eax
+    cmp esi, eax
+    cmovl esi, eax
+    mov [rdi], si
+%endmacro
+%endif
 ; EVADJ: eax = static eval -> the eval the search uses (EV_CORR: + pawn correction history, EV_R50: fifty-move fade).  clobbers rcx, rdx, rsi
 %macro EVADJ 0
 %if EV_CORR
     push rdi
     call corr_ptr
+%if CORR_X
+    movsx esi, word [rdi]           ; the entries add up (1/256 cp)
+%if CORR_X & 1
+    call corr_ptr_m
+    movsx ecx, word [rdi]
+    add esi, ecx
+%endif
+%if CORR_X & 2
+    call corr_ptr_w
+    movsx ecx, word [rdi]
+    add esi, ecx
+    call corr_ptr_b
+    movsx ecx, word [rdi]
+    add esi, ecx
+%endif
+    mov ecx, CORR_TOT * 256
+    cmp esi, ecx
+    cmovg esi, ecx
+    neg ecx
+    cmp esi, ecx
+    cmovl esi, ecx
+    add esi, 128
+    sar esi, 8                      ; rounded to cp
+    add eax, esi
+%else
     movsx ecx, word [rdi]
     add ecx, 128
     sar ecx, 8                      ; the entry (1/256 cp) rounded to cp
     add eax, ecx
+%endif
     pop rdi
 %endif
 %if EV_R50
@@ -1637,6 +1699,63 @@ corr_ptr:
     add edi, ecx
     lea rdi, [corrtab+rdi*2]
     ret
+%if CORR_X
+; corr_ptr_m / _w / _b -> rdi = the entry of the side to move in the table of the minor pieces (knights and bishops of both sides) / of the pieces of White
+; / of Black other than pawns (knights, bishops, rooks, queens, king).  A polynomial hash of the bitboards (bbp: code * 8).  clobbers rcx
+%macro CORRHASH 1                   ; rdi = the hash of the boards in the list, shifted to CORR_BITS bits, plus the side to move; %1 = table number
+    mov rcx, 0x9E3779B97F4A7C15
+    imul rdi, rcx
+    shr rdi, 64-CORR_BITS
+    mov ecx, [stm]
+    shl ecx, CORR_BITS-3            ; 0 / 8 -> 0 / 2^CORR_BITS
+    add edi, ecx
+    lea rdi, [corrtab+(%1)*(4 << CORR_BITS)+rdi*2]
+%endmacro
+%if CORR_X & 1
+corr_ptr_m:
+    mov rdi, [bbp+16]               ; white knights
+    mov rcx, 0xC2B2AE3D27D4EB4F
+    imul rdi, rcx
+    add rdi, [bbp+24]               ; white bishops
+    imul rdi, rcx
+    add rdi, [bbp+80]               ; black knights
+    imul rdi, rcx
+    add rdi, [bbp+88]               ; black bishops
+    imul rdi, rcx
+    CORRHASH 1
+    ret
+%endif
+%if CORR_X & 2
+corr_ptr_w:
+    mov rdi, [bbp+16]               ; N B R Q K of White
+    mov rcx, 0xC2B2AE3D27D4EB4F
+    imul rdi, rcx
+    add rdi, [bbp+24]
+    imul rdi, rcx
+    add rdi, [bbp+32]
+    imul rdi, rcx
+    add rdi, [bbp+40]
+    imul rdi, rcx
+    add rdi, [bbp+48]
+    imul rdi, rcx
+    CORRHASH 2
+    ret
+corr_ptr_b:
+    mov rdi, [bbp+80]               ; N B R Q K of Black
+    mov rcx, 0xC2B2AE3D27D4EB4F
+    imul rdi, rcx
+    add rdi, [bbp+88]
+    imul rdi, rcx
+    add rdi, [bbp+96]
+    imul rdi, rcx
+    add rdi, [bbp+104]
+    imul rdi, rcx
+    add rdi, [bbp+112]
+    imul rdi, rcx
+    CORRHASH 3
+    ret
+%endif
+%endif
 %endif
 %define Q_MOVES  64
 %define Q_SCORES 1088
@@ -5220,6 +5339,21 @@ search:
     cmp esi, eax
     cmovg esi, eax
     imul edx, esi                   ; (best - eval) * min(depth, 8)
+%if CORR_X
+    push rdi
+    push rdx                        ; (best - eval) * min(depth, 8), for every table
+    CORRUPD corr_ptr, CORR_RS
+%if CORR_X & 1
+    CORRUPD corr_ptr_m, CORR_RSX
+%endif
+%if CORR_X & 2
+    CORRUPD corr_ptr_w, CORR_RSX
+    CORRUPD corr_ptr_b, CORR_RSX
+%endif
+    pop rdx
+    pop rdi
+.cun:pop rcx
+%else
 %if CORR_RS < 5
     shl edx, 5 - CORR_RS            ; in 1/256 cp: at depth 8, 2^-CORR_RS of the error
 %endif
@@ -5252,6 +5386,7 @@ search:
     mov [rdi], si
     pop rdi
 .cun:pop rcx
+%endif
     pop rax
 %endif
     mov edx, eax
