@@ -361,7 +361,7 @@ one rule. Threat ordering and the search constants of section 1.3 solve mostly t
 
 - **A speed-only switch keeps the tree.** Score, nodes and move of every iteration must stay the same:
   `python3 tests/prune_ab.py same build: build:-DNAME=0` (60 positions, depth 10). `tools/ci_invariants.sh` checks `PREPRUNE`,
-  `SEE_PQD` and `PAIRS_LAZY` this way.
+  `SEE_PQD`, `EVPRE`, `PPKING`, `PPFAST` and `PAIRS_LAZY` this way (with `-DLMPSKIP=0` where `LMPSKIP` would change the tree).
 - **Choose on positions 1–40, report on 41–60.** A parameter of a pruning rule is chosen on positions 1–40 of
   `tests/golden_depth8.json`; the node and time numbers that are reported come from positions 41–60, which the choice did not see.
 - **Time is CPU time.** `prune_ab.py ttd`: interleaved runs (9 by default), the CPU time of the engine process, its median and
@@ -532,7 +532,7 @@ difference.
 
 | Flag | What it checks | Used by |
 |---|---|---|
-| `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake | `tests/t_ppverify.py` |
+| `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake (exit 3) | `tests/t_ppverify.py` |
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
@@ -594,6 +594,9 @@ subtract two readings.
 | ProbCut margin or depth | `PCVERIFY` with `-DPROBCUT=1` | would-be cuts that the full search refutes (tactical risk) and nodes saved |
 | Late-move pruning, futility, SEE pruning of quiet moves, bitboard move generation | `PPVERIFY` + `PICKVERIFY` + `INCHKVERIFY` (`tests/t_ppverify.py`, also `--selftest`) | any exit code: the pre-make test, the SIMD pick or the in-check hint disagrees with the slow path |
 | `score_moves` or the move pick | `PICKVERIFY` | exit code 6 |
+| Legality before the make at a node in check (`ev_ok`, `EVPRE`) | `EVPREVERIFY` (`tests/t_evpre.py`, also `--selftest`) | exit code 25 |
+| The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
+| Pawn correction history (`EV_CORR`): its index, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py` | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |
 | Passing of the in-check state (null move, evasions, quiescence) | `INCHKVERIFY` | exit codes 4 / 5 |
 | cutNode logic (`LMR_CUT`, `NMP_CUT`, `TTCUT_COND`, IIR, ProbCut) | `CUTVERIFY` | exit code 7 |
