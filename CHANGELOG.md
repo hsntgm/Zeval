@@ -254,8 +254,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
     against 1.80 M on the 2-core test machine: the lower instruction count shows little in the time.
     `t_matedist` and `t_endgames`: no change.
 
-- **`EV_CORR` (still off by default; candidates `E17_CORR`, `E17_CORR3`):** two faults of the pawn correction history fixed, so that a
-  retest measures the idea.
+- **`EV_CORR` on by default (`CORR_RS` 3):** self-play SPRT [0, 4] at 10+0.1 against the default without it: H1 accepted at 2034
+  games (+14.4 ± 8.0 Elo, LLR +2.98); two replications (another run on the same machine and one on a Haswell machine) pointed the
+  same way while they ran (+17.9 ± 11.2 at 1010 games, +12.2 ± 14.9 at 570). The default build is byte for byte the tested candidate
+  (Windows sha256 fef18a30…); `-DEV_CORR=0` gives the earlier default (11074e40…). Candidates `E17_NOCORR` (off) and `E17_CORR5`
+  (`CORR_RS` 5) replace `E17_CORR` / `E17_CORR3`.
+  - Golden references recorded again with their own flags: the 12 bitboard ones change (golden_depth8: 56 of 60 positions, 7 best
+    moves, 2,074,239 nodes); the two 0x88 ones do not (`EV_CORR` needs the bitboards).
+- **`EV_CORR`, two faults fixed (while it was still off; the entry above made it the default):** the pawn correction history, so
+  that a retest measures the idea.
   - Index: the black pawn bitboard was rotated by 32 bits and combined with the white one, so a white and a black pawn four ranks apart on
     a file (e2 and e6, c3 and c7 ...) cancelled and different structures shared an entry (3.9 % of 14,311 structures from test positions
     and random play shared a 64-bit key). Black's bitboard is now multiplied by its own odd constant first: no shared key in the same set,

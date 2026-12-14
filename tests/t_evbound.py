@@ -4,7 +4,7 @@
 The tablebase build (SYZYGY 1) scores a tablebase win as MATEB - 1 - ply and treats every |score| >= MATEB - MAXPLY - 1 as decided
 (DECB, src/p1_data.asm): the TT stores such scores relative to the node and no pruning or eval estimate uses them.  That is right only
 if no evaluation ever reaches the band.  Today the evaluation stays below about 20000, but a switch that is off now (EV_IMBAL,
-EV_PIECES2, EV_INIT, EV_CORR ...) could raise it tomorrow; this test makes that visible.
+EV_PIECES2, EV_INIT ...) could raise it tomorrow; this test makes that visible.
 
 Every build is the test build -DEVBOUND (src/eval.asm: every evaluation checks the bound and ends the process with exit code 19) of
 an evaluation flag set: the default, -DEVAL_FULL=0, and every set of candidates/FLAGS.txt that changes an evaluation switch (EV_* or

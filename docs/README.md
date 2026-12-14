@@ -168,7 +168,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number i
 | Switch | Default | What it does | Status | Evidence |
 |---|---|---|---|---|
 | `EV_R50` | 0 | Eval fades towards 0 with the fifty-move counter: eval · (1 − halfmove / `EV_R50C`) (E16) | Retest | screening only: −5.2 ± 39 (200, 20 ms) |
-| `EV_CORR` | 0 | Pawn-structure correction history added to the eval (E17): per thread unit and side to move, an entry per pawn structure learns the difference between the search result and the static eval at the end of a node; eval + the entry (at most `CORR_CAP` cp). One update at depth 8 moves the entry by 2^−`CORR_RS` of the error. Off without `BB` | Retest | −13.2 ± 16.4 (1000, 20 ms) with an earlier form: its index let a white and a black pawn four ranks apart on a file cancel, one update at depth 8 learnt the whole error and the bound was 128 cp. Candidates `E17_CORR` (`CORR_RS` 5) and `E17_CORR3` (`CORR_RS` 3) |
+| `EV_CORR` | 1 | Pawn-structure correction history added to the eval (E17): per thread unit and side to move, an entry per pawn structure learns the difference between the search result and the static eval at the end of a node; eval + the entry (at most `CORR_CAP` cp). One update at depth 8 moves the entry by 2^−`CORR_RS` of the error. Off without `BB` | Default (`CORR_RS` 3): SPRT [0, 4] at 10+0.1 against the default without it, H1 accepted (at 2034 games +14.4 ± 8.0 Elo, LLR +2.98). An earlier form had given −13.2 ± 16.4 (1000, 20 ms): its index let a white and a black pawn four ranks apart on a file cancel, one update at depth 8 learnt the whole error and the bound was 128 cp. `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower (`CORR_RS` 5) |
 
 **Endgame tablebases**
 
@@ -230,7 +230,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E34`. The next free number i
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
 | `EV_R50C` | 200 | 30 | `EV_R50` |
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
-| `CORR_RS` | 5 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
+| `CORR_RS` | 3 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
 | `CORR_CAP` | 16 | – | `EV_CORR`: largest correction in cp (1 .. 127) |
 
 The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
@@ -423,7 +423,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E14 | `EV_INIT` | Initiative / complexity: passed pawns, pawn count, outflanking, infiltration, pawns on both flanks, no pieces, almost unwinnable; corrects eg towards or away from 0 | 0 | Borderline | −1.5 ± 14.1 (900, 3+0.03) with fitted constants |
 | E15 | `EV_GRAIN` | Output grain: the score truncated to a multiple of `EV_GRAINS` (8) | 0 | Retest | screening only: +6.9 ± 38 (200, 20 ms) |
 | E16 | `EV_R50` | Fifty-move fade (search side, section 1.2) | 0 | Retest | screening only |
-| E17 | `EV_CORR` | Pawn correction history (search side, section 1.2) | 0 | Retest | −13.2 ± 16.4 (1000, 20 ms), earlier form (section 1.2) |
+| E17 | `EV_CORR` | Pawn correction history (search side, section 1.2) | 1 | Default | +14.4 ± 8.0 (2034, 10+0.1, SPRT [0, 4] H1); earlier form −13.2 ± 16.4 (section 1.2) |
 | E20 | `EV_KLINES` | Open lines against the enemy king: open files, storming pawns, rooks and queens on files without a shelter pawn (mg only) | 1 | Default | +6.6 ± 14.0 (1000, 3+0.03); tactics neutral; ablation `X16_NOKLINES` |
 | E22 | `EV_SCMG` | The endgame scale factor acts on the mg part too, more the less material is left (`m = sf + (64 − sf) · ph / 24`); without it a draw rule (sf 0) leaves ph / 24 of the mg score | 1 | Default | +8.2 ± 9.3 (2000, 3+0.03); tactics +11 positions of the hard set; ablation `X17_NOSCMG` |
 | – | `EV_SCTIE` | The strong side of the scale factor when eg is exactly 0: the sign of mg instead of Black, so a position and its colour mirror get the same value (with 0, 934 of 5.2 million positions differed, by up to 56 cp) | 1 | Default | correctness fix: bench nodes and the depth-8 golden search unchanged; `tests/t_mirror.py` finds no asymmetry |
@@ -639,7 +639,6 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 - E4 `EV_LAZY`
 - E15 `EV_GRAIN`
 - E16 `EV_R50`
-- E17 `EV_CORR`
 - E31 `EV_ENDG3` (candidate `E31_ENDG3`; on the endgame starts of `tests/endgames.epd` and on the normal book)
 - `CH_SHARED` with 8 or more threads
 - `SE_TTD` 3

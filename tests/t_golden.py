@@ -4,23 +4,24 @@
 A fixed-depth, single-threaded search is deterministic, so every correct build prints the same
 score / node count / best move per iteration ("pv" is the full line and bestmove may carry "ponder":
 only the first pv move and the bestmove move are compared; tests/t_pv.py checks the rest of the line).  Reference files (60 positions, depth 8):
-  golden_depth8.json                    current default build, recorded from the Linux ELF (2,048,365 nodes; EV_PAIRS 1, EV_PPAIRS 1, LMPSKIP 1)
-  golden_depth8_nopairs.json            build with -DEV_PAIRS=0 (1,990,955 nodes)
-  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,078,980 nodes)
-  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,050,673 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
-  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,024,439 nodes; also with CAPIDX / QSSEE on or off)
-  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,125,218 nodes)
+  golden_depth8.json                    current default build, recorded from the Linux ELF (2,074,239 nodes; EV_PAIRS 1, EV_PPAIRS 1, LMPSKIP 1, EV_CORR 1)
+  golden_depth8_nopairs.json            build with -DEV_PAIRS=0 (2,009,776 nodes)
+  golden_depth8_noscmg.json             build with -DEV_SCMG=0 (2,010,333 nodes)
+  golden_depth8_nostaged.json           build with -DEV_SCMG=0 -DSTAGED=0 (2,041,598 nodes; also with -DSTAGED=0 -DTTFIRST=1 -DTTFEAGER)
+  golden_depth8_ttfirst.json            build with -DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1 (2,050,689 nodes; also with CAPIDX / QSSEE on or off)
+  golden_depth8_noklines.json           build with -DEV_SCMG=0 -DSTAGED=0 -DEV_KLINES=0 (2,112,604 nodes)
   golden_depth8_zeval10.json            build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DEV_KLINES=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DEV_KS2=0
-                                        -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0: the search switches of Zeval 1.0 (2,267,568 nodes)
-  golden_depth8_sem2.json               the zeval10 build with -DSE_M=2 -DSE_TTD=3 (2,473,005 nodes)
-  golden_depth8_nosing.json             the zeval10 build with -DSING=0 (1,864,213 nodes)
+                                        -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0: the search switches of Zeval 1.0 (2,358,495 nodes)
+  golden_depth8_sem2.json               the zeval10 build with -DSE_M=2 -DSE_TTD=3 (2,403,267 nodes)
+  golden_depth8_nosing.json             the zeval10 build with -DSING=0 (1,844,952 nodes)
   golden_depth8_nosing_nocont.json      build with -DEV_SCMG=0 -DSTAGED=0 -DCAPHIST=0 -DCONTHIST=0 -DSING=0 -DEV_KLINES=0 -DEV_KS2=0 -DSEE_PQ=0
-                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,895,284 nodes;
+                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,911,488 nodes;
                                         without CONTHIST the B2_* switches are 0)
   golden_depth8_evalfull0.json          build with -DSTAGED=0 -DCAPHIST=0 -DEVAL_FULL=0 -DSING=0 -DB2_TTH=0 -DB2_BEST=0 -DB2_PRM=0 -DSEE_PQ=0
-                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,845,256 nodes)
-  golden_depth8_dev8search.json         build with -DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0 (2,554,565 nodes; DEV8SEARCH sets the B2_* switches, TT_R50, SEE_PQ,
+                                        -DQS_SEEM=0 -DQS_TTSP=0 (1,863,599 nodes)
+  golden_depth8_dev8search.json         build with -DSTAGED=0 -DDEV8SEARCH -DEVAL_FULL=0 (2,551,185 nodes; DEV8SEARCH sets the B2_* switches, TT_R50, SEE_PQ,
                                         QS_SEEM and QS_TTSP to 0)
+                                        Every build above has EV_CORR (default 1; the 0x88 builds below are without it, it needs the bitboards).
   golden_depth8_0x88.json               0x88 move generator: build with -DBB=0 -DDEV8SEARCH (2,667,844 nodes)
   golden_depth8_0x88_nosee.json         0x88 move generator without SEE: build with -DBB=0 -DDEV8SEARCH and every SEE_* switch 0
                                         (-DSEE_QS=0 -DSEE_ORD=0 -DSEE_BADLAST=0 -DSEE_PC=0 -DSEE_CM=0 -DSEE_PQ=0 -DSEE_QM=0; 3,423,574 nodes)
