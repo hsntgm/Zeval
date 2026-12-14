@@ -6,364 +6,91 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
-- **Piece-pair values** (`EV_PAIRS`, on by default; `-DEV_PAIRS=0` switches them off; `tools/gen_pairs.py`). Every pair of pieces except pawn-pawn is worth a value that depends
-  on the two piece types, their colours and their exact relative position (file difference mirrored, rank difference from the owner's side). The
-  table (`pairs_pf`, 17,280 `int16`) was fitted to reference evaluations of 1.55 million positions (source and credits: `CREDITS.md`), on top of this
-  engine's evaluation, and is used at 70 %. `init_pairs` expands it into `pairtab` (144 × 256 packed dwords); the
-  sum is kept in `mgsc` / `egsc`: `PREM` / `PADD` add and remove the pairs of a captured piece (`pair_sum`), a move changes them in one pass
-  (`pair_move`), `recompute_all` builds them from scratch. Undo needs nothing (the scores come back from `ustack`).
-  - Held-out positions (67,576): KL to the reference evaluation −14.7 % with the table (−7.4 % on a classical base evaluation). Results of Zeval's own
-    self-play (690 games, 56,918 positions, the table never saw them): MSE −0.6 … −1.2 % at 50 % strength, by how the endgame part is weighted.
-  - Games, build with `EV_PAIRS=1` against the build without it (the tables of before the retune below): fixed 20,000 nodes +81.7 ± 17.8 (1000 games,
-    LLR +5.6); 40 ms per move +54.7 ± 20.2 (800 games, LLR +2.9); **10+0.1: +46.5 ± 15.2 (1000 games, +319 =495 −186)**, the eager build (before `PAIRS_LAZY`) with the old tables. The retune
-    below (+20.6 ± 9.8 at 10+0.1) is a test of the tables with the pair table on.
-  - Cost: the first version (nps 0.89× at fixed 200,000 nodes, 30 positions, 11 runs; one loop for the removal and one for the placement was 0.77×) is
-    superseded by the speed work below. Mean |eval| +9.6 % with the old tables (60,000 positions); the retune below normalises it (−0.1 %).
-  - Speed: the two pair loops convert the bit index to the 0x88 square with a 64-byte table (`sq88tab`), and `PAIRS_LAZY` (1, only with `EV_PAIRS`;
-    ablation `-DPAIRS_LAZY=0`) updates the pair sum of a plain move or capture only when the position is evaluated or extended (`pair_flush`, called by
-    `eval`, `domove`, `domove_null` and `verify_state`; `pend` is in the state block that helper units copy). Castling, en passant and promotions update at once.
-    The values are the same integers added in another order, so the tree is the same: 210 positions at depth 8 (the 60 golden ones and 150 endgame
-    positions) and 30 random games give identical nodes, scores and best moves with 0, 1 and 2 helper units as without; callgrind (8 positions, 895,223
-    nodes): 4,288 -> 3,888 instructions per node (pair engine 3,590 without pairs). `t_perft` with `verify` (every `domove` against `recompute_all`),
-    `check_eval`, `t_eval`, `t_mirror` and `t_units` pass.
-  - `tests/t_pairs.py` (new): the lazy pair sum under a checker build (`-DPAIRVERIFY`: after every make, unmake, null move and at eval the position
-    block with the pending sum added must equal `recompute_all`, exit code 22) on roots that end with each of 85 move classes, two position commands in a
-    row, a game past the history limit, helper units and `Threads`; lazy against `-DPAIRS_LAZY=0` (eval, search); 8 deliberate faults (`-DPAIRBREAK`)
-    must be stopped. `tbp_verify` adds a pending pair sum before its snapshot (with `EV_PAIRS` a probe after a capture stopped the `-DTBVERIFY` build).
-  - `check_eval.py` 0 mismatches in 4,500 positions (the Python model computes the pairs from the definition, not from the engine's table),
-    `t_eval.py` (mirror, incremental, tempo), `t_perft.py` with `verify` (every `domove` is compared with `recompute_all`) pass. With the
-    switch off the code is the same and `t_golden.py` is identical (2,245,015 nodes, before the retune below).
-
-- **Retuned evaluation tables for `EV_PAIRS=1`** (piece-square tables, material, tempo and all terms; `tuner/tune.py` with the pair table as the fixed
-  offset, `--free pst,bp,full --prior 300 --norm-scale asm --k 3.1544`, applied with `apply_params.py`). Data: 4,347,684 positions (4,634,371 before
-  duplicates): own self-play 0.90 M, the external quiet set 1.28 M, game sets of two other engines 0.97 M and the pair corpus with soft labels 1.49 M
-  (`CREDITS.md`). Validation loss of the rounded tables 0.057134 → 0.056406 (−0.000729, game bootstrap 95 % [−0.000825, −0.000631]); prior 100 and 300
-  give the same loss, 300 (less over-fit) is used. 1,245 of 1,611 parameters changed (mean |change| 9.6 cp); the mean piece values rose by the norm-scale
-  factor 1.022 (the whole evaluation is scaled to the mean |eval| of the old tables). **+20.6 ± 9.8 Elo against the same build with the old tables (1810 games at 10+0.1, +399 =1119 −292, LLR +2.91 of the bound 2.94
-  for [0, 4])**; mean |eval| −0.1 %, q95 +3 %, q99 +4 % (40,000 positions of the depth-12 sets); the search margins are not retuned.
-  - Why the tables moved: the pair table already holds the geometry of an attacked piece (a knight a knight's move from the queen is worth +88 mg to its
-    owner, a pawn that attacks the queen +96), which the explicit threat terms counted a second time. Tuning with the pair offset set to zero leaves them
-    inside the noise (`thr_minor[4]` mg 31 → 31; with the offset 31 → −49, 18 sd; `threat_pawn` mg 14 → −55, 5.5 sd), and the old tables are then
-    already the optimum (rounded loss change +0.00005, not different from zero; with the offset −0.0020). Control run on 196,381 positions of two
-    depth-12 sets with the pair part on and off (`tuner/README.md`, section "Piece-pair values").
-  - The tables are tuned for `EV_PAIRS=1`; a build with `-DEV_PAIRS=0` carries them without the pair part (not tuned for that, see `X29_NOPAIRS`).
-  - `K` refitted on the tuned evaluation is 8.8 % lower (1.0 % without the pair part): the pair part adds a spread (rms 45 cp) that the labels reward only
-    partly. 294 of the 420 evaluation terms do not occur in the data of this configuration (`EV_PINS` replaces `mob`, `EV_KS2` replaces `king` and
-    `kdanger`, `EV_SHELTER`, `EV_IMBAL`, `EV_PAWNS2`, the `EV_P*` pieces and `EV_SPACE` are off): they changed only by the scale factor.
-  - Golden references re-recorded (all 13 files; default 2,245,015 → 2,110,632 nodes). `check_eval` 0 mismatches in 1,500 positions (default build and
-    `-DEV_PAIRS=1`), `t_eval`, `t_golden` and `tools/ci_invariants.sh` (parts `eval`, `search`, `smp`, and `tuner` with `--full`) pass; the release exe built from this tree is
-    byte-identical to the one that was played.
-
-- **`EV_PAIRS` is on by default** (`src/p1_data.asm`; `PAIRS_LAZY` follows it; `BB=0` still forces it off, the pair loops need the bitboards).
-  The build is byte-identical (without the debug path) to the former `-DEV_PAIRS=1` build, and `-DEV_PAIRS=0` to the former default.
-  Cost without the pair part: 3,590 → 3,888 instructions per node (+8 %, callgrind, 895,223 nodes; `tests/bench_ab.py` measures the nps); memory +144 KB
-  `pairtab` (shared by the thread units), `init_pairs` at start-up. Depth-8 golden nodes 2,110,632 → 2,072,136.
-  - Tests: `golden_depth8*.json` recorded again for the 11 bitboard variants (the two 0x88 ones are unchanged); `golden_depth8_nopairs.json` (new,
-    `-DEV_PAIRS=0`) is the former default reference and keeps the build without pairs covered (`t_golden`, `t_syzygy_off --golden`, `t_ttr50`).
-    `tools/ci_invariants.sh`: `same_pairs` compares the default with `-DPAIRS_LAZY=0`. `candidates/FLAGS.txt`: `E32_PAIRS` (the default now) is replaced by
-    the ablation `X29_NOPAIRS`.
-
-- **Pawn-pair values** (`EV_PPAIRS`, E34, off by default; `-DEV_PPAIRS=1`). Every pair of own pawns and every pair (own pawn, enemy pawn) is worth
-  `ppv[slot]`, 942 slots (file difference 0 / 1 / 2 / 3+, the ranks of both pawns from the owner's side, the files folded by the left-right mirror;
-  612 values act, an own-enemy pair being counted by both sides). A linear term of the model (`ppairs`, `tuner/model.py` `pp_slot_own` /
-  `pp_slot_enemy`), tuned like the others; `ppv` holds 0 until a tune with the switch on fills it. `init_ppairs` expands `ppv` into `ppt`
-  (2 × 64 × 64 packed dwords, 32 KB, shared by the thread units; the slots computed a second time in assembly); `ev_side` adds the pairs of
-  each own pawn in the pawn part, so the pawn cache keeps the sum (`EV_PHASH` now defaults to `EV_PPAIRS`). `EV_CFG` bit 32 (`evalcfg` prints
-  the 64-bit mask when a bit above 31 is set).
-  - The layout comes from `tuner/pp_report.py`: on the E33 mix (2.0 million positions) validation loss −0.00055 (L2 1) / −0.00049 (L2 100)
-    against −0.00028 for 196 slots of adjacent files, and nothing from refitting the four pawn-structure terms (−0.000002).
-  - Checks: with random values `check_eval` 0 mismatches (with and without the pawn cache), `t_mirror` 0 asymmetric, `prune_ab same`
-    without / with the cache / with a 16-entry cache the same tree; with the zero table the `-DEV_PPAIRS=1` build gives the golden tree. The
-    default build (ELF and exe) is byte-identical.
-  - `tests/t_ppairs.py` (new; `tools/ci_invariants.sh` part `eval`): random values in a copy of the source, the checks above, and three
-    deliberate faults (`-DPPBREAK=1..3`) that `check_eval` must catch. `candidates/FLAGS.txt`: `E34_PPAIRS`.
-  - Tuner: `ppv` is read by `model.load_tables` and written by `apply_params.py` (with the name of each slot); `model.EVP_TAB` = the
-    entries of `evp`. `pp_report.py` takes its layout-2 slots from the model.
-
-- **`EV_PPAIRS` is on by default, with retuned tables (E34).** All tables were tuned again with the switch on (the pawn-pair values a term of
-  the tune, from 0; `EV_PAIRS` a fixed offset as before) on the 4.35 million positions of E33: K 2.876 fitted on the E33 tables, prior 100,
-  `--norm-scale asm`. Validation loss −0.000736 (95 % [−0.000810, −0.000661]), against −0.000554 with only the pawn-pair values free. Bishop
-  pair 15 / 68 → 17 / 69, tempo 18 → 17. SPRT [0, 4] against the E33 build: +40 Elo (10+0.1). The default build is the SPRT candidate byte for
-  byte (exe `c6203b3b…`).
-  - `EV_PHASH` follows the switch, so the pawn cache is on. Speed on the target machine (depth 15, 20 positions, 9 runs, same tree): the pawn
-    cache alone −0.8 % time, with the pawn pairs 0.0 %, the pairs without the cache +9.3 %.
-  - Golden references re-recorded (all 14 files; the PST changed, so the builds without the full evaluation too; default 2,072,136 →
-    2,048,504 nodes). `check_eval` 0 mismatches (3,030 positions with endgames), `tests/t_ppairs.py` passed.
-  - `tests/t_phash.py`: the default has the pawn cache now, so it compares the default with `-DEV_PHASH=0`, the attack maps and a 16-entry
-    cache; `candidates/FLAGS.txt`: `S2_PHASH` (the default now) is replaced by the ablation `S2_NOPHASH`.
-  - `tests/t_ppairs.py` reads the results of the scripts it runs from stdout only: in a checkout without a built default engine the note
-    of `check_eval` on stderr was taken for its result (two false failures).
-  - `tests/t_ttr50.py`: search depth 22 → 24; with the new tables the rook mate of one of its positions (mate in 12) is found at depth 23
-    instead of 21.
-  - `candidates/FLAGS.txt`: `E34_PPAIRS` (the default now) is replaced by the ablation `X30_NOPPAIRS`. `README.md`, `CREDITS.md`: the pawn-pair
-    values. `tuner/README.md`: the E34 tune (no `--k`: K is fitted on the start evaluation).
+- **Piece-pair values** (`EV_PAIRS`, on by default; ablation `X29_NOPAIRS`): every pair of pieces except pawn-pawn gets a value by
+  the two piece types, their colours and their relative position; the table (`pairs_pf`, 17,280 entries, `tools/gen_pairs.py`) is fitted
+  to reference evaluations of 1.55 million positions (`CREDITS.md`) and used at 70 %. +46.5 ± 15.2 Elo at 10+0.1 (1000 games, old
+  tables). The sum is updated lazily (`PAIRS_LAZY`, same tree; ablation `-DPAIRS_LAZY=0`). Off with `BB` 0. New test
+  `tests/t_pairs.py` (test build `-DPAIRVERIFY`, eight faults `-DPAIRBREAK` that must be caught).
+- **Evaluation tables retuned for `EV_PAIRS`** (`tuner/tune.py`, pair table as a fixed offset, 4.35 million positions): +20.6 ± 9.8 Elo
+  at 10+0.1 (1810 games; SPRT [0, 4] stopped at LLR +2.91, just short of H1). The explicit threat terms gave way to the pair table,
+  which already holds the geometry of an attacked piece. The tables are not tuned for `-DEV_PAIRS=0`.
+- **Pawn-pair values** (`EV_PPAIRS`, E34, on by default; ablation `X30_NOPPAIRS`): every pair of own pawns and every own-enemy pawn
+  pair is worth one of 942 slots (file difference, both ranks; `tuner/model.py`); kept in the pawn cache (`EV_PHASH` now follows the
+  switch; ablation `S2_NOPHASH`). All tables tuned again with it: +40 Elo at 10+0.1 (SPRT [0, 4] against the build before). New test
+  `tests/t_ppairs.py` (faults `-DPPBREAK=1..3`); `tuner/pp_report.py` (new) chose the layout.
 
 ### Tuner
 
-- **Feature extraction about 9 times faster** (2,441 against 272 positions per second on one Linux core; the gain is larger on Windows, where
-  each file read costs more): `model.asm_defines` reads the integer `%define`s of `src/eval.asm` once and again only when the file changes.
-  The scale-factor, special-endgame and `EV_ENDG3` constants (`sc_consts`, `eg2_consts`, `e3_consts`) were read from the file for every
-  position, 18 reads of the whole source each. The features are the same (2,000 positions compared field by field, every `%define` the same).
-- **`pp_report.py`** (new, a report): is there a signal for pawn-pawn pair values, which the piece-pair table leaves out? Two layouts:
-  196 slots (own / enemy partner, file difference 0 / 1, rank of the pawn, rank difference −3 .. +3) and 942 slots (every pawn pair:
-  file difference 0 / 1 / 2 / 3+, both ranks, the files folded), fitted on top of the current evaluation and compared on the validation games with the pawn-structure terms refitted alone (game bootstrap, for each source file apart);
-  `--selftest` checks the vectorised features against the plain definition. `extract.py --pawns` stores the pawn bitboards and the
-  source file of each position it needs; without the option the output is unchanged.
-- **`EV_PAIRS` in the model:** the piece-pair table is a fixed offset per position like `EV_KS2` (`model.pair_offset`, now vectorised;
-  `pair_offset_ref` is the plain-loop definition). `eval_sums`, `fen_features` (the stored scale factor), `extract.py` (`pmg` / `peg`),
-  `tune.py` (`Data.off`, `--norm-scale`, K), `fit_scale.py` and `fit_init.py` (their caches now record the switches) see the same evaluation as
-  the engine. `model.load_cfg` reads `src/p1_data.asm` too (the default of `EV_PAIRS` lives there). `micro_tests.py` and `selftest.py` run
-  the extraction with the engine's switches (before, a `-DEV_PAIRS=1` engine was tested against a feature set without pairs); new test
-  `M4`. Feature sets extracted with `EV_PAIRS` on before this change must be extracted again. `extract.py --cache-dir` (chunk cache, resumable
-  extraction) and `pairs_report.py` (does the pair table predict the results?).
+- Feature extraction about 9 times faster: `model.asm_defines` reads the `%define`s of `src/eval.asm` once instead of for every
+  position.
+- `EV_PAIRS` is a fixed offset per position in the model (`model.pair_offset`); `extract.py`, `tune.py`, `fit_scale.py`,
+  `fit_init.py`, `micro_tests.py` and `selftest.py` see the same evaluation as the engine. Feature sets extracted before must be
+  extracted again. New: `extract.py --cache-dir`, `extract.py --pawns`, `pairs_report.py`.
 
 ### Search
 
-- **Quiescence: SEE limit and stand pat from the table** (`QS_SEEM` 36 and `QS_TTSP` 1, on by default; ablation `X28_noQS`; 0 with
-  `DEV8SEARCH`). Two parts of search batch 5 written again for the current quiescence search. `QS_SEEM`: a capture whose SEE is at
-  least −`QS_SEEM` is searched (before: at least 0; T90 in a `-DTUNE` build); the `QSSEE` mark of `score_moves` follows the limit.
-  `QS_TTSP`: the score of the node's TT entry, when it is not decided, replaces the static eval as the stand-pat value if its bound
-  allows it; delta pruning keeps the static eval.
-  - SPRT [0, 4] at 10+0.1 against the build without both: +3.8 ± 6.5 Elo (3600 games, LLR +0.64).
-  - Tactics at 1 s, two runs: 812 against 800 and 812 against 801 of 1146 (the hard sets 521 against 509 and 510; standard profile
-    501 against 487 and 500 against 488); at 500 ms 770 against 746 (the hard sets 485 against 461).
-  - With `-DQS_SEEM=0 -DQS_TTSP=0` the build is byte-identical to the one before. Same tree with `QSSEE` and `CAPIDX` off, with
-    `PREPRUNE` 0, with `SEE_PQD` 0 and in a `-DTUNE` build (depth 10, 60 positions); `QSSEEVERIFY`, `INCHKVERIFY` and `PPVERIFY`
-    silent; a mark left at the old limit is caught by both checks. `t_tbsearch.py` with the tables, `t_uci`, `t_robust`, `t_pv`,
-    `t_memsafety`, `t_stress`, `t_smp` pass.
-  - Positions 41–60, CPU time to depth: depth 13 −10.5 % (nodes −11.0 %, 9 runs), depth 14 +1.5 % (nodes −0.9 %, 5 runs). Pawn
-    endings: no loss when the check is run both ways.
-  - Golden references re-recorded: `tests/golden_depth8.json` 2,215,530 → 2,245,015 nodes, and the `noscmg`, `nostaged`, `ttfirst`
-    and `noklines` variants. The variants of the Zeval 1.0 search, `nosing_nocont` and `evalfull0` are built with
-    `-DQS_SEEM=0 -DQS_TTSP=0` and keep their files; the `DEV8SEARCH` and 0x88 references are unchanged.
-  - `t_seereuse.py --selftest`: the text of its first broken mark follows the new comment.
-- **`tests/prune_ab.py pawn`**: the docstring and docs section 1.5 say to run the check both ways, because the deep reference
-  favours a build that searches like it.
-- **docs/README.md**, section 1.4: batch 2 points to `B2_TTH`, `B2_BEST`, `B2_PRM`, which replaced it; batch 5 to `QS_SEEM` and
-  `QS_TTSP`. Section 4: the search work left (the search constants that no SPSA run has tuned; the two SPRTs stopped before a decision).
-
-- **SEE pruning of quiet moves** (`SEE_PQ` 2, on by default; ablation `X26_noSEEPQ`): a quiet move that does not give check is
-  dropped when its SEE is below −`SEE_QA` · lmrDepth² (`SEE_QA` 10, option T89 of a `-DTUNE` build), lmrDepth being the depth it would
-  be searched at after the late move reduction; no depth limit. Non-PV nodes, not in check, after the first legal move. `SEE_QNPM`
-  (default 1): only when the side to move has a piece besides pawns and king. `SEE_PQD` (speed only): the SEE test is made only for a
-  move that LMP and futility keep. `DEV8SEARCH` keeps the reference search without it.
-  - SPRT [0, 4] at 10+0.1 against the build without it: +9.5 ± 11.0 Elo (1210 games, LLR +0.95).
-  - Same tree with and without pre-make pruning, with and without `SEE_PQD`, and with T89 at its default in a `-DTUNE` build (depth
-    10, 60 positions; the 0x88 build at depth 9); `t_ppverify` 614/614; with `-DSEE_PQ=0` the release build is byte-identical to
-    Zeval 1.2.
-  - CPU time to depth on positions 41–60 of the golden set, which were not used to choose `SEE_QA` (median of 9 runs): depth 13
-    −6.2 % .. −11.0 % over three sessions, depth 14 −21.5 % (nodes −11.1 %, −26.4 %). `SEE_PQ 1` on the same positions: nodes −10.6 %,
-    CPU time ±0, its SEE calls cost what it saves.
-  - Pawn endings (150 of `tests/endgames.epd`, depth 14 against the default at depth 22): the same move in 131 (default 132); without
-    `SEE_QNPM` 118. `t_endgames.py` (20 per class): the same results as before.
-  - Tactics at 1 s, one run each: 799 of 1146 with and without it, mean depth 19.66 against 19.29; standard profile 487 against 490
-    of 646, quiet solution moves 70.3 % against 72.1 %.
-  - `X27_SEEPQ1` measures `SEE_PQ 1`, whose row had no recorded result.
-  - Golden references re-recorded: `tests/golden_depth8.json` 2,303,077 → 2,215,530 nodes, and the `noscmg`, `nostaged`, `ttfirst`
-    and `noklines` variants. The variants of the Zeval 1.0 search (`zeval10`, `sem2`, `nosing`) and `nosing_nocont`, `evalfull0` are
-    built with `-DSEE_PQ=0` and keep their files; the `DEV8SEARCH` and 0x88 references are unchanged.
-- **`tools/spsa.py`**: the list of options that do nothing in the default `-DTUNE` build no longer names T87 / T88 (`EV_KS2` is on).
-- **`tests/prune_ab.py`** (new, a report): A / B measurements of a pruning change. `same`: the same tree at a fixed depth (every
-  iteration's score, nodes and move); `ttd`: CPU time to depth over interleaved runs, median, quartiles and per-run ratio, positions
-  41–60 of the golden set by default; `pawn`: the pawn endings of `tests/endgames.epd` against a reference build at a greater depth.
-  `tools/ci_invariants.sh` (search part) checks with `same` that `SEE_PQD` 0 and `PREPRUNE` 0 give the default tree (depth 10).
-  docs/README.md section 1.5: the rules for search measurements.
-- **`tests/t_pv.py`**: the currmove check accepts move number 1 again within one depth (an aspiration fail searches the depth
-  again without an info line); the faster search reached such a re-search inside its 3 s window.
-- **`SEEKM` (off by default, candidate `S7_SEEKM`):** after a completed iteration with |score| ≥ `SEEKM_T` (default `EV_KNOWNWIN` / 2
-  = 5000: a mate, a tablebase win or a won class value of the special evaluations) the next iteration of the same thread does no
-  razoring and no reverse futility. In a won position their static cutoffs return a plain score where the search would find the mate,
-  so a quiet mating move was often not seen (a mate in 2 was missed even at depth 12 when the root score came from winning the last
-  enemy piece). Each
-  thread keeps its own flag (`S_SEEKM`, a slot of `sevals` that exists only with the switch); every search starts with it cleared.
-  - `tests/t_matedist.py`, 300 positions, quiet key moves, shortest mate announced: depth 6 84.8 % → 98.3 % (no mate 13.5 % → 0.6 %),
-    game clock 1 s 94.9 % → 98.3 %; forcing key moves 100 % from depth 4. Won endgames: nodes +5.7 % and +11.1 % (two sets of 250,
-    depth 14 and 12); a root below the threshold searches the same tree. `t_golden.py` identical; without the switch the binary is
-    the same.
-  - SPRT [0, 4] at 10+0.1 against the build without it: +0.3 ± 11.9 Elo (1000 games, +159 =683 −158, LLR −0.18, no decision).
-    It was on by default for a short time together with `ROOT_INFO`; both on against both off: −16.8 ± 13.4 Elo (620 games,
-    10+0.1, SPRT [−3, +1] stopped at LLR −1.32). Both are off again and wait for a retest one at a time at 10+0.1.
-- **`tests/t_matedist.py`** (new, a report, not a gate): random endgames with a forced mate in 1 or 2 moves, the reference (shortest
-  mate and its first moves) from an exhaustive python-chess search; under `go depth`, `go movetime` and a game clock it counts the
-  searches that announce the shortest mate with a correct first move, a longer mate or none, split into quiet and forcing key moves.
-  Exit code 1 for an unsound answer (a mate too short, a mate for the side being mated, or a wrong first move).
-- **`EVPRE` and `PPKING` (speed only, on by default; `S8_NOEVPRE` turns both off):** the same tree with fewer makes. A profile of the search (callgrind, 4 positions,
-  258,554 nodes) showed 340,000 `domove` calls, of which 146,600 (43 %) were made and unmade without a child search: 116,700 were illegal moves
-  (62,700 in the search, 54,000 in quiescence; nearly all at nodes in check, where the list holds every pseudo-legal move and only a few are legal) and
-  29,900 were late quiet moves that LMP, futility or the continuation-history test dropped after the make.
-  - `EVPRE`: at a node in check (search and quiescence) `ev_ok` (`src/p2b_bb.asm`) is asked before the make. It answers from the bitboards whether the move
-    leaves the own king attacked: the target square (the own king, or the destination of a king step) is looked up for sliders with the occupancy after the
-    move, then for knights, pawns and (king step) the enemy king; a piece taken by the move is gone. En passant and castling are not decided and are made.
-    An illegal move skips the make and the unmake, exactly the way `.illegal` / `.ill` continue.
-  - `PPKING`: `pp_ok` also decides a quiet king step (not castling): legality with the same lookups at the destination, and the check test (a discovered
-    check by a slider that the king uncovers) of the other pieces. A late king step that LMP or futility drops is then dropped before the make.
-  - Both are off without `PREPRUNE` (and so with `BB` 0).
-  - Same tree: 60 positions at depth 11 (`prune_ab.py same`, three builds) and 12: nodes, scores and best moves identical; 150 positions of the
-    tactics suites at depth 10: every info line identical in four builds; golden identical with the combined multi-unit build; with both
-    switches 0 the release `.exe` is byte-identical to the one before (sha256 c6203b3b9a939b41…).
-  - Instructions (callgrind, 4 positions, depth 10 .. 13): 839.35 M → 818.75 M with `EVPRE` (−2.5 %), 830.11 M with `PPKING` (−1.1 %), 809.44 M with both
-    (−3.6 %); the made-and-unmade moves 146,600 → 12,700. A second set (5 positions, one in check, depth 11): 1.2916 G → 1.2218 G (−5.4 %).
-  - Tactics suite (`tactics.sh ab`, all 7 suites, 1146 positions at 1000 ms): 774 against 771 solved (4 positions only with them, 1 only
-    without, p = 0.38); mean nps 1.80 M against 1.72 M (+4.7 %), mean depth 18.7 against 18.6.
-  - SPRT [−3, +1] at 10+0.1, both on against both off: H1 accepted; at 2830 games +7.1 ± 6.6 Elo (+462 =1964 −404, LLR +2.88). The
-    tree is the same, so the gain is the speed.
-  - `tests/t_evpre.py` (new): the test build `-DEVPRE=1 -DEVPREVERIFY` makes every move of a node in check anyway and compares (exit code 25: `ev_ok` says legal
-    and the make illegal, or the other way round), 325 positions, 115 of them in check; the same node count and best move as `EVPRE=0`; `--selftest` breaks
-    `ev_ok` seven ways and every one is caught. `tests/t_ppverify.py` self-tests the build with the king steps, five more broken variants (twelve, all caught).
-    `tools/ci_invariants.sh` (part search) runs both and the same-tree check of the two switches.
-
-- **`PPFAST` (speed only, on by default; `S9_NOPPFAST` turns it off):** `pp_ok` is called for 320,000 moves of the profile (258,554 nodes) and 95 % of them answer "legal,
-  no check" (the move is then dropped before the make). It did two slider lookups for the legality of the own king and two for the check test every time. A piece that is
-  on none of the lines of the own king cannot be pinned, and one that is on none of the lines of the enemy king (and, for a slider, cannot reach one of them from the
-  destination) cannot give a check by itself or by uncovering a slider, so those lookups are skipped; the mask of the relevance bits of the lookup record is exactly
-  the line without its end squares (nothing stands behind an end square), and a 64-entry table `qline` (the lines of a square on the empty board, built in `init_bb`)
-  serves the direct check. Off without `PREPRUNE`.
-  - Same tree: `tests/t_ppverify.py` against make / unmake on 514 positions (random 500 and the fixed ones): 0 failures; `--selftest` builds four broken filters and
-    a broken `qline` (the 12 older variants are built with `-DPPFAST=0`) and catches all of them; nodes and best moves identical on 60 positions at depth 12 (6,948,451 nodes).
-  - Instructions (callgrind, same 4 positions): 809.15 M → 801.77 M (−0.9 %); `pp_ok` 110 → 87 instructions per call.
-
-- **`LMPSKIP` (on by default; `S10_NOLMPSKIP` turns it off; it changes the tree):** of the late quiet moves that the
-  pruning drops before the make, 90 % are dropped because the late move count of LMP is reached; each cost a pick (a scan of the rest of
-  the list), a trip round the move loop and a `pp_ok`. The count depends only on the depth and "improving", and the move count only
-  grows, so once it is reached every later quiet move that `pp_ok` answers "illegal" or "legal, no check" is dropped.
-  - The first time per node (the full list: stage 4, or a node without stages) the rest of the list is gone through once: such a move
-    leaves the list now (legal: counted in `MCNT`; illegal: not counted); a move that is not quiet, gives check, is not decided
-    (castling) or is the excluded move of an exclusion search keeps its place in the order. The same moves are dropped as before; the
-    moves searched after that point see the whole count at once (more reduction), and equal scores may change their order.
-  - Test builds: `LMPSKIPVERIFY` (the pass only predicts; when the node ends without a cutoff the moves the pruning dropped one by one
-    must be the predicted ones, exit 26), `MCNTVERIFY` (with or without `LMPSKIP`: move count + legal moves skipped without counting =
-    the legal moves of the list, illegal skipped = the rest, exit 27), and `STAGEVERIFY` now counts a dropped move as picked.
-    `tests/t_lmpskip.py` (new) runs the three on the fixed, random and golden positions (0 failures; on 3 positions at depth 11 the
-    prediction was compared at 10,483 nodes and the count at 14,765) and its `--selftest` breaks the pass ten ways, all caught.
-    `tools/ci_invariants.sh` runs it and a smoke test under a clock.
-  - Off (`-DLMPSKIP=0 -DPPFAST=0`): the binary of the earlier default (sha256 a7b0dac67c7bfa55…). On: 109 build combinations (every candidate of `FLAGS.txt`, every test
-    build, `TUNE`, `SYZYGY`, `BB` 0) assemble as without it, and it turns itself off where it must (`STAGED` 0, `SEE_PQD` 0, `PREPRUNE`
-    0, `PPVERIFY`, `ORDSTAT`).
-  - On by default: golden references recorded again (`golden_depth8` 9 of 60 positions changed, 2,048,365 nodes; `nopairs` 13,
-    `noscmg` 8; the same best moves; the others build without stages, where it is off). The same-tree checks of `SEE_PQD`,
-    `PREPRUNE`, `EVPRE` / `PPKING` and `PPFAST` in `tools/ci_invariants.sh` run with `-DLMPSKIP=0` (and `EVPRE`, `PPFAST` also
-    with it); `t_ppverify` builds its twelve older variants and `ci_invariants` one build with `-DPPFAST=0`; the count check of
-    `t_lmpskip` part 3 runs with `-DLMPSKIP=0`. The kept-table check of `t_ttr50` asked that where the verdict differs from a fresh
-    engine's the kept table found the mate; with `LMPSKIP` one mate at the fifty-move limit (KQK, counter 85) is found by the fresh
-    search instead, so it now checks the rule itself: every mate either search reports fits the limit, and the split is printed.
-  - Self-play, SPRT [−3, +1] at 10+0.1: with `EVPRE` and `PPKING` against the default before them (all three off), H1 accepted (at
-    2026 games +11.7 ± 8.1 Elo, LLR +2.95); `EVPRE` and `PPKING` alone had given +7.1 ± 6.6.
-  - Instructions per node −2.9 % and −3.6 % (two sets of 8 positions, depth 11). 60 positions at depth 10 / 11 / 12: median node ratio
-    1.000 (sum +0.4 % / +0.4 % / +4.6 %, driven by three positions), the same best move in 60 / 58 / 58. Tactics suite, 1146
-    positions at 1000 ms: 774 solved against 778 without it (24 / 20 positions solved by only one of the two, p = 0.65), mean nps 1.81 M
-    against 1.80 M: the lower instruction count shows little in the time.
-    `t_matedist` and `t_endgames`: no change.
-
-- **`EV_CORR` on by default (`CORR_RS` 3), about +10 Elo:** self-play SPRT [0, 4] at 10+0.1 against the default without it, H1 accepted
-  in two independent runs (2034 games, +14.4 ± 8.0 Elo; 2534 games, +12.1 ± 7.2); a third run pointed the same way. An SPRT stops while
-  it is ahead, so these overstate the gain a little; about +10 Elo is the estimate. The default build is byte for byte the tested
-  candidate (Windows sha256 fef18a30…); `-DEV_CORR=0` gives the earlier default (11074e40…). Candidates `E17_NOCORR` (off) and
-  `E17_CORR5` (`CORR_RS` 5) replace `E17_CORR` / `E17_CORR3`.
-  - Golden references recorded again with their own flags: the 12 bitboard ones change (golden_depth8: 56 of 60 positions, 7 best
-    moves, 2,074,239 nodes); the two 0x88 ones do not (`EV_CORR` needs the bitboards).
-- **`EV_CORR`, two faults fixed (while it was still off; the entry above made it the default):** the pawn correction history, so
-  that a retest measures the idea.
-  - Index: the black pawn bitboard was rotated by 32 bits and combined with the white one, so a white and a black pawn four ranks apart on
-    a file (e2 and e6, c3 and c7 ...) cancelled and different structures shared an entry (3.9 % of 14,311 structures from test positions
-    and random play shared a 64-bit key). Black's bitboard is now multiplied by its own odd constant first: no shared key in the same set,
-    and the 14-bit index is shared at the rate of a random hash (58.1 % against 58.3 % expected).
-  - Scale: entries were in 1/8 cp and the update was (best − eval) · min(depth, 8), so one update at depth 8 learnt the whole error of that
-    node for every position with the same pawns, up to 128 cp. Entries are now in 1/256 cp; the update is scaled by 2^(5 − `CORR_RS`)
-    (`CORR_RS` 5, default: 1/32 of the error at depth 8; 0: the earlier rate) and the bound is `CORR_CAP` cp (16; at most 127). The
-    correction is rounded to cp instead of truncated towards minus infinity.
-  - `EV_CORR` is off with `BB` 0 (the index needs the pawn bitboards; such a build failed to assemble before).
-  - Default build unchanged (same binary). With it on: 32 thread units search exactly like unit 0 (UNITTEST build, 20 positions at
-    depth 9 in one game and with `ucinewgame` before each; `ucinewgame` clears the table of every unit); `t_smp`, `t_smp_audit`, `t_stress`
-    and the switch smoke test (depth and clock) pass. Nodes at depth 10 on the 60 golden positions against off: +2.0 % (`CORR_RS` 5),
-    +13.8 % (3), +9.0 % for the earlier form.
+- **Quiescence: SEE limit and stand pat from the table** (`QS_SEEM` 36, `QS_TTSP` 1, on by default; ablation `X28_noQS`): a capture
+  whose SEE is at least −`QS_SEEM` is searched (before: at least 0); an undecided TT score of the node replaces the static eval as
+  stand pat when its bound allows. +3.8 ± 6.5 Elo at 10+0.1 (3600 games, no decision); tactics 812 against 800 of 1146 at 1 s.
+- **SEE pruning of quiet moves** (`SEE_PQ` 2, on by default; ablation `X26_noSEEPQ`): a quiet non-checking move is dropped when its
+  SEE is below −`SEE_QA` · lmrDepth² (non-PV, not in check, after the first move, side to move has a piece besides pawns).
+  +9.5 ± 11.0 Elo at 10+0.1 (1210 games, no decision); time to depth −6 .. −21 %.
+- **Fewer makes, same tree (speed):**
+  - `EVPRE` and `PPKING` (on by default; `S8_NOEVPRE` turns both off): legality decided before the make at nodes in check, and for
+    quiet king steps. +7.1 ± 6.6 Elo at 10+0.1 (SPRT [−3, +1] H1); tests `tests/t_evpre.py` (`-DEVPREVERIFY`) and `t_ppverify.py`.
+  - `PPFAST` (on by default; `S9_NOPPFAST`): `pp_ok` skips the slider lookups for pieces off the lines of either king; −0.9 %
+    instructions.
+- **`LMPSKIP`** (on by default; `S10_NOLMPSKIP`; it changes the tree): once the LMP count of a node is reached, the rest of the move
+  list is passed once and every quiet move that `pp_ok` decides is dropped there. With `EVPRE` and `PPKING`: +11.7 ± 8.1 Elo at
+  10+0.1 (SPRT [−3, +1] H1). Test builds `LMPSKIPVERIFY` and `MCNTVERIFY`, test `tests/t_lmpskip.py`.
+- **Pawn correction history** (`EV_CORR`, on by default, `CORR_RS` 3; `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower):
+  the difference between the search result and the static eval is learnt per pawn structure and added to the eval (at most `CORR_CAP` 16
+  cp). About +10 Elo: SPRT [0, 4] at 10+0.1 H1 in two runs (+14.4 ± 8.0, 2034 games; +12.1 ± 7.2, 2534). Before it was made the default
+  two faults of the old form were fixed: an index where a white and a black pawn four ranks apart cancelled, and a learning rate at
+  which one update learnt the whole error (now 1/8 of it at depth 8). Off with `BB` 0.
+- **`SEEKM`** (off; candidate `S7_SEEKM`): after an iteration with |score| ≥ `SEEKM_T` the next one does no razoring and no reverse
+  futility, so a quiet mating move is found (`t_matedist` depth 6: 84.8 → 98.3 %). +0.3 ± 11.9 Elo (no decision). It was on by
+  default for a short time with `ROOT_INFO`: −16.8 ± 13.4 Elo for both; to be retested alone.
+- Golden references recorded again with each default change; their build flags are those of `tests/t_ttr50.py` (`GOLDEN`).
 
 ### UCI output
 
-- **`ROOT_INFO` (off by default, candidate `M2_ROOTINFO`):** a root with a single move (one legal move, or one left by
-  `go searchmoves` or the tablebase ranking) is searched instead of getting `bestmove` at once without an info line, so a GUI
-  shows a real score and depth instead of its placeholder (for example `1`, depth 0): under a clock for at most `ROOT1_MS`
-  (500) ms, with `go movetime` or a plain `go` for its whole time (time a later move could not use). A root without a legal move prints `info depth 0 score mate 0` (checkmate) or `info depth 0 score cp 0`
-  (stalemate) before `bestmove 0000`. The bestmove and the search of every other root are unchanged; `go depth`, `go nodes`
-  and `go infinite` search a single move as before. Default build unchanged (same binary).
-  - Self-play at 60+0: neutral (a non-regression SPRT [−3, +1] stopped without a decision). It was on by default for a short time
-    together with `SEEKM`; both on against both off at 10+0.1: −16.8 ± 13.4 Elo (620 games, SPRT [−3, +1] stopped at LLR −1.32).
-    Off again: to be retested alone at 10+0.1, with a review of the time a single-move root takes under a short clock.
-- **`tests/t_rootinfo.py`** (in `tools/ci_invariants.sh`, part search) checks both builds: the cap under a clock, the whole time of
-  `go movetime`, `ROOT1_MS` 200, the depth-0 lines, and an unchanged golden search. `t_uci.py` accepts the single allowed `searchmoves`
-  move searched for up to 0.5 s when the build prints info lines for it.
+- **`ROOT_INFO`** (off; candidate `M2_ROOTINFO`): a root with a single move is searched (at most `ROOT1_MS` 500 ms under a clock)
+  so the GUI shows a score and depth; a root without a legal move prints `info depth 0 score mate 0` or `cp 0`. Test
+  `tests/t_rootinfo.py`.
 
 ### Continuous integration and release
 
-- **CI** (`.github/workflows/ci.yml`): the first job also runs `t_pv.py`, `t_memsafety.py`, `t_stress.py`, `t_ttage.py`,
-  `t_hugepage.py`, `t_tmclock.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py` and `sprt.py --selftest`. New jobs: `invariants`
-  (`tools/ci_invariants.sh`: every check that builds its own instrumented engine, among them all golden references), `test-builds`
-  and `windows` (the Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`,
-  `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py`). A full run (release, weekly, or manual) adds the long variants,
-  the tuner self-test and the tablebase checks with real Syzygy files on Linux (`tools/ci_tables.sh`, also with `-DTBVERIFY`) and on
-  Windows.
-- **Release** (`.github/workflows/release.yml`): the tag must be on `main`; the full CI runs first; the packaged engines are
-  checked on Linux (checksums, `uci`, a search) and on Windows (checksums, every candidate and test build starts, `verify.bat`,
-  `verify_units.bat` and `verify_smp.bat` with the test kit); the release is published only when every job passed. A manual run
-  rehearses all of it without publishing.
-- **Actions on Node 24:** `checkout@v6`, `setup-python@v6`, `cache@v5`, `upload-artifact@v6`, `download-artifact@v7` (the runners no
-  longer have Node 20; the v4 / v5 versions only ran because the runner forced them onto Node 24).
-- **Parallel builds:** `build/build.sh` assembles the thread units in parallel (`BUILD_JOBS`, default the number of processors;
-  the files are the same): a release build takes about half the time on two cores. The `invariants` job runs as parallel parts
-  (`ci_invariants.sh --part`).
-- **New tools:** `tools/ci_invariants.sh`, `tools/ci_tables.sh`, `tools/get_syzygy.sh` with the checksum list
-  `tests/syzygy345.sha256`. `tools/build_candidates.sh` builds in parallel, each candidate in its own copy of the sources (`JOBS`,
-  default the number of processors); the files are the same as those of a build in the checkout.
-- **Unit test builds on Windows** (`-DUNITTEST`, `verify_units.bat`): the threads of the concurrency and TT race tests waited for their
-  start signal in a plain spin loop. With more units than processors (32 units on the 4 of a CI runner) a spinning thread kept its
-  whole time slice, and the threads still being started got the processor only every few seconds; the 32-unit runs took many
-  minutes. They now call `SwitchToThread` in those loops. Only the Windows test builds change: the release files, the Linux test
-  builds and `zeval_smptest.exe` are the same as before.
-- **`tests/t_smp.py`:** the movetime check and the stop latency use at most one thread per logical processor (8 on a larger machine,
-  as before); on a 4-processor CI runner 8 threads measured the operating system's scheduling, not the engine (362 ms for a 200 ms
-  movetime, 203 ms for a stop).
-- **`tests/_eng.py`:** the default engine is looked up only when a script asks for it (`from _eng import ENGINE`). `match.py` and
-  `tools/spsa.py` take their engines as arguments; on Windows every worker process printed "no engine found" when the checkout had no
-  `zeval.exe`.
-- **`tests/t_ks2.py`:** an engine that is not a `-DKS2VERIFY` build now stops it at once with exit code 2; before, it waited forever.
+- **CI** (`.github/workflows/ci.yml`): more tests in the first job; new jobs `invariants` (`tools/ci_invariants.sh`, every check that
+  builds its own instrumented engine, run as parallel parts), `test-builds` and `windows`. A full run (release, weekly, manual) adds the
+  long variants, the tuner self-test and the tablebase checks with real Syzygy files (`tools/ci_tables.sh`, `tools/get_syzygy.sh`).
+- **Release** (`.github/workflows/release.yml`): the tag must be on `main`, the full CI runs first, the packaged engines are checked
+  on Linux and Windows, and the release is published only when every job passed. Actions moved to Node 24.
+- `build/build.sh` and `tools/build_candidates.sh` build in parallel (`BUILD_JOBS`, `JOBS`; the files are the same).
+- Windows unit test builds: the start loops of the concurrency tests call `SwitchToThread` (32 units on 4 processors took minutes).
+- `tests/t_smp.py` uses at most one thread per logical processor for its timing checks; `tests/_eng.py` looks up the default
+  engine only when asked; `tests/t_ks2.py` stops at once on an engine that is not a `-DKS2VERIFY` build.
 
 ### Test and match tools
 
-- **Thread units of the test builds print their own moves right:** in the single-thread test builds (`-DUNITTEST`) a unit k ≥ 1
-  printed the moves of its pv through `ob_move`, which decides the promotion letter from unit 0's board, so a piece moving to the
-  last rank from a square where unit 0's root position has a pawn got a letter (`h5h1n` for a rook move `h5h1`). Such a unit now
-  passes the piece from its own position (`ob_move_pc`, only in builds without Lazy SMP; the release build is unchanged, the
-  helpers of Lazy SMP print nothing). `tests/t_units.py` compared only the first pv move; it now also compares the whole info lines
-  of units 1, N/2 and N−1 with those of unit 0 (20 positions at depth 9), and a self-test build `-DUNITPVBREAK` (the old printing)
-  must fail it. The old code failed the new check (unit 1, position 11).
-- **`tests/match.py`:** a move that ends the game by the rules (mate, stalemate, insufficient material, repetition, fifty moves) is
-  scored by the rules before any adjudication. Before, the sixth ply of a ±700 run was adjudicated as a win even when that ply was a
-  stalemate or left insufficient material, and the ply cap scored a mate on its last ply as a draw. The cap is now 400 plies, as
-  documented (it was 401). `tools/spsa.py` and `tuner/gen_data.py` play their games through it.
-- **Default engine note:** `t_eval.py`, `t_mirror.py`, `t_stress.py`, `t_syzygy.py`, `t_tbroot.py`, `t_tbsearch.py`, `t_tbspeed.py`,
-  `t_ttage.py`, `t_vs_stockfish.py`, `tuner/check_eval.py`, `tuner/selftest.py` and `tuner/micro_tests.py` read `_eng.ENGINE` only
-  when no engine is given, so a run with an explicit engine prints no "no engine found" note in a checkout without a built default
-  engine (the cause of the false `t_ppairs.py` failure).
-- `t_pv.py`, `t_smp.py`, `t_timecontrol.py` and `t_uci.py` stop with one `ERROR` line and exit code 2 when the engine is missing
-  (before: a traceback); `smp_scale.py` without arguments prints its usage.
-- `tactics/tools/run_suite.py`: a solved position whose last PV head was wrong got a time to solution of 0 ms; it now gets the
-  time of the final move.
-- `tools/lint_scripts.sh` also checks `build/build.sh`, `tactics.sh` and `tools/build_testbuilds.bat`.
-- `tests/cand_matrix.py` reuses a finished match only when its record (`<name>_<seed>.meta`: the hashes of the candidate and the base,
-  `--tc`, `--games`) matches the current run. Before, a rebuilt candidate or base kept the results of the old binary under its new hash.
-- `tests/t_epd_play.py`: an illegal move counted as a held draw; illegal moves and engine failures are now failures in both kinds of
-  position, and an engine that dies no longer stops the whole run. The usage text described a win condition the script never used.
-- `tests/t_endgames.py`: the won classes (KQK, KRK, KBNK) no longer draw positions where the bare king takes a piece at once (a draw that
-  counted against the engine); an engine that dies counts as a failure instead of stopping the run.
+- New: `tests/prune_ab.py` (same tree, time to depth, pawn endings of a pruning change), `tests/t_matedist.py` (shortest mate found
+  under depth, movetime and a clock).
+- `tests/t_units.py` compares the whole info lines of three units with unit 0 (self-test `-DUNITPVBREAK`): a unit k ≥ 1 of the
+  `-DUNITTEST` builds printed a wrong promotion letter (`h5h1n` for a rook move); fixed (`ob_move_pc`, test builds only).
+- `tests/match.py`: a move that ends the game by the rules is scored by the rules before any adjudication; the ply cap is 400.
+- `tests/t_ttr50.py`: the kept-table check tests the rule itself (every mate either search reports fits the limit).
+- `tests/t_pv.py` accepts move number 1 again within a depth (an aspiration re-search); several scripts stop with one `ERROR`
+  line when the engine is missing and print no "no engine found" note when one is given.
+- `tactics/tools/run_suite.py`: time to solution of a position whose last PV head was wrong; `tests/cand_matrix.py` reuses a match
+  only when the hashes and settings match; `tests/t_epd_play.py` and `tests/t_endgames.py` count illegal moves and engine failures
+  as failures; `tools/lint_scripts.sh` checks more scripts.
 
 ### Tuner fixes
 
-- `apply_params.py` refreshes its backup `tuner/eval.asm.orig` when the source changed since its last in-place patch (it keeps the
-  SHA-256 of the file it wrote in `tuner/eval.asm.orig.written`). Before, the first backup was kept for good, and `--revert`
-  after a later tune could restore an outdated source.
-- `fit_init.py`, `fit_scale.py`, `fit_special.py` and `eg_report.py` take `model.K_TUNE` (2.876, the K of the E34 tables) as their
-  default `--k`, instead of 3.1544, the K of the tables before E33. `pairs_report.py` prints it for comparison.
-- `extract.py` stops with a message when the input gives no position (before: an `IndexError`); its usage text says that
-  `--min-pieces` also filters EPD input.
+- `apply_params.py` refreshes its backup `tuner/eval.asm.orig` when the source changed since its last patch (`--revert` could restore
+  an outdated source).
+- `fit_init.py`, `fit_scale.py`, `fit_special.py` and `eg_report.py` default to `model.K_TUNE` (2.876).
+- `extract.py` stops with a message when the input gives no position.
 
 ## 1.2 (2026-12-07)
 
