@@ -51,7 +51,8 @@ Principal Variation Search with iterative deepening and aspiration windows.
 - **Extensions:** check extension and singular extension of the TT move (with multi-cut).
 - **Move ordering:** TT move, captures by MVV-LVA plus capture history, split into good and bad by static exchange evaluation with a threshold that follows the capture history (bad captures after the quiet moves), killer moves, history with malus, continuation history (one and two plies back).
 - **Quiescence:** captures and promotions (a capture that loses at most about a third of a pawn by SEE is still searched), check evasions, SEE and delta pruning; the stand-pat value is the transposition-table score when its bound allows it.
-- **Pre-make pruning:** legality and "gives check" of a quiet move are decided from the bitboards before making it, so pruned moves are never made and unmade.
+- **Pre-make pruning:** legality and "gives check" of a quiet move are decided from the bitboards before making it, and so is the legality of every move at a node in check, so pruned and illegal moves are never made and unmade.
+- **Correction history:** the static evaluation is corrected per pawn structure by what the search has found for that structure in the current game.
 - **Endgame tablebases:** Syzygy WDL and DTZ tables of 3 to 5 men. The search probes positions right after a capture or a pawn move; in a root position of the tables the moves are ranked by DTZ, so won endings are converted under the fifty-move rule. The files are memory-mapped when `SyzygyPath` is set.
 
 #### Parallelism
@@ -74,8 +75,8 @@ Lazy SMP with up to 32 threads.
 A classical evaluation, tapered between middlegame and endgame:
 
 - **Base:** material and piece-square tables (incremental), mobility over a pin-aware mobility area, bishop pair, tempo.
-- **Piece-pair values:** every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, their colours and their relative position, kept incrementally (`EV_PAIRS`, on by default, bitboard build; the table is credited in [CREDITS.md](CREDITS.md)).
-- **Pawn structure:** doubled, isolated, supported and phalanx pawns, and a value for every pair of pawns (own and enemy) by their files and ranks (`EV_PPAIRS`, on by default, kept in a pawn cache).
+- **Piece pairs:** every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, their colours and their relative position, kept incrementally.
+- **Pawn structure:** doubled, isolated, supported and phalanx pawns, and a value for every pair of pawns (own and enemy) by their files and ranks, kept in a pawn cache.
 - **Passed pawns:** rank, king distances, file, free and defended path.
 - **Pieces:** rooks on open and semi-open files, knight outposts.
 - **King safety:** one king-safety term (attackers of the king ring and their weights, weak ring squares, safe and unsafe checks, flank attack and defence, pawn shelter and storm by castling side) with a quadratic danger, and open lines against the king (open files, storming pawns, rooks and queens on the files without a shelter pawn).
@@ -83,7 +84,7 @@ A classical evaluation, tapered between middlegame and endgame:
 - **Endgame scale factor:** drawish material, opposite-coloured bishops, wrong bishop, typical drawn single-pawn endings, rook endings, few pawns.
 - **Special endgame knowledge:** mating patterns against a bare king (including KBNK), a KPK bitbase built into the binary, KQ-KR, KR-KB and KR-KN.
 
-Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.3 million quiet positions, with the piece-pair values (`EV_PAIRS`) as a fixed part of the evaluation and the pawn-pair values (`EV_PPAIRS`) tuned with the other tables; the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
+Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.3 million quiet positions (the piece-pair values are fitted apart and held fixed in the tune); the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
 
 ### Building the Engine
 
@@ -169,7 +170,9 @@ Type moves like `e2e4` (promotion: `e7e8q`). Other commands:
 - `time <ms>`: the time per move.
 - `d`: shows the board.
 - `perft <n>`: move-generation count.
-- `eval`: the static evaluation.
+- `eval`: the static evaluation; `evalcfg`: the evaluation switches of the build (a bit mask).
+- `verify`: turns on or off a check of the incremental state after every move (exit code 2 on a mismatch).
+- `tbinfo`: the tablebase files found; `tbprobe` / `tbdtz`: the WDL value / the distance to zeroing of the current position; `tbraw`, `tbrawz <wdl>`: the raw table values.
 - `quit`: exits.
 
 Typing `uci` switches to UCI mode.
@@ -236,7 +239,8 @@ Iterative deepening ve aspiration window'larla Principal Variation Search.
 - **Uzatmalar:** şah uzatması ve TT hamlesinin singular uzatması (multi-cut ile).
 - **Hamle sıralama:** TT hamlesi; MVV-LVA ve capture history'ye göre sıralı, eşiği capture history'ye göre kayan static exchange evaluation ile iyi ve kötü olarak ayrılan taş almalar (kötü almalar sessiz hamlelerden sonra), killer hamleler, malus'lu history, continuation history (bir ve iki yarım hamle geriye).
 - **Quiescence:** taş almalar ve terfiler (SEE'ye göre en fazla bir piyonun yaklaşık üçte biri kadar kaybettiren bir alış da aranır), şahtan kaçışlar, SEE ve delta budaması; bound'u izin verdiğinde stand pat değeri transposition table skorudur.
-- **Hamle yapmadan budama:** sessiz bir hamlenin yasallığı ve şah çekip çekmediği, hamle yapılmadan bitboard'lardan belirlenir; böylece budanan hamleler hiç yapılıp geri alınmaz.
+- **Hamle yapmadan budama:** sessiz bir hamlenin yasallığı ve şah çekip çekmediği, şah altındaki bir düğümde ise her hamlenin yasallığı, hamle yapılmadan bitboard'lardan belirlenir; böylece budanan ve yasa dışı hamleler hiç yapılıp geri alınmaz.
+- **Düzeltme geçmişi (correction history):** statik değerlendirme, piyon yapısı başına, aramanın o oyunda aynı yapı için bulduğu sonuçlara göre düzeltilir.
 - **Oyun sonu tablebase'leri:** 3-5 taşlı Syzygy WDL ve DTZ tabloları. Arama, bir taş alma ya da piyon hamlesinden hemen sonraki pozisyonları tablolara sorar; kök pozisyon tablolardaysa hamleler DTZ'ye göre sıralanır, böylece kazanılmış oyun sonları 50 hamle kuralı içinde kazanılır. Dosyalar `SyzygyPath` verildiğinde belleğe eşlenir.
 
 #### Paralellik
@@ -259,8 +263,8 @@ Iterative deepening ve aspiration window'larla Principal Variation Search.
 Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir değerlendirme:
 
 - **Temel:** materyal ve taş-kare tabloları (artımlı), açmazları hesaba katan bir hareket alanında mobilite, fil çifti, tempo.
-- **Taş-çifti değerleri:** her taş çifti (piyon-piyon hariç), iki taşın türüne, renklerine ve göreli konumuna bağlı bir değer taşır; artımlı tutulur (`EV_PAIRS`, varsayılan olarak açık, bitboard derlemesi; tablo [CREDITS.md](CREDITS.md#türkçe) içinde anılmıştır).
-- **Piyon yapısı:** çift, izole, desteklenen ve yan yana (phalanx) piyonlar; ayrıca her piyon çifti (kendi ve rakip) için dikeylerine ve yatay sıralarına bağlı bir değer (`EV_PPAIRS`, varsayılan olarak açık, piyon önbelleğinde tutulur).
+- **Taş çiftleri:** her taş çifti (piyon-piyon hariç), iki taşın türüne, renklerine ve göreli konumuna bağlı bir değer taşır; artımlı tutulur.
+- **Piyon yapısı:** çift, izole, desteklenen ve yan yana (phalanx) piyonlar; ayrıca her piyon çifti (kendi ve rakip) için dikeylerine ve yatay sıralarına bağlı bir değer; piyon önbelleğinde tutulur.
 - **Geçer piyonlar:** yatay sıra, şah mesafeleri, dikey, serbest ve korunan yol.
 - **Taşlar:** açık ve yarı açık dikeylerde kaleler, at karakolları (outpost).
 - **Şah güvenliği:** karesel bir tehlike değeriyle tek bir şah güvenliği terimi (şah çevresine saldıran taşlar ve ağırlıkları, zayıf çevre kareleri, güvenli ve güvensiz şah çekmeler, kanat saldırısı ve savunması, rok tarafına göre piyon siperi ve fırtınası) ve şaha karşı açık hatlar (açık hatlar, fırtına piyonları, siper piyonu olmayan hatlardaki kale ve vezirler).
@@ -268,7 +272,7 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 - **Oyun sonu ölçek faktörü:** beraberliğe yakın materyal, zıt renkli filler, yanlış fil, tipik berabere tek piyonlu oyun sonları, kale oyun sonları, az piyon.
 - **Özel oyun sonu bilgisi:** yalnız şaha karşı mat kalıpları (KBNK dahil), binary'ye gömülü bir KPK bitbase'i, KQ-KR, KR-KB ve KR-KN.
 
-Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,3 milyon sessiz pozisyon üzerinde, taş-çifti değerleri (`EV_PAIRS`) değerlendirmenin sabit bir parçası olarak, piyon-çifti değerleri (`EV_PPAIRS`) diğer tablolarla birlikte ayarlandı; şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
+Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,3 milyon sessiz pozisyon üzerinde ayarlandı (taş-çifti değerleri ayrı uydurulur ve ayar sırasında sabit tutulur); şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
 
 ### Derleme
 
@@ -354,7 +358,9 @@ Hamleleri `e2e4` biçiminde yazın (terfi: `e7e8q`). Diğer komutlar:
 - `time <ms>`: hamle başına süre.
 - `d`: tahtayı gösterir.
 - `perft <n>`: hamle üretimi sayımı.
-- `eval`: statik değerlendirme.
+- `eval`: statik değerlendirme; `evalcfg`: derlemenin değerlendirme anahtarları (bit maskesi).
+- `verify`: her hamleden sonra artımlı durumun kontrolünü açar ya da kapatır (uyuşmazlıkta çıkış kodu 2).
+- `tbinfo`: bulunan tablebase dosyaları; `tbprobe` / `tbdtz`: mevcut pozisyonun WDL değeri / sıfırlamaya uzaklığı (DTZ); `tbraw`, `tbrawz <wdl>`: ham tablo değerleri.
 - `quit`: çıkış.
 
 `uci` yazıldığında motor UCI moduna geçer.
