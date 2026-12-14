@@ -636,6 +636,7 @@ Evaluation values are checked without a special build: `tuner/check_eval.py` (en
 | Time losses or moves that use too much of the clock | `TMCDBG`, `tests/t_tmclock.py` |
 | Eval differs between engine and tuner, or by colour | `tuner/check_eval.py`, `tests/t_eval.py` |
 | Eval differs after a move and its undo, or between the lazy and the immediate pair update | `tests/t_pairs.py`, `tests/t_perft.py` with `verify` |
+| Lower nps, or where the time of the search goes (hot functions, cache misses, branch mispredictions, top-down) | `tests/perf_profile.sh` (Linux, perf, a real machine; the search only, so a slower build shows where it lost the time) |
 
 ---
 

@@ -78,7 +78,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 ### Test and match tools
 
 - New: `tests/prune_ab.py` (same tree, time to depth, pawn endings of a pruning change), `tests/t_matedist.py` (shortest mate found
-  under depth, movetime and a clock).
+  under depth, movetime and a clock), `tests/perf_profile.sh` (a perf profile of the search alone: counters per node, top-down levels,
+  hash sizes and huge pages, hot functions).
 - `tests/t_units.py` compares the whole info lines of three units with unit 0 (self-test `-DUNITPVBREAK`): a unit k ≥ 1 of the
   `-DUNITTEST` builds printed a wrong promotion letter (`h5h1n` for a rook move); fixed (`ob_move_pc`, test builds only).
 - `tests/match.py`: a move that ends the game by the rules is scored by the rules before any adjudication; the ply cap is 400.

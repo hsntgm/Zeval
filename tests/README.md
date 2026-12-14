@@ -149,6 +149,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 
 | Script | Purpose |
 |---|---|
+| `perf_profile.sh` | *report* Linux hardware-counter profile (perf) of the search alone: counters per node, top-down levels 1–3, hash sizes and huge pages, hot functions, branch and cache-miss profiles. Shows where the time goes; `bench_ab.py` or `prune_ab.py ttd` decide a speed change. |
 | `bench.py` | *report* Nodes, time and nps of fixed-depth searches. |
 | `bench_ab.py` | Alternating speed comparison of two builds; fails above a 3 % slowdown or when the work differs. |
 | `prune_ab.py` | *report* A / B of a pruning change (docs, section 1.5): `same` (the same tree at a fixed depth), `ttd` (CPU time to depth, positions 41–60), `pawn` (pawn endings against a reference build). |
