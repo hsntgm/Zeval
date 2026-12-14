@@ -42,7 +42,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | `t_perft.py` | Move generation against python-chess (divide, 400 positions), plus the published perft totals of the six standard positions. |
 | `t_ttage.py` | 130 identical searches in one process give identical trees (regression test for the table age counter). |
 | `t_phash.py` | *build* Without the pawn cache (`-DEV_PHASH=0`; the default has it, with `EV_PPAIRS`), with the attack maps and with a 16-entry cache the evaluation searches the same trees as the default. |
-| `t_ppairs.py` | *build* `EV_PPAIRS` with random pawn-pair values written into a copy of the source: `check_eval.py` 0 mismatches with and without the pawn cache, colour mirror, the same tree with the cache of 2^13 and of 16 entries as without it; `-DPPBREAK=1..3` (three deliberate faults) must be caught. |
+| `t_ppairs.py` | *build* `EV_PPAIRS` with random pawn-pair values: `check_eval.py` 0 mismatches with and without the pawn cache, colour mirror, the same tree with every cache size; three faults (`-DPPBREAK=1..3`) must be caught. |
 
 ## UCI protocol and robustness
 
@@ -50,7 +50,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 |---|---|
 | `t_uci.py` | 78 protocol checks: handshake, options, whitespace, `position` variants, every `go` limit, `searchmoves`, stop / quit / EOF, Hash, Clear Hash. |
 | `t_pv.py` | Format and range of every info line, legality of the whole PV, bestmove = PV[0], ponder = PV[1], mate distances, currmove, hashfull. |
-| `t_matedist.py` | Report (not a gate): random endgames with a forced mate in 1 or 2 moves; the share of searches that announce the shortest mate with a correct first move, a longer mate or no mate, under `go depth`, `go movetime` and a game clock, split into quiet and forcing key moves (python-chess reference). Exit 1 only for an unsound answer. |
+| `t_matedist.py` | Report (not a gate): random endgames with a forced mate in 1 or 2; how often the shortest mate with a correct first move is announced under `go depth`, `go movetime` and a clock (python-chess reference). Exit 1 only for an unsound answer. |
 | `t_robust.py` | Commands queued behind a running search, `go infinite` waits for `stop`, a 1160-ply move list, console-mode repetition draw, malformed FEN. |
 | `t_memsafety.py` | Game history beyond the undo stack, an absurd perft depth, malformed en-passant fields and 300 malformed FEN strings: no crash. |
 | `t_stress.py` | 200 random positions with short searches: a legal bestmove, the position unchanged afterwards, latency. |
@@ -110,8 +110,8 @@ probe that changes the position stops it (exit code 20).
 | `t_ttrace.py` | *build* Threads hammering one table never read a torn entry (lock-free scheme); the old scheme is shown to fail. |
 | `t_ttfuzz.py` | *build* With random moves in every table hit, no illegal move is ever played or announced as ponder. |
 | `t_hugepage.py` | Linux: the table is 2 MB aligned and backed by huge pages; resizing leaks no memory. |
-| `t_rootinfo.py` | *build* `ROOT_INFO`: the default answers a single legal move under a time limit at once without an info line; with `ROOT_INFO` 1 it is searched, under a clock for at most `ROOT1_MS` (also with `ROOT1_MS` 200), with `go movetime` and a plain `go` for their whole time, with info lines whose pv starts with the move and the same bestmove; checkmate and stalemate print `info depth 0 score mate 0` / `score cp 0`; the golden search is unchanged. |
-| `t_ttr50.py` | *build* `TT_R50`: every golden reference is reproduced with it on; a `TTR50VERIFY` build (also with `R50MATE` 0 and `SYZYGY` 1) searches mate positions at counter 0 and then, with the table kept, at counters around their limit: no decision differs from the recomputation, both edges (slack 0 kept, −1 dropped) occur, every mate reported with the kept table and by a fresh engine fits the counter. `--tb DIR`: the same for tablebase scores, whose lines never pass a fifty-move draw, and every decided score at counters 96 / 99 of pawnless 6-men positions has the sign of the true value (a search to the end of the counter); a build without `TT_R50` gets some wrong. |
+| `t_rootinfo.py` | *build* `ROOT_INFO`: the default answers a single legal move at once; with `ROOT_INFO` 1 it is searched (at most `ROOT1_MS` under a clock, the whole time of `go movetime`) with the same bestmove; checkmate and stalemate print their depth-0 lines; the golden search is unchanged. |
+| `t_ttr50.py` | *build* `TT_R50`: every golden reference is reproduced with it on; a `TTR50VERIFY` build searches mate positions at counters around their fifty-move limit with the table kept: no decision differs from the recomputation, both edges occur, every reported mate fits the counter. `--tb DIR`: the same for tablebase scores, and decided scores at counters 96 / 99 of pawnless 6-men positions have the sign of the true value. |
 
 ## Diagnostics with special builds
 
@@ -121,14 +121,14 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 |---|---|
 | `t_see.py` | Static exchange evaluation against an independent python-chess reference. |
 | `t_ppverify.py` | The pre-make legality and check test against make / unmake (the king steps of `PPKING` and the line filters of `PPFAST` included; `-DPPKING=0` / `-DPPFAST=0` without them); `--selftest` builds broken variants. |
-| `t_lmpskip.py` | `LMPSKIP` (it changes the tree, so no same-tree check): `LMPSKIPVERIFY` (the moves the pass would drop = the moves the pruning drops one by one, exit 26), `STAGEVERIFY` with the real pass (every move of the list picked or dropped once), `MCNTVERIFY` with and without `LMPSKIP` (the move count against the legal moves of the list, exit 27); `--selftest` builds ten broken variants. |
-| `t_evpre.py` | `ev_ok` of `EVPRE` against the make at every move of a node in check (`EVPREVERIFY`, exit 25) on random positions, a third of them in check; the same node count and best move as `EVPRE=0`; `--selftest` builds seven broken variants. |
+| `t_lmpskip.py` | `LMPSKIP` (it changes the tree): `LMPSKIPVERIFY` (the moves the pass drops = the moves the pruning drops one by one, exit 26), `STAGEVERIFY` (every move picked or dropped once) and `MCNTVERIFY` (the move count, exit 27); `--selftest` builds ten broken variants. |
+| `t_evpre.py` | `ev_ok` of `EVPRE` against the make at every move of a node in check (`EVPREVERIFY`, exit 25); the same search as `EVPRE=0`; `--selftest` builds seven broken variants. |
 | `t_singular.py` | Rules and counters of the singular-extension exclusion search. |
 | `t_ttfirst.py` | `TTFIRST` alone (`-DSTAGED=0`, with `-DEV_SCMG=0`): eager build = `golden_depth8_nostaged.json`, `tt_pseudo` against `gen` (bit flips and random values), garbage TT moves, lazy build = `golden_depth8_ttfirst.json`; `--selftest` builds 12 broken validators. |
 | `t_staged.py` | `STAGED` (the default): golden reproduced, every move of a staged node picked exactly once (`-DSTAGEVERIFY`), garbage killers and TT moves; `--selftest` builds 5 broken versions. |
 | `t_seereuse.py` | `CAPIDX` / `QSSEE`: golden reproduced bit for bit (also with `STAGED` 0 and with `TTFIRST` alone), every capture that `score_moves` marks as losing is refused by `see_ge` too (`-DQSSEEVERIFY`); `--selftest` builds 2 broken marks. |
 | `t_scmg.py` | `EV_SCMG` (the default): the model reproduces the engine with the switch (`check_eval.py --endgame`; `HWPOPCNT` 2 and 0), positions with full material keep their eval, `-DSFASTVERIFY` with the switch; `--selftest` builds 3 broken factors. |
-| `t_pairs.py` | *build* `EV_PAIRS` (on by default) with `PAIRS_LAZY`: roots whose last move is each of 85 move classes (mover x captured x colour, castling, en passant, promotions, lazy after immediate and the reverse), two position commands with nothing between them, a game past the history limit; console eval and the search of the lazy build equal `-DPAIRS_LAZY=0`, perft with `verify`, and a `-DPAIRVERIFY` build (block with the pending sum added == `recompute_all` after every make, unmake, null move and at eval; exit code 22) searches every root, in every helper unit and with `Threads`; the self-test builds 8 faults (`-DPAIRBREAK=1..8`) that must be stopped. `--quick` about 2 minutes, `--syzygy DIR` adds probes (`-DTBVERIFY`). |
+| `t_pairs.py` | *build* `EV_PAIRS` with `PAIRS_LAZY`: roots that end with each of 85 move classes, repeated position commands, a game past the history limit; the lazy build equals `-DPAIRS_LAZY=0`; a `-DPAIRVERIFY` build (exit 22) searches every root, also in helper units; eight faults (`-DPAIRBREAK=1..8`) must be stopped. `--quick` about 2 minutes, `--syzygy DIR` adds probes. |
 | `t_evspeed.py` | `EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN` (on by default): golden reproduced, the same eval as all three off on random, endgame-class and king-line positions (`HWPOPCNT` 2 and 0, other constants of scale rule 6), `ev_scale` agrees wherever the fast path takes 64 (`-DSFASTVERIFY`); `--selftest` builds 10 broken versions. |
 | `t_ordering.py` | *report* Move-ordering statistics, optionally against a reference (`ordering_ref_*.json`) or a second build; `--gate` makes it a check. |
 | `t_tune.py` | `-DTUNE`: every read of the option table is marked (`TUSE`), and `uci` declares the options `T<n>` the build uses, with their current values. |
@@ -151,7 +151,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 |---|---|
 | `bench.py` | *report* Nodes, time and nps of fixed-depth searches. |
 | `bench_ab.py` | Alternating speed comparison of two builds; fails above a 3 % slowdown or when the work differs. |
-| `prune_ab.py` | *report* A / B of a pruning change (docs, section 1.5): `same` (the same tree at a fixed depth; `ci_invariants.sh` runs it for the speed-only switches), `ttd` (CPU time to depth, interleaved runs, positions 41–60), `pawn` (pawn endings against a reference build). |
+| `prune_ab.py` | *report* A / B of a pruning change (docs, section 1.5): `same` (the same tree at a fixed depth), `ttd` (CPU time to depth, positions 41–60), `pawn` (pawn endings against a reference build). |
 | `smp_scale.py` | *report* nps and time to depth for several thread counts. |
 | `smoke_switches.py` | Legal moves and a clean exit for a build with some switch changed. |
 | `threads_proxy.py` | Runs another test script with several search threads. |

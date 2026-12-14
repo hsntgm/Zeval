@@ -74,7 +74,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 |---|---|
 | `build-and-test` | Both executables; the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
-| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check with its own instrumented build (thread units, Lazy SMP, the lock-free table, move ordering, SEE, pre-make pruning, the same tree with the speed-only switches `PREPRUNE`, `SEE_PQD` and `PAIRS_LAZY` off, singular extension, time curve, `TT_R50`, all golden references, king safety, evaluation speed switches, the lazy pair sum (`t_pairs.py --quick`), the pawn pairs (`t_ppairs.py`), the decided band) |
+| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check that builds its own instrumented engine, all golden references and the same-tree checks of the speed-only switches |
 | `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py` |
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 
@@ -117,11 +117,9 @@ sh tools/package_release.sh 1.2 [OUTDIR]          # OUTDIR default: release/
 - The version must match the engine's identity: the script runs `check_version.sh` first.
 - A full run builds the release engine, the four test builds and every candidate (in parallel, see `build_candidates.sh`).
   It takes about 15 to 30 minutes.
-- The release workflow (`.github/workflows/release.yml`) runs when a version tag on `main` is pushed: it checks the tag
-  (`check_version.sh`, the release notes, the tag on `main`), runs the full CI (below), runs this script, checks the packaged
-  engines on Linux and Windows (checksums, `uci`, a search; on Windows `verify.bat`, `verify_units.bat` and `verify_smp.bat`
-  with the test kit, and every candidate exe starts) and only then publishes the release. A manual run of the workflow
-  (Actions, "Run workflow", with the version the source carries) rehearses every step but the publication, on any branch.
+- The release workflow (`.github/workflows/release.yml`) runs when a version tag on `main` is pushed: it checks the tag, runs the
+  full CI and this script, checks the packaged engines on Linux and Windows, and only then publishes the release. A manual run
+  rehearses every step but the publication.
 
 ### lint_scripts.sh
 
@@ -166,11 +164,9 @@ Run it only when the magic scheme or the record layout changes, or to check the 
 python3 tools/gen_pairs.py WEIGHTS.w SCALE --pct 70 --write src/eval.asm
 ```
 
-Replaces the block between `;;PAIRS-BEGIN` and `;;PAIRS-END` in `src/eval.asm` (`pairs_pf`, 17,280 `int16`: kind × type × type ×
-120 relative-position buckets × mg / eg) with the weights of a piece-pair fit, rounded to integers. `WEIGHTS.w` holds the float64
-weights of the fitter (scheme 2, no pawn-pawn pairs; the fit and its data are credited in `CREDITS.md`),
-`SCALE` the factor between Zeval centipawns and the units the weights were fitted in, `--pct` the strength of the table. Unused
-combinations and the zero offset are set to 0. Without `--write` the block is printed.
+Replaces the block between `;;PAIRS-BEGIN` and `;;PAIRS-END` in `src/eval.asm` (`pairs_pf`) with the weights of a piece-pair fit
+(`WEIGHTS.w`, float64; the fit is credited in `CREDITS.md`), scaled by `SCALE` (fit units to centipawns) and `--pct`, rounded. Without
+`--write` the block is printed.
 
 ### gen_kpk.py
 

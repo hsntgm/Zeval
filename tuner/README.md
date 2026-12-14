@@ -350,88 +350,42 @@ A term that is a product of two features cannot be tuned directly. Express it as
 
 ## Piece-pair values (`EV_PAIRS`)
 
-`EV_PAIRS` is on in the default build, so the default switches of the tuner include the pair offset; a build or an extraction with `-DEV_PAIRS=0` /
-`--switches EV_PAIRS=0` leaves it out (the tables of `src/eval.asm` are tuned for it on). The piece-pair values (`src/eval.asm`, `pairs_pf`) are a fixed offset in `mgsc` / `egsc`, like the `EV_KS2` offset: the tuner does not tune the
-table, it tunes the other parameters on an eval that contains it. `model.pair_offset` (numpy; `pair_offset_ref` is the plain-loop definition)
-computes it from the table in `src/eval.asm`, `fen_features` stores it in `Features.po`, and `eval_sums` / `int_eval` add it, so the scale
-factor `sf`, the strong side, `fit_scale.py`, `fit_init.py` and `check_eval.py` all see the same eval as the engine.
+`EV_PAIRS` is on in the default build, so the tuner's default switches include the pair offset (`-DEV_PAIRS=0` /
+`--switches EV_PAIRS=0` leaves it out; the tables of `src/eval.asm` are tuned for it on). The table `pairs_pf` is not tuned: like the
+`EV_KS2` offset it is a fixed offset in `mgsc` / `egsc`, and the tuner tunes the other parameters on an eval that contains it.
+`model.pair_offset` computes it (`pair_offset_ref` is the plain-loop definition), so `eval_sums`, `int_eval`, `fit_scale.py`,
+`fit_init.py` and `check_eval.py` see the same eval as the engine; `apply_params.py` never touches `pairs_pf`.
 
-- `extract.py` (default switches, or the engine's `evalcfg` mask) stores the offset as `pmg` / `peg` in the `.npz`; `tune.load` refuses a
-  file whose switches have `EV_PAIRS` on but which has no offset (an `.npz` from before the pair values: extract it again). Extraction takes about 10 % longer.
-- `tune.Data.off` = the `EV_KS2` offset + the pair offset (`Data.off_po` is the pair part). `scores()`, `scale_to` and the `--norm-scale`
-  reference therefore include the pairs: `--norm-scale asm` means the mean|eval| of the START tables **with** the pair table. For a
-  game-tested scale reference give the number (`--norm-scale CP`) measured on the engine build the search margins were tuned with.
-- `tune.py` prints the start validation loss with and without the pair table (same K).
-- K is fitted on the start eval (tables + pairs) unless `--k` is given. `fit_scale.py`, `fit_init.py`, `fit_special.py` and `eg_report.py`
-  take a fixed K: by default `model.K_TUNE` (2.876, the K that `tune.py` fitted on the start tables of the E34 retune; set it to the K of the
-  next retune). The prior pulls the parameters towards the START tables.
-- `fit_scale.py` / `fit_init.py` take the switches from `--engine` (`evalcfg`): use an engine built with the same switches as the data (the default build has `EV_PAIRS` on). Their `--cache` files record the
-  switches; a cache made with other switches is refused (delete it).
-- `model.load_cfg` reads the defaults of `src/eval.asm` and `src/p1_data.asm` (where `EV_PAIRS` is defined). `micro_tests.py` passes the
-  engine's switches to the extraction it runs, `selftest.py` takes them from the engine.
-- `extract.py --cache-dir DIR` keeps the features of every chunk of 20000 EPD lines (keyed by the lines, the switches and the model code): an
-  interrupted extraction resumes, and `--sources` files that share chunks (a `--limit` that is a multiple of 20000, another source order) do not
-  extract them twice. The output is identical to a run without it.
-- `pairs_report.py DATA.npz` (a pair-switch feature set) prints the loss with and without the pair table, per source (own `game=` groups and
-  external), with a game-bootstrap interval, and a scan of `eval = linear + alpha * pairs`. Result data measures quiet positions: the pair table
-  made the Texel loss worse (alpha about 0.25 fits best) although it won Elo in games, so the loss is not the judge of the table.
-- A pair offset is data of the position, not of the tables: the apply step (`apply_params.py`) never touches `pairs_pf`.
-- **A retune with the pair offset moves the threat terms.** The pair table holds the geometry of an attacked piece, so `thr_minor`, `thr_rook` and
-  `threat_pawn` shrink (E33: `thr_minor[4]` mg 31 → −49 and `threat_pawn` mg 14 → −55 on 196,381 positions; with `--bootstrap 30`
-  both are > 5 sd). The same tune with `pmg` / `peg` set to zero leaves them within 1 sd and finds nothing in the old tables (rounded loss change
-  +0.00005 against −0.0020 with the offset). A large move of these terms in a pair build is the double count being undone, not over-fit; the
-  eg parts of the queen threats moved most (`thr_minor[4]` eg 8 → −76) and have the larger bootstrap sd (8 against 4.5 for the mg part): a larger prior keeps them closer.
-- Reading the output of such a run: the `K refitted` line falls (−8.8 % in E33, −1.0 % without the pair part), because the pair part adds spread
-  (rms 45 cp on the data) that the labels reward only partly, so judge the scale by mean |eval|. The `coverage` line counts terms the configuration
-  does not read (E33: 294 of 420: `mob` with `EV_PINS`, `king` / `kdanger` with `EV_KS2`, and every switch that is off): they only change by
-  the `--norm-scale` factor. Run `pairs_report.py` first: on result data from other engines the table is worse at alpha 1 (alpha 0.25 fits best,
-  196,381 positions of depth-12 games) and on own self-play it helps (start loss 0.058169 → 0.057134 on the E33 mix).
+- `extract.py` stores the offset as `pmg` / `peg`; `tune.load` refuses a pair-switch file without it (extract it again).
+  `--cache-dir DIR` caches the features per chunk of 20000 lines, so an interrupted extraction resumes.
+- `tune.Data.off` = the `EV_KS2` offset + the pair offset, so `scores()` and `--norm-scale asm` include the pairs. K is fitted on
+  the start eval unless `--k` is given; `fit_scale.py`, `fit_init.py`, `fit_special.py` and `eg_report.py` default to `model.K_TUNE`
+  (the K of the last retune; update it after the next one).
+- `fit_scale.py` / `fit_init.py` take the switches from `--engine`; their `--cache` files record the switches and refuse others.
+- `pairs_report.py DATA.npz` prints the loss with and without the pair table per source. The Texel loss is not the judge of the table:
+  on result data it fits best at a fraction of its strength although it wins Elo in games.
+- A retune with the pair offset moves the threat terms (`thr_minor`, `thr_rook`, `threat_pawn`) a long way: the pair table already holds
+  the geometry of an attacked piece, so this is the double count being undone, not over-fit. The refitted K falls too (the pairs add
+  spread that the labels reward only partly): judge the scale by mean |eval|.
 
 ## Pawn-pair values (`EV_PPAIRS`)
 
-### The offline check
-
-The piece-pair table has no pawn-pawn pairs: its key, the relative position of the two pieces, would let two enemy pawns cancel, and the
-fitter that made it left them out. `pp_report.py` measures, before any engine code, whether a pawn-pair table would add to the current
-evaluation, in two layouts, each slot with an mg and an eg value, fitted on the training games on top of the current evaluation (K fixed):
-layout 1, 196 slots (own / enemy partner, file difference 0 / 1, rank 2 .. 7 of the pawn seen from its side, rank difference −3 .. +3);
-layout 2, 942 slots (every pawn pair of the board: file difference 0, 1, 2 or more, the ranks of both pawns, the files folded by the
-left-right mirror). It compares the fits on the validation games, with a
-game bootstrap, for all positions and for each source file apart: A the four pawn-structure terms of the model refitted alone (the
-control), B / D the table of layout 1 / 2 alone, C / E the table with those terms. The gain of a layout is C − A or E − A.
+The piece-pair table has no pawn-pawn pairs. `pp_report.py` measures, before any engine code, whether a pawn-pair table would add to
+the current evaluation: it fits two layouts (layout 1: 196 slots of adjacent files; layout 2: 942 slots, every pawn pair by file
+difference 0 / 1 / 2 / 3+ and both ranks, the files folded) on top of the evaluation and compares them on the validation games with
+the four pawn-structure terms refitted alone (game bootstrap, per source file).
 
 ```sh
 python3 tuner/extract.py tuner/data/pp.npz --sources tuner/data/pp.csv --pawns --cache-dir tuner/data/cache_pp
-python3 tuner/pp_report.py tuner/data/pp.npz --out tuner/data/pp.json        # --layout 1 / 2 / both, --max-n 2000000, --l2 to regularise more
+python3 tuner/pp_report.py tuner/data/pp.npz --out tuner/data/pp.json        # --layout 1 / 2 / both, --l2 to regularise more
 python3 tuner/pp_report.py --selftest                                         # the vectorised features against the plain definition
 ```
 
-A gain that is negative with an interval that excludes 0 on the own games as well as on the other sources is a reason to write the
-term (section "Adding an evaluation term"); for scale, the E33 retune moved the validation loss by −0.00073. Soft labels (a reference
-engine's evaluation, `sf_soft_*.epd`) and game results are different targets, so the sources are read apart; the soft-label file has
-`game=` tags too, which is why the report splits by file and not by `game=` groups.
-
-The run on the E33 mix (2.0 million positions, 100,278 for validation; `--layout both`, then `--layout 2` with `--l2 10` and `--l2 100`):
-
-| Fit | L2 | Validation loss change, all | own games | Largest value |
-|---|---|---|---|---|
-| A: the four pawn terms refitted | 1 | −0.000002 | −0.000010 | – |
-| C − A: layout 1 | 1 | −0.000279 | +0.000025 | 131 cp |
-| E − A: layout 2 | 1 | −0.000550 | +0.000175 | 52 cp |
-| E − A: layout 2 | 10 | −0.000543 | +0.000084 | 39 cp |
-| E − A: layout 2 | 100 | −0.000488 | −0.000044 | 16 cp |
-
-The own-game intervals include 0 in every row; with L2 100 the gain of layout 2 is significant on 4 of the 6 sources. Layout 2 is the
-term `EV_PPAIRS` (E34).
-
-### The term `EV_PPAIRS`
-
-`ppairs` (942 entries, the last term of `TERMS`) counts the layout-2 slots of every pair of own pawns and every pair (own pawn, enemy pawn),
-for each side in its own frame, White − Black (`side_terms`; the slot functions `pp_slot_own` / `pp_slot_enemy`, the 64 × 64 tables
-`PP_OWN` / `PP_EN`, readable names `pp_slot_name`). A pair of an own and an enemy pawn is counted by both sides, so only the difference of
-its two slots acts; the 36 slots whose two views fall together are always 0 (`PP_NULL`, never free). The values are in `ppv` of
-`src/eval.asm` (one `SC` line per slot with its name; `apply_params.py` writes it), which `init_ppairs` expands into `ppt`. The switch is on
-by default, so an extraction counts the pairs without `--switches`. The tables of the source come from the E34 tune:
+A gain whose interval excludes 0 is a reason to write the term (section "Adding an evaluation term"). Layout 2 became the term
+`EV_PPAIRS` (E34): `ppairs`, the last entry of `TERMS`, counts the slots of every pair of own pawns and every pair (own pawn, enemy
+pawn) for each side in its own frame (`pp_slot_own` / `pp_slot_enemy`); an own-enemy pair is counted by both sides, so the 36 slots
+whose two views fall together are always 0 (`PP_NULL`). The values are in `ppv` of `src/eval.asm` (`apply_params.py` writes it). The
+switch is on by default; the tables of the source come from the E34 tune:
 
 ```sh
 python3 tuner/extract.py tuner/data/mix45pp.npz --sources tuner/data/mix45.csv --cache-dir tuner/data/cache_pp1
@@ -439,9 +393,5 @@ python3 tuner/tune.py tuner/data/mix45pp.npz --out tuner/data/pE34.json --free p
 python3 tuner/apply_params.py tuner/data/pE34.json                                     # in place; then build, check_eval.py, tests/t_ppairs.py
 ```
 
-No `--k`: K is fitted on the start evaluation (2.876 on the E33 tables; 3.1544 was the K of the tables before E33, and a K that is too
-large makes the free values shrink the evaluation). Prior 100 was chosen (300: −0.000627 against −0.000736 for the rounded tables).
-With only the pawn-pair values free (`--free ppairs`, no `--norm-scale`) the validation loss moves by −0.000554 (95 % [−0.000624,
-−0.000485]); with all tables free by −0.000736 (95 % [−0.000810, −0.000661]): the other tables move with the pairs, the pawn PST most
-(d5 mg 85 → 25). The tables are tuned for `EV_PPAIRS=1`, as those of E33 were for `EV_PAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them
-without the pairs. `tests/t_ppairs.py` checks the engine against the model with random values, so that every slot is tested.
+No `--k`: K is fitted on the start evaluation (a K that is too large makes the free values shrink the evaluation). The tables are
+tuned for `EV_PPAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them without the pairs.
