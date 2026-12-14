@@ -63,7 +63,7 @@ if want search; then  # search and move generation invariants
   run b_ppvk     sh tests/build1.sh "$B/zeval_ppvk" -DPPVERIFY
   run b_ppvf     sh tests/build1.sh "$B/zeval_ppvf" -DPPVERIFY -DPPFAST=0
   run b_lmps     sh tests/build1.sh "$B/zeval_lmps"
-  run b_corrx    sh tests/build1.sh "$B/zeval_corrx" -DCORR_X=3
+  run b_corrx    sh tests/build1.sh "$B/zeval_corrx" -DCORR_X=0
   run b_see      sh tests/build1.sh "$B/zeval_see" -DSEETEST
   run b_se       sh tests/build1.sh "$B/zeval_se" -DSING=2 -DSEVERIFY -DSESTAT
   run b_tmc      sh tests/build1.sh "$B/zeval_tmc" -DTMCDBG
@@ -78,7 +78,7 @@ if want search; then  # search and move generation invariants
   run evpre      python3 tests/t_evpre.py
   run lmpskip    python3 tests/t_lmpskip.py --random 150 --golden 30   # LMPSKIP: predicted = dropped, every move once, the move count
   run lmps_smoke python3 tests/smoke_switches.py "$B/zeval_lmps" 100 0 clock   # LMPSKIP under a clock: legal moves, exit code 0
-  run corrx_smoke python3 tests/smoke_switches.py "$B/zeval_corrx" 100 0 clock   # CORR_X 3 (all correction tables): legal moves, exit code 0
+  run corrx_smoke python3 tests/smoke_switches.py "$B/zeval_corrx" 100 0 clock   # CORR_X 0 (the pawn correction table only): legal moves, exit code 0
   run see        python3 tests/t_see.py "$B/zeval_see"
   run singular   python3 tests/t_singular.py "$B/zeval_se"
   run tmcurve    python3 tests/t_tmcurve.py "$B/zeval_tmc"

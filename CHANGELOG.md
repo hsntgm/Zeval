@@ -43,10 +43,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - **`LMPSKIP`** (on by default; `S10_NOLMPSKIP`; it changes the tree): once the LMP count of a node is reached, the rest of the move
   list is passed once and every quiet move that `pp_ok` decides is dropped there. With `EVPRE` and `PPKING`: +11.7 ± 8.1 Elo at
   10+0.1 (SPRT [−3, +1] H1). Test builds `LMPSKIPVERIFY` and `MCNTVERIFY`, test `tests/t_lmpskip.py`.
-- **More correction tables** (`CORR_X`, off; candidates `E35` .. `E38`): next to the pawn table of `EV_CORR`, one table by the
-  knights and bishops of both sides (`CORR_X` 1) and one each by the other pieces of White and of Black (2; 3 = all). The entries
-  add up (at most `CORR_TOT` 32 cp) and learn the same error at the rate 2^−`CORR_RSX`. `E37` (all three): SPRT [−4, 2] at 10+0.1
-  H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152). Off with `BB` 0.
+- **More correction tables** (`CORR_X`, on by default, 3; `E37_NOCORRX` turns them off): next to the pawn table of `EV_CORR`, one
+  table by the knights and bishops of both sides (bit 0) and one each by the other pieces of White and of Black (bit 1). The entries
+  add up (at most `CORR_TOT` 32 cp) and learn the same error at the rate 2^−`CORR_RSX`. About +10 Elo: SPRT [−4, 2] at 10+0.1 H1 on
+  two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152). The golden references were recorded again. Off with `BB` 0.
 - **Pawn correction history** (`EV_CORR`, on by default, `CORR_RS` 3; `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower):
   the difference between the search result and the static eval is learnt per pawn structure and added to the eval (at most `CORR_CAP` 16
   cp). About +10 Elo: SPRT [0, 4] at 10+0.1 H1 in two runs (+14.4 ± 8.0, 2034 games; +12.1 ± 7.2, 2534). Before it was made the default

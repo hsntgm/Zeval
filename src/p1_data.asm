@@ -457,12 +457,12 @@ section .bss  align=64
 %endif
 %define CORR_LIMIT (CORR_CAP * 256)  ; entry bound in 1/256 cp (int16)
 %define CORR_BMAX (CORR_LIMIT / 4)   ; update bound
-; ---- CORR_X (default 0; needs EV_CORR; 0 with BB 0): more correction tables, each [side to move][2^CORR_BITS] int16 like the pawn table, indexed by a hash of the
+; ---- CORR_X (default 3; 0 = the pawn table only; needs EV_CORR; 0 with BB 0): more correction tables, each [side to move][2^CORR_BITS] int16 like the pawn table, indexed by a hash of the
 ; ----   placement of other pieces, summed with the pawn entry (the total at most CORR_TOT cp), every table updated with the same error (search result - the
 ; ----   eval the search used), at the rate 2^-CORR_RSX.  Bit 0 = minor pieces (knights and bishops of both sides), bit 1 = the other pieces of White and
 ; ----   of Black (two tables: knights, bishops, rooks, queens and the king of that side).  Candidates E35 .. E38.
 %ifndef CORR_X
-%define CORR_X 0
+%define CORR_X 3
 %endif
 %ifndef CORR_RSX
 %define CORR_RSX 4

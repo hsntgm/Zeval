@@ -52,7 +52,7 @@ Principal Variation Search with iterative deepening and aspiration windows.
 - **Move ordering:** TT move, captures by MVV-LVA plus capture history, split into good and bad by static exchange evaluation with a threshold that follows the capture history (bad captures after the quiet moves), killer moves, history with malus, continuation history (one and two plies back).
 - **Quiescence:** captures and promotions (a capture that loses at most about a third of a pawn by SEE is still searched), check evasions, SEE and delta pruning; the stand-pat value is the transposition-table score when its bound allows it.
 - **Pre-make pruning:** legality and "gives check" of a quiet move are decided from the bitboards before making it, and so is the legality of every move at a node in check, so pruned and illegal moves are never made and unmade.
-- **Correction history:** the static evaluation is corrected per pawn structure by what the search has found for that structure in the current game.
+- **Correction history:** the static evaluation is corrected per pawn structure and per placement of the pieces by what the search has found for them in the current game.
 - **Endgame tablebases:** Syzygy WDL and DTZ tables of 3 to 5 men. The search probes positions right after a capture or a pawn move; in a root position of the tables the moves are ranked by DTZ, so won endings are converted under the fifty-move rule. The files are memory-mapped when `SyzygyPath` is set.
 
 #### Parallelism
@@ -240,7 +240,7 @@ Iterative deepening ve aspiration window'larla Principal Variation Search.
 - **Hamle sıralama:** TT hamlesi; MVV-LVA ve capture history'ye göre sıralı, eşiği capture history'ye göre kayan static exchange evaluation ile iyi ve kötü olarak ayrılan taş almalar (kötü almalar sessiz hamlelerden sonra), killer hamleler, malus'lu history, continuation history (bir ve iki yarım hamle geriye).
 - **Quiescence:** taş almalar ve terfiler (SEE'ye göre en fazla bir piyonun yaklaşık üçte biri kadar kaybettiren bir alış da aranır), şahtan kaçışlar, SEE ve delta budaması; bound'u izin verdiğinde stand pat değeri transposition table skorudur.
 - **Hamle yapmadan budama:** sessiz bir hamlenin yasallığı ve şah çekip çekmediği, şah altındaki bir düğümde ise her hamlenin yasallığı, hamle yapılmadan bitboard'lardan belirlenir; böylece budanan ve yasa dışı hamleler hiç yapılıp geri alınmaz.
-- **Düzeltme geçmişi (correction history):** statik değerlendirme, piyon yapısı başına, aramanın o oyunda aynı yapı için bulduğu sonuçlara göre düzeltilir.
+- **Düzeltme geçmişi (correction history):** statik değerlendirme, piyon yapısına ve taşların yerleşimine göre, aramanın o oyunda bunlar için bulduğu sonuçlarla düzeltilir.
 - **Oyun sonu tablebase'leri:** 3-5 taşlı Syzygy WDL ve DTZ tabloları. Arama, bir taş alma ya da piyon hamlesinden hemen sonraki pozisyonları tablolara sorar; kök pozisyon tablolardaysa hamleler DTZ'ye göre sıralanır, böylece kazanılmış oyun sonları 50 hamle kuralı içinde kazanılır. Dosyalar `SyzygyPath` verildiğinde belleğe eşlenir.
 
 #### Paralellik
