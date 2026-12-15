@@ -4,6 +4,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## 1.3 (2026-12-15)
 
+Against 1.2: about +120 Elo; against 1.1: about +155 Elo; against 1.0: about +190 Elo.
+
 ### Evaluation
 
 - **Piece-pair values** (`EV_PAIRS`, on by default; ablation `X29_NOPAIRS`): every pair of pieces except pawn-pawn gets a value by
