@@ -309,7 +309,8 @@ sec_topdown() {
     info "frontend_bound -> fetch_latency (icache_misses, itlb_misses, branch_resteers, dsb_switches, lcp, ms_switches) or"
     info "fetch_bandwidth (mite, dsb); bad_speculation -> branch_mispredicts or machine_clears; backend_bound -> memory_bound or"
     info "core_bound; retiring -> light / heavy operations.  Levels 1 and 2 are percent of the pipeline slots and add up to their"
-    info "parent; the memory items of level 3 (l1 / l2 / l3 / dram / store bound) are percent of the cycles and need not add up."
+    info "parent; the level 3 items of the frontend (mite, dsb, icache / itlb misses, branch_resteers, dsb_switches, lcp, ms_switches) and of"
+    info "the backend (l1 / l2 / l3 / dram / store bound) are percent of the cycles, not of the slots: they need not add up to their parent."
 }
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
