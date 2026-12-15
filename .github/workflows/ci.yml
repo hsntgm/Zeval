@@ -64,6 +64,9 @@ jobs:
           cp dist/zeval.exe zeval.exe
           sha256sum zeval zeval.exe
 
+      - name: Layout of the binaries (static ELF, stack not executable, PE flags, imports)
+        run: python tools/check_binaries.py --elf zeval --exe zeval.exe
+
       - name: Golden search (fixed depth, recorded reference)
         run: python tests/t_golden.py ./zeval
 

@@ -12,6 +12,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `ci_tables.sh` | The tablebase checks with real Syzygy files, with the release build and a `-DTBVERIFY` build. | the build toolchain, `python-chess`, the tables |
 | `get_syzygy.sh` | Downloads the Syzygy tables of 3 to 5 men and checks them against `tests/syzygy345.sha256`. | `curl`, `sha256sum` |
 | `package_release.sh` | Builds and packages a release. | the build toolchain, `zip` |
+| `check_binaries.py` | The layout of the two engine binaries: the ELF is static with a non-executable stack, the exe is NX compatible, large address aware and imports only `KERNEL32.dll`, no segment or section is both writable and executable. | `python3` |
 | `check_version.sh` | Checks that every place carrying the version number agrees. | `sh` |
 | `lint_scripts.sh` | Syntax, line endings and file modes of all scripts. | `python3`, `sh` |
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |
@@ -73,7 +74,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 
 | Job | What runs |
 |---|---|
-| `build-and-test` | Both executables; the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
+| `build-and-test` | Both executables and the layout of their binaries (`tools/check_binaries.py`); the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
 | `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`; `tuner` in full runs): every check that builds its own instrumented engine, all golden references and the same-tree checks of the speed-only switches |
 | `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py` |

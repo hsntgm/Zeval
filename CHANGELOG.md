@@ -72,6 +72,11 @@ Against 1.2: about +120 Elo; against 1.1: about +155 Elo; against 1.0: about +19
   long variants, the tuner self-test and the tablebase checks with real Syzygy files (`tools/ci_tables.sh`, `tools/get_syzygy.sh`).
 - **Release** (`.github/workflows/release.yml`): the tag must be on `main`, the full CI runs first, the packaged engines are checked
   on Linux and Windows, and the release is published only when every job passed. Actions moved to Node 24.
+- The Linux engine is linked with `-z noexecstack`: the objects carry no `.note.GNU-stack`, so the file had no `PT_GNU_STACK` and a
+  kernel before 5.8 mapped every readable page of the process as executable. Code, data and the Windows exe are the same bytes.
+  New `tools/check_binaries.py` (static ELF, stack not executable, no writable and executable segment; exe NX compatible, large
+  address aware, imports only `KERNEL32.dll`); CI runs it on the built files, the release on the packaged ones, and the release
+  runs the golden search on the packaged Linux engine.
 - `build/build.sh` and `tools/build_candidates.sh` build in parallel (`BUILD_JOBS`, `JOBS`; the files are the same).
 - Windows unit test builds: the start loops of the concurrency tests call `SwitchToThread` (32 units on 4 processors took minutes).
 - `tests/t_smp.py` uses at most one thread per logical processor for its timing checks; `tests/_eng.py` looks up the default

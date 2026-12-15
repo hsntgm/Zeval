@@ -27,7 +27,9 @@ while [ $k -lt $NUNITS ]; do
   LOBJ="$LOBJ dist/u$k.o"; WOBJ="$WOBJ dist/u$k.obj"
   k=$((k+1))
 done
-ld $LOBJ -o dist/zeval
+# -z noexecstack: the objects carry no .note.GNU-stack, so without it the ELF has no PT_GNU_STACK and a kernel before 5.8 maps every
+# readable page of the process as executable (tools/check_binaries.py checks it).  The code and the data are the same.
+ld -z noexecstack $LOBJ -o dist/zeval
 # Windows
 llvm-dlltool -m i386:x86-64 -d build/kernel32_min.def -l dist/kernel32_min.lib
 ( cd build && llvm-rc -no-preprocess /FO ../dist/zeval.res zeval.rc )

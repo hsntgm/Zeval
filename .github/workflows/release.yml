@@ -64,7 +64,7 @@ jobs:
       - name: Package (release build, test kit, archives, SHA256SUMS)
         run: sh tools/package_release.sh "${TAG#v}" release
 
-      - name: The packaged Linux engine
+      - name: The packaged files (Linux engine, golden search, layout of both binaries)
         run: |
           VER="${TAG#v}"
           cd release
@@ -77,6 +77,11 @@ jobs:
           grep -qx "id name Zeval $VER" out.txt
           grep -q '^bestmove ' out.txt
           ls README.md LICENSE CREDITS.md
+          # the packaged files themselves: the golden search of the Linux engine, and the layout of both binaries
+          cd "$GITHUB_WORKSPACE"
+          python3 tests/t_golden.py "$PWD/unpacked/zeval-$VER/zeval"
+          unzip -q "release/zeval-$VER-windows-x64.zip" -d unpacked-win
+          python3 tools/check_binaries.py --elf "unpacked/zeval-$VER/zeval" --exe "unpacked-win/zeval-$VER/zeval.exe"
 
       - uses: actions/upload-artifact@v6
         with:
