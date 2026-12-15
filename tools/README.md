@@ -8,6 +8,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `build_testbuilds.sh` / `.bat` | Builds the Windows test builds used by `verify_smp.bat` and `verify_units.bat`. | the build toolchain |
 | `build_candidates.sh` | Rebuilds the candidate builds listed in `candidates/FLAGS.txt`. | the build toolchain |
 | `ci_invariants.sh` | The checks that build their own instrumented engines: the second CI job, and a local run before a push. | `nasm`, `ld`, `python-chess`, `numpy` |
+| `ir_node.sh` | Instructions per node of a depth-8 search of three positions (callgrind), against the reference `tests/ir_node.ref`: the same number on every machine, so a change that makes the search slower or the code bigger shows without a timing. A warning by default (`IR_STRICT=1`: exit code 1); `--record` writes the reference again after a change of the default. | `valgrind` |
 | `ci_tables.sh` | The tablebase checks with real Syzygy files, with the release build and a `-DTBVERIFY` build. | the build toolchain, `python-chess`, the tables |
 | `get_syzygy.sh` | Downloads the Syzygy tables of 3 to 5 men and checks them against `tests/syzygy345.sha256`. | `curl`, `sha256sum` |
 | `package_release.sh` | Builds and packages a release. | the build toolchain, `zip` |
