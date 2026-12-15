@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="22" viewBox="0 0 200 22" role="img" aria-labelledby="t">
-<title id="t">Zeval CCRL 3450 ± 50</title>
-<desc id="d">Rolling digits settle on 3450, the Zeval estimated CCRL rating.</desc>
+<title id="t">Zeval CCRL 4CPU est. 3420 ± 20</title>
+<desc id="d">Rolling digits settle on 3420, the Zeval estimated CCRL 4CPU rating.</desc>
 <defs>
   <linearGradient id="ember" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#FFD166"/>
@@ -23,7 +23,8 @@
   <clipPath id="card"><rect x="0" y="0" width="200" height="22" rx="4"/></clipPath>
 </defs>
 <style>
-  .lbl { font: 800 9px 'Segoe UI','Helvetica Neue',Arial,sans-serif; letter-spacing:1.4px; fill:#9AA3B2; text-anchor:middle; }
+  .sub { font: 700 6.5px 'Segoe UI','Helvetica Neue',Arial,sans-serif; letter-spacing:0.7px; fill:#9AA3B2; text-anchor:middle; }
+  .lbl { font: 800 8.5px 'Segoe UI','Helvetica Neue',Arial,sans-serif; letter-spacing:1.4px; fill:#9AA3B2; text-anchor:middle; }
   .dig { font: 800 15px 'Segoe UI','Helvetica Neue',Arial,sans-serif; text-anchor:middle; fill:url(#ember); }
   .err { font: 700 10px 'Segoe UI','Helvetica Neue',Arial,sans-serif; fill:#F3901F; text-anchor:middle; }
 </style>
@@ -31,7 +32,8 @@
 <g clip-path="url(#card)">
   <rect x="0" y="0" width="200" height="22" fill="#12151C"/>
   <rect x="0" y="0" width="56" height="22" fill="#2A2F3A"/>
-  <text class="lbl" x="28" y="15">CCRL</text>
+  <text class="lbl" x="28" y="10">CCRL</text>
+  <text class="sub" x="28" y="18.5">4CPU est.</text>
 
   <g clip-path="url(#win)">
     <!-- 3 -->
@@ -57,24 +59,21 @@
       <text class="dig" x="85"  y="49">3</text>
       <text class="dig" x="85"  y="60">4</text>
     </g>
-    <!-- 5 -->
+    <!-- 2 -->
     <g>
       <animateTransform attributeName="transform" type="translate"
-        values="0 0;0 -55;0 -55" keyTimes="0;0.3;1" dur="5s"
+        values="0 0;0 -22;0 -22" keyTimes="0;0.3;1" dur="5s"
         repeatCount="indefinite" calcMode="spline"
         keySplines="0.16 0.84 0.24 1;0 0 1 1"/>
       <text class="dig" x="102" y="16">0</text>
       <text class="dig" x="102" y="27">1</text>
       <text class="dig" x="102" y="38">2</text>
-      <text class="dig" x="102" y="49">3</text>
-      <text class="dig" x="102" y="60">4</text>
-      <text class="dig" x="102" y="71">5</text>
     </g>
     <!-- 0 (static) -->
     <text class="dig" x="119" y="16">0</text>
   </g>
 
-  <text class="err" x="158" y="15">±50</text>
+  <text class="err" x="158" y="15">±20</text>
 
   <circle cx="182" cy="11" r="3" fill="url(#pulse)">
     <animate attributeName="r" values="2.5;4;2.5" dur="2s" repeatCount="indefinite"/>
