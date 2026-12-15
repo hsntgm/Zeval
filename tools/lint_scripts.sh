@@ -11,6 +11,9 @@
 #                LF-only batch file).
 #   3. MODES     no file under tests/ tools/ tactics/ tuner/ candidates/ is unreadable for group / others (a file with mode 0600 cannot be read
 #                after "unzip" as another user or in a shared checkout).
+#   4. ASCII     no byte above 127 in the sources, scripts and build files (src/, tests/, tools/, tuner/, tactics/tools/, build/, the
+#                workflows, the scripts of the root): a name or a path in one of them makes a Windows run depend on its code page.  A test
+#                that needs a non-ASCII name writes it as an escape (\u00ec).  The documents and the third-party data are not checked.
 # --fix repairs 2 and 3 (CRLF -> LF in scripts, LF -> CRLF in .bat files, chmod go+r) and says what it changed; 1 can only be reported.
 # Line ends and modes cannot be carried by a text patch (git knows only the modes 644 / 755), so this check is part of the packaging step:
 #   sh tools/lint_scripts.sh --fix  (then run it once more: it must say CLEAN).
@@ -39,6 +42,13 @@ for b in ./*.bat build/*.bat tools/*.bat; do
   if [ "$(grep -c -v "$CR\$" "$b")" -gt 0 ]; then
     if [ $FIX = 1 ]; then sed -i "s/$CR\$//; s/\$/$CR/" "$b" && { echo "fixed   $b: LF -> CRLF"; fixed=$((fixed + 1)); }
     else echo "LF      $b (a batch file needs CRLF line ends)"; bad=1; fi
+  fi
+done
+for f in src/*.asm src/*.inc tests/*.py tests/*.sh tools/*.py tools/*.sh tuner/*.py tactics/tools/*.py tactics/tools/*.sh ./*.sh ./*.bat \
+         build/*.sh build/*.bat build/*.rc build/*.def build/*.manifest tools/*.bat .github/workflows/*.yml; do
+  [ -f "$f" ] || continue
+  if LC_ALL=C grep -q '[^[:print:][:space:]]' "$f"; then
+    echo "NONASCII $f: $(LC_ALL=C grep -n '[^[:print:][:space:]]' "$f" | head -n 1 | cut -c1-60)"; bad=1
   fi
 done
 for f in $(find tests tools tactics tuner candidates -type f ! -perm -044 ! -path '*/__pycache__/*' 2>/dev/null); do

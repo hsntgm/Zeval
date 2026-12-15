@@ -14,7 +14,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `package_release.sh` | Builds and packages a release. | the build toolchain, `zip` |
 | `check_binaries.py` | The layout of the two engine binaries: the ELF is static with a non-executable stack, the exe is NX compatible, large address aware and imports only `KERNEL32.dll`, no segment or section is both writable and executable. | `python3` |
 | `check_version.sh` | Checks that every place carrying the version number agrees. | `sh` |
-| `lint_scripts.sh` | Syntax, line endings and file modes of all scripts. | `python3`, `sh` |
+| `lint_scripts.sh` | Syntax, line endings, file modes and ASCII-only content of all scripts and sources. | `python3`, `sh` |
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |
 | `gen_kpk.py` | Generates or checks the king + pawn vs king bitbase in `src/eval.asm`. | `python3` |
 | `gen_pairs.py` | Writes the piece-pair table (`pairs_pf`, `EV_PAIRS`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |

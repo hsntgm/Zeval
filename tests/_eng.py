@@ -15,6 +15,12 @@ An EngineGone (or a BrokenPipeError on the engine's stdin) that nobody catches e
 """
 import os, shlex, sys, threading, queue, time
 
+# A pipe under Windows (CI, a redirect) has the code page of the system (cp1252), and print() of a character it cannot show (a path or a
+# label with "\u015e") raised UnicodeEncodeError and ended the run.  Every test script imports this module: write such a character as an escape.
+for _s in (sys.stdout, sys.stderr):
+    try: _s.reconfigure(errors="backslashreplace")
+    except (AttributeError, ValueError): pass
+
 def resolve(s):
     return [s] if os.path.exists(s) else shlex.split(s, posix=(os.name != "nt"))
 

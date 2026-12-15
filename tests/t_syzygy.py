@@ -508,12 +508,12 @@ def main():
         h, t = tbinfo(run(eng, [setpath(d1 + SEP + tbdir), "tbinfo"]))
         check(t.get(one, (0, 0))[0] == W[two] and h[0] == len(W), "paths: the first directory with a valid file wins")
 
-        for dn in ("dir with blanks", "dìzin ÇALIŞIR"):
+        for dn in ("dir with blanks", "d\u00eczin \u00dc\u015e\u03a3"):          # blanks; Latin-1, Latin Extended-A and Greek letters (UTF-8 names)
             d = os.path.join(tmp, dn)
             for n in names[:5]:
                 place(os.path.join(tbdir, n + ".rtbw"), os.path.join(d, n + ".rtbw"))
             h, t = tbinfo(run(eng, [setpath(d), "tbinfo"]))
-            check(set(t) == set(names[:5]), f"paths: directory name {dn!r}")
+            check(set(t) == set(names[:5]), f"paths: directory name {ascii(dn)}")
 
         # ---- invalid files
         d2 = os.path.join(tmp, "bad")

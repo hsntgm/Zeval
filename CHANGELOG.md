@@ -89,6 +89,10 @@ Against 1.2: about +120 Elo; against 1.1: about +155 Elo; against 1.0: about +19
   hash sizes and huge pages, hot functions).
 - `tests/t_units.py` compares the whole info lines of three units with unit 0 (self-test `-DUNITPVBREAK`): a unit k ≥ 1 of the
   `-DUNITTEST` builds printed a wrong promotion letter (`h5h1n` for a rook move); fixed (`ob_move_pc`, test builds only).
+- `tests/_eng.py`: a character that the console code page cannot show (a Windows pipe uses cp1252) is written as an escape; `t_syzygy.py`
+  ended with `UnicodeEncodeError` on a directory name with non-ASCII letters in its path check (the CI Windows runner).
+- `tools/lint_scripts.sh` checks that the sources, scripts and build files hold only ASCII; the Windows path check of
+  `tests/t_syzygy.py` writes its non-ASCII directory name as an escape.
 - `tests/match.py`: a move that ends the game by the rules is scored by the rules before any adjudication; the ply cap is 400.
 - `tests/t_ttr50.py`: the kept-table check tests the rule itself (every mate either search reports fits the limit).
 - `tests/t_pv.py` accepts move number 1 again within a depth (an aspiration re-search); several scripts stop with one `ERROR`
