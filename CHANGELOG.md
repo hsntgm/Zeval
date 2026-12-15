@@ -2,7 +2,7 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
-## Unreleased
+## 1.3 (2026-12-15)
 
 ### Evaluation
 
