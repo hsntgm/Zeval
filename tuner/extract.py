@@ -31,7 +31,9 @@ need python-chess.  Positions of a special evaluation (outside the linear model)
 Stored per position: sparse (white - black) feature counts (piece-square entries, bishop pair, terms of the full evaluation), phase, side to move, label (White's view, 0 / 0.5 / 1), the engine's
 white-view cp score (NaN for EPD data), a group id (a game, or a single position) used to split train / validation.
 --pawns also stores the pawn bitboards of both sides (wpawn / bpawn, uint64, bit = rank * 8 + file, a1 = 0) and the source file of each position
-(src, an index into src_names), for studies of pawn terms that are not in the model yet (tuner/pp_report.py); tune.py ignores them."""
+(src, an index into src_names), for studies of pawn terms that are not in the model yet (tuner/pp_report.py); tune.py ignores them.
+--boards stores all piece bitboards as well (boards, n x 12 uint64: White P N B R Q K, then Black P N B R Q K; the same bit order) and implies --pawns
+(tuner/cand_report.py)."""
 import argparse, hashlib, json, os, random, re, sys, time
 from multiprocessing import Pool
 import numpy as np
@@ -126,10 +128,10 @@ def qsearch_leaf(board):
 
 
 class Acc:
-    def __init__(self, pawns=False):
+    def __init__(self, pawns=False, boards=False):
         self.lens = []; self.idx = []; self.val = []; self.phase = []; self.stm = []; self.y = []; self.cp = []; self.grp = []; self.h = []; self.sf = []
         self.ks2mg = []; self.ks2eg = []; self.pmg = []; self.peg = []
-        self.pawns = pawns; self.wp = []; self.bp = []
+        self.pawns = pawns; self.wp = []; self.bp = []; self.boards = boards; self.bd = []
 
     def add(self, fen, y, cp, grp):
         """False (nothing stored) for a position of a special evaluation: it is outside the linear model"""
@@ -143,6 +145,8 @@ class Acc:
         self.pmg.append(F.po[0]); self.peg.append(F.po[1])
         if self.pawns:
             w, b = pawn_bitboards(fen); self.wp.append(w); self.bp.append(b)
+        if self.boards:
+            self.bd.append(piece_bitboards(fen))
         return True
 
     def arrays(self):
@@ -153,7 +157,25 @@ class Acc:
                 "pmg": np.array(self.pmg, np.int32), "peg": np.array(self.peg, np.int32)}
         if self.pawns:
             out["wpawn"] = np.array(self.wp, np.uint64); out["bpawn"] = np.array(self.bp, np.uint64)
+        if self.boards:
+            out["boards"] = np.array(self.bd, np.uint64).reshape(-1, 12)
         return out
+
+
+def piece_bitboards(fen):
+    """the 12 piece bitboards of the placement field, bit = rank * 8 + file (a1 = 0): White P N B R Q K, then Black P N B R Q K"""
+    bb = [0] * 12; r = 7; f = 0
+    for ch in fen.split(" ", 1)[0]:
+        if ch == "/":
+            r -= 1; f = 0
+        elif ch.isdigit():
+            f += int(ch)
+        else:
+            bb[BOARD_IDX[ch]] |= 1 << (r * 8 + f); f += 1
+    return bb
+
+
+BOARD_IDX = {c: i for i, c in enumerate("PNBRQKpnbrqk")}
 
 
 def pawn_bitboards(fen):
@@ -181,7 +203,7 @@ def npieces(fen):
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
@@ -219,7 +241,7 @@ def work_games(args):
 def work_epd(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False)); st = dict(bad=0, small=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False)); st = dict(bad=0, small=0, kept=0, special=0)
     for li, line in enumerate(lines):
         f = line.split(None, 4)
         if len(f) < 4:
@@ -271,6 +293,8 @@ def work_epd_cached(args):
     h.update(repr(sorted((k, o[k]) for k in ("cfg", "min_pieces", "stm", "qsearch", "filter_check"))).encode())
     if o.get("pawns"):
         h.update(b"pawns")                                          # a chunk without the pawn bitboards keeps its old key
+    if o.get("boards"):
+        h.update(b"boards")
     for ln in lines:
         h.update(ln.encode("utf-8", "replace")); h.update(b"\n")
     fn = os.path.join(cdir, h.hexdigest() + ".npz")
@@ -324,7 +348,9 @@ def main():
                     "Keeping such hard positions can improve the tuned eval; default off (positions are dropped)")
     ap.add_argument("--filter-in-check", action="store_true", help="EPD data: drop positions where the side to move is in check (python-chess)")
     ap.add_argument("--pawns", action="store_true", help="also store the pawn bitboards (wpawn / bpawn) and the source of each position for tuner/pp_report.py")
+    ap.add_argument("--boards", action="store_true", help="also store all 12 piece bitboards (boards, n x 12); implies --pawns (tuner/cand_report.py)")
     a = ap.parse_args()
+    a.pawns = a.pawns or a.boards
     model.set_switches(a.switches)
     print(f"evaluation switches: {model.cfg_text()}")
     srcs = [(p, a.stm_wdl, a.limit) for p in a.inputs]
@@ -343,7 +369,7 @@ def main():
         for si, (path, stm, limit) in enumerate(srcs):
             is_games = path.endswith(".jsonl") or path.endswith(".json")
             o = dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
-                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns)
+                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards)
             jobs = []
             for ch in chunks(path, 400 if is_games else 20000, limit):
                 jobs.append((ch, base, o)); base += len(ch)
@@ -387,6 +413,8 @@ def main():
         out["pmg"] = cat["pmg"][first]; out["peg"] = cat["peg"][first]
     if a.pawns:
         out["wpawn"] = cat["wpawn"][first]; out["bpawn"] = cat["bpawn"][first]
+        if a.boards:
+            out["boards"] = cat["boards"][first]
         out["src"] = cat["src"][first]; out["src_names"] = np.array([os.path.basename(p) for p, _, _ in srcs])
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])

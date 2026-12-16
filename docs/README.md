@@ -668,6 +668,26 @@ All of these have only short time control or screening results; E31 has no game 
 - E14 `EV_INIT`.
 - `LMP_SF`, together with wider pruning depths.
 
+**Checked offline against the E34 evaluation, no term written** (`tuner/cand_report.py`; 1.39 million positions of the tuning data, 277,000 for
+validation; change of the Texel loss beyond the refit of the nearest terms; the E34 pawn pairs gained 0.00054, `EV_INIT` below):
+
+| Candidate | Gain | Remark |
+|---|---|---|
+| closedness of N and R by pawns, rammed pawns and open files | 0.00000 | with pawns / 2 or the open files as the class −0.00001; with N, B, R, Q −0.00001 .. −0.00004 |
+| candidate passers | 0.00000 | |
+| a knight 4 or more steps from both kings | −0.000003 | |
+| overloaded pieces (attacked once, defended once) | −0.000002 | |
+| E11 `EV_PBISH`, `EV_PMINOR`, `EV_PROOK`, `EV_PQUEEN` | −0.000013, −0.000016, −0.000010, −0.000006 | |
+| E13 `EV_SPACE` | −0.000001 | |
+| E9 `EV_PAWNS2` | −0.00003 | not on the own games |
+| E12 `EV_IMBAL` | −0.00006 | the same sign on every source (−0.00002 .. −0.00016); the piece-count refit alone gives −0.00008 |
+
+`EV_INIT` (E14), constants refitted with `tuner/fit_init.py` on the E34 evaluation (1.2 million positions, 20 % validation, two independent samples
+with the same constants: `IN_PASSED` 3, `IN_PAWNS` −1, `IN_OUTFL` 0, `IN_BOTH` 6 .. 8, `IN_INFIL` −5, `IN_NONPM` 26 .. 28, `IN_UNWIN` 23 .. 25,
+`IN_BIAS` 0, `IN_MGADD` −8 .. −10): −0.00019 against `EV_INIT` off (95 % interval −0.00023 .. −0.00015), the result sets of games −0.00034 .. −0.00058,
+the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers the evaluation of full-material positions (mean |eval| −10 % at phase 18
+.. 24, −1.6 % at 8 .. 17, +0.6 % below 8): a scale by phase more than complexity knowledge, so a game test needs the eval scale checked first.
+
 **Evaluation ideas with a signal in the tuning data but no term or test yet:**
 
 - passed pawns on rank 5 and beyond in the middlegame (+24 cp mg in a data fit);

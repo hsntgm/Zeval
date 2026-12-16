@@ -22,6 +22,7 @@ evaluation becomes part of the engine only after it is written into `src/eval.as
 - [Troubleshooting](#troubleshooting)
 - [Piece-pair values (`EV_PAIRS`)](#piece-pair-values-ev_pairs)
 - [Pawn-pair values (`EV_PPAIRS`)](#pawn-pair-values-ev_ppairs)
+- [Candidate check (`cand_report.py`)](#candidate-check-cand_reportpy)
 
 ## How it works
 
@@ -79,13 +80,14 @@ Generated files go into `tuner/data/`, which git ignores.
 | `selftest.py` | Gradient check, recovery of a planted evaluation on synthetic data, apply and rebuild. |
 | `gen_data.py` | Self-play games for training data (rounds of `tests/match.py`, every engine move saved). |
 | `resolve.py` | Turns self-play games into training positions: positions searched to a fixed depth, PV played out, labelled with the game result. |
-| `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`. |
+| `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`; `--boards` stores all 12 piece bitboards as well (for `cand_report.py`). |
 | `tune.py` | The tuner. |
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
 | `fit_scale.py`, `fit_special.py`, `fit_init.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
 | `pairs_report.py` | Does the piece-pair table (`EV_PAIRS`) predict the results: loss with and without it, per source, game bootstrap, alpha scan. |
 | `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); layout 2 is the term `EV_PPAIRS`; `--selftest` needs no data. |
+| `cand_report.py` | Offline check of evaluation candidates on top of the current evaluation: closedness, candidate passers, a knight far from both kings, overloaded pieces, and the groups of terms that are off by default (section "Candidate check"); `--selftest` needs no data. |
 
 ## Step 0: check the tooling
 
@@ -324,7 +326,7 @@ tuner.
 ## Adding an evaluation term
 
 0. Look for a signal in the data first: a fit of the candidate features on top of the current evaluation, as `pp_report.py` does for
-   pawn pairs. Without a validation gain the term is not written.
+   pawn pairs and `cand_report.py` for the candidates it knows. Without a validation gain the term is not written.
 1. In `src/eval.asm`, give the term an index after the existing ones (`%define EV_...`) and raise `EV_N`. Add its
    entries to `evp` at the same position, and count the feature in `ev_side`, or in `ev_sideb` for a term that needs the
    attack maps of both sides. The black side uses the mirrored board, so nothing is written twice.
@@ -395,3 +397,31 @@ python3 tuner/apply_params.py tuner/data/pE34.json                              
 
 No `--k`: K is fitted on the start evaluation (a K that is too large makes the free values shrink the evaluation). The tables are
 tuned for `EV_PPAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them without the pairs.
+
+## Candidate check (`cand_report.py`)
+
+Like `pp_report.py`, for terms that are not in the evaluation yet or are off by default: the current evaluation is a fixed offset, `K` is fixed,
+the columns of a candidate are fitted on the training games alone, and the report is the change of the loss on the validation games (negative =
+better) with a paired bootstrap over games, for all positions and for each source file. Next to the candidate it fits a control, the nearest
+columns the model has already (piece counts, the passed-pawn and pawn-structure terms, the threat terms), and the number to read is the gain
+beyond the control.
+
+```sh
+python3 tuner/extract.py tuner/data/cand.npz --sources tuner/data/cand.csv --boards --switches EV_PBISH=1,EV_PMINOR=1,EV_PROOK=1,EV_PQUEEN=1,EV_IMBAL=1,EV_SPACE=1,EV_PAWNS2=1
+python3 tuner/cand_report.py tuner/data/cand.npz --out cand.json                  # every candidate; --cand closed:eth,cand,group:imbal for some
+python3 tuner/cand_report.py --selftest                                           # the vectorised features against the plain definitions
+```
+
+| `--cand` | Features | Control |
+|---|---|---|
+| `closed:eth`, `closed:cnt`, `closed:ram`, `closed:open` | the counts of N and R (`--pieces NBRQ`: more) by a class 0 .. 8: `eth` = clamp((pawns + 3 * rammed pawns of White - 4 * open files) / 3, 0, 8), `cnt` = pawns / 2, `ram` = rammed pawns, `open` = open files | the piece counts |
+| `cand` | a pawn that becomes passed after one step and the trades (no stopper beyond the pawns it captures and the pawns that capture its push square, at least as many own pawns beside it as enemy pawns capture the push square), by rank 2 .. 6 and by own supporters >= enemy capture threats | the passed-pawn and pawn-structure terms |
+| `over` | N, B, R, Q attacked exactly once and defended exactly once, by piece type | the threat terms |
+| `siberia` | a knight 4 or more king steps from both kings, by 4 / 5 / 6 / 7 | none |
+| `group:NAME` | the columns of `pbish`, `pminor`, `prook`, `pqueen`, `imbal`, `space`, `pawns2` (the extraction needs their switches on; their start values leave the baseline) | piece counts (`imbal`: P N B R Q), `pawns2`: the pawn-structure terms |
+| `group:ppairs` | a positive control: the pawn-pair values taken out of the baseline and fitted from zero | none |
+| `all` | every candidate above together | the controls above together |
+
+Read the sources apart: result data and soft labels are different targets, and a gain that only one kind of source shows is not a gain of the
+evaluation. The Texel loss is a screen: for scale, the pawn pairs of E34 gained 0.00054 in `pp_report.py` and +40 Elo in games, the retune E33
+0.00073 and +20 Elo.

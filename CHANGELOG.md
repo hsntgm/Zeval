@@ -2,6 +2,14 @@
 
 Changes to the engine, the tests, the tuner and the tools. Documentation-only changes are not listed.
 
+## Unreleased
+
+### Tuner
+
+- New `tuner/cand_report.py`: offline check of evaluation candidates (closedness, candidate passers, a knight far from both kings, overloaded
+  pieces, the groups of terms that are off by default) on top of the current evaluation, with a control and a bootstrap per source; the
+  positive control (`group:ppairs`) and `--selftest` against the plain definitions. `extract.py --boards` stores all piece bitboards.
+
 ## 1.3 (2026-12-15)
 
 Against 1.2: about +120 Elo; against 1.1: about +155 Elo; against 1.0: about +190 Elo.
