@@ -140,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.full || github.event_name == 'schedule') && '["smp","search","eval","tuner"]' || '["smp","search","eval"]') }}
+        part: ${{ fromJSON((inputs.full || github.event_name == 'schedule') && '["smp","search","eval","flags","tuner"]' || '["smp","search","eval","flags"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

@@ -3,23 +3,23 @@
 # .github/workflows/ci.yml, and a local run before a push.  Every script builds in a temporary folder; the release binaries and dist/
 # are not touched.  The first failure stops the run (exit code 1); a missing tool gives exit code 2.
 #
-# usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|tuner]
-#   default  the quick variants of the long scripts (about 15 minutes on two cores)
+# usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]
+#   default  the quick variants of the long scripts (about 40 minutes on two cores)
 #   --full   their full variants, and the tuner self-test (needs scipy; the release workflow)
 #   --part   one share of the checks (CI runs the parts as parallel jobs): smp = Lazy SMP, thread units and the table;
-#            search = search and move generation invariants, all golden references; eval = the evaluation; tuner = the tuner
-#            self-test (with --full only).  Default: all.
+#            search = search and move generation invariants, all golden references; eval = the evaluation; flags = every
+#            documented build flag and candidate; tuner = the tuner self-test (with --full only).  Default: all.
 # Logs: one file per check in $CI_LOGS (default: a temporary folder, printed at the end).
 FULL=0; PART=all
 while [ $# -gt 0 ]; do
   case "$1" in
     --full) FULL=1 ;;
     --part) shift; PART=$1 ;;
-    *) echo "usage: sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|tuner]" >&2; exit 2 ;;
+    *) echo "usage: sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]" >&2; exit 2 ;;
   esac
   shift
 done
-case "$PART" in all|smp|search|eval|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
+case "$PART" in all|smp|search|eval|flags|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
 [ "$PART" = tuner ] && [ $FULL = 0 ] && { echo "ci_invariants.sh: --part tuner runs only with --full (the tuner self-test); without it nothing would be checked" >&2; exit 2; }
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
@@ -105,6 +105,9 @@ if want eval; then  # the evaluation
   run evbound    python3 tests/t_evbound.py
   run pairs      python3 tests/t_pairs.py --quick
   run ppairs     python3 tests/t_ppairs.py
+fi
+if want flags; then  # every documented build flag, switch default and candidate
+  run flags      python3 tests/t_flags.py
 fi
 if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"

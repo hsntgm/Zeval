@@ -188,7 +188,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `BB` | 1 | Magic bitboards mirror the 0x88 board (0 = pure 0x88 engine, another move order); against the pure 0x88 engine +228 ± 59 (118, 40 ms) |
 | `PREPRUNE` | 1 | Legality and check test of quiet moves from bitboards before making them |
 | `SIMDPICK` | 5 | SIMD selection of the best remaining move (SSE4.1 / SSE2 chosen at start-up); same tree, +32.5 ± 13.1 (1414, 20 ms) from speed alone |
-| `INCHKHINT` | 1 | The parent passes the in-check state to the child |
+| `INCHKHINT` | 1 | The parent passes the in-check state to the child (0 needs `CHKX` 0) |
 | `PAIRS_LAZY` | 1 (0 without `EV_PAIRS`) | With `EV_PAIRS`: a plain move or capture leaves its pair sum out of `mgsc` / `egsc` until `eval`, the next `domove` or `domove_null` needs it (`pair_flush`); castling, en passant and promotions update at once. Same tree, −9 % instructions per node |
 | `TTPREFETCH` | 1 | Prefetch of the TT bucket after a move |
 | `TT_HUGE` | 1 | Transparent huge pages for the TT (Linux) |
@@ -530,7 +530,7 @@ These flags are never set in a release build. They are set with `-DNAME` and mos
 | `ORDSTAT` | `ordstat` | Move ordering: first-move cutoff rates, cutoff move class (TT move, capture, killer, quiet), rank of the cutoff move, captures before a quiet cutoff | `tests/t_ordering.py` |
 | `HSTAT` | `hstat` | History pruning: `CH_PRUNE` tests and prunes with the continuation score by class, `LMR_HIST` steps with the history by class | manual |
 | `SESTAT` | `sestat` | Singular extension: tests, singular, multi-cut, neither, by depth | `tests/t_singular.py` |
-| `PCVERIFY` | `pcstat` | ProbCut: tries, captures searched, would-be cuts, and how many the normal search refutes (no cut is made) | manual |
+| `PCVERIFY` | `pcstat` | ProbCut (with `-DPROBCUT=1`): tries, captures searched, would-be cuts, and how many the normal search refutes (no cut is made) | manual |
 | `EVALPROF` | `evalprof` | Eval calls, rdtsc cycles, pawn cache probes and hits | `tests/t_phash.py` |
 | `TBPROF` | `tbprof` | Tablebase probes of the main thread's search and their rdtsc cycles, failed probes, slow probes and the cycles of their `check_time`, moves made and table reads of the probes, root rankings and their cycles (needs `SYZYGY` 1) | `tests/t_tbspeed.py` |
 | `CHSHTEST` | `chsum` | Entries of every unit's continuation history table (`CH_SHARED`) | `tests/t_chshared.py` |
@@ -540,7 +540,7 @@ These flags are never set in a release build. They are set with `-DNAME` and mos
 | `KS2VERIFY` | `ks2v` | The values of the last `EV_KS2` evaluation, per side (Linux) | `tests/t_ks2.py` |
 
 **Verification:** a second computation is compared with the fast path, and the engine exits with an error code on a
-difference.
+difference. Most of these are Linux builds.
 
 | Flag | What it checks | Used by |
 |---|---|---|

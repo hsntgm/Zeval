@@ -15,6 +15,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 ### Tests
 
 - New `tests/t_chkx.py` (test build `-DCHKXVERIFY`, exit code 28; five broken variants).
+- New `tests/t_flags.py`: every documented build flag, switch default and candidate is built and checked; CI runs it as the part `flags`
+  of `tools/ci_invariants.sh`.
+- The candidate `E10_SHELTER` is built without `EV_KS2`: next to it `EV_SHELTER` has no effect.
 
 ### Tuner
 
