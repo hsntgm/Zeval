@@ -1,8 +1,15 @@
 
 %if UNIT == 0
 section .data
-c_lmr:      dd 0.2149                ; LMR_TF / 10000 (keep both in step: -DTUNE computes the table from the integers)
-c_lmrb:     dd 0.763                 ; LMR_TB / 1000
+; LMR_TF / 10000 and LMR_TB / 1000 as floating-point literals (2149e-4, 763e-3), so that they follow the integers of p1_data.asm
+%defstr LMR_S1 LMR_TF
+%strcat LMR_S2 LMR_S1, "e-4"
+%deftok LMR_FF LMR_S2
+%defstr LMR_S1 LMR_TB
+%strcat LMR_S2 LMR_S1, "e-3"
+%deftok LMR_FB LMR_S2
+c_lmr:      dd LMR_FF
+c_lmrb:     dd LMR_FB
 %ifdef TUNE
 c_i10:      dd 10
 c_i1000:    dd 1000

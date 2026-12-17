@@ -5,7 +5,8 @@ Part 1  the test and diagnostic builds of docs/README.md section 3: each one is 
         --depth; exit code 0, one best move per position, an answer to its console command, and for the builds that only count or check
         the node total of the default build (three of them: of LMPSKIP 0).  A %ifdef name of the source that no document mentions is a failure.
 Part 2  the switches of docs/README.md (sections 1.2, 2.2 and 2.3): the documented default is the one of the source, and the build with
-        another value of the switch passes the same run.
+        another value of the switch passes the same run.  The search constants of section 1.3 have a %ifndef guard: without it the
+        source overwrites a value given with -D, and the build silently has the default.
 Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units) and differs from the default build.  EV_CFG, the
         configuration number of the evaluation, is left out of the comparison: a candidate that changes nothing else is the default engine.
 A message of the assembler, a warning included, is a failure in every part.
@@ -144,10 +145,15 @@ def part2(b, doc, text):
     for n, v in sw.items():
         if n not in src: bad += 1; print(f"  FAIL  {n}: documented, not in the source")
         elif v is not None and v != src[n]: bad += 1; print(f"  FAIL  {n}: default {v} in docs/README.md, {src[n]} in the source")
+    guard = set(re.findall(r"^\s*%ifndef\s+(\w+)", text, re.M)); consts = set()
+    for l in section(doc, "### 1.3", "**Fixed limits").splitlines():
+        if re.match(r"\| `[A-Z]", l): consts |= set(re.findall(r"`([A-Z]\w+)`", l.split("|")[1]))
+    if len(consts) < 60: raise SystemExit("t_flags.py: the constants of docs/README.md were not understood (%d)" % len(consts))
+    for n in sorted(consts - guard): bad += 1; print(f"  FAIL  {n}: the source has no %ifndef guard, -D{n} is ignored")
     jobs = [(f"{n}={x}", lambda n=n, x=x: b.run([f"-D{n}={x}"] + NEEDS.get(n, "").split())[0])
             for n in sw if n in src for x in VALUES.get(n, (0 if src[n] else 1,))]
     bad += b.all(jobs)
-    print(f"part 2: {len(sw)} switches, {len(jobs)} builds with another value, failures {bad}")
+    print(f"part 2: {len(sw)} switches, {len(jobs)} builds with another value, {len(consts)} constants, failures {bad}")
     return bad
 
 def part3(b, flags, text):

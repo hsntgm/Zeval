@@ -893,8 +893,12 @@ section .bss  align=64
 %ifndef FUT_M
 %define FUT_M 92
 %endif
+%ifndef LMR_TB
 %define LMR_TB 763
+%endif
+%ifndef LMR_TF
 %define LMR_TF 2149
+%endif
 %ifndef RFP_EXT
 %define RFP_EXT 1
 %endif
