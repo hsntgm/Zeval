@@ -259,24 +259,58 @@
 %define EV_ENDG3 0                  ; class rules of 4- and 5-piece endings (ev_e3 in ev_rule2, constants E3_*; header)
 %endif
 ; EV_ENDG3 constants (scale factors 0..64, fitted to the Syzygy verdicts of random quiet positions)
+%ifndef E3_RPA
 %define E3_RPA   10                 ; KRP-KR, their king closer to the promotion square, pawn on ranks 2..5
+%endif
+%ifndef E3_RPB
 %define E3_RPB   18                 ;   ... pawn on ranks 6..7
+%endif
+%ifndef E3_RPW
 %define E3_RPW   64                 ;   our king at the pawn, theirs away from it
+%endif
+%ifndef E3_KPKP
 %define E3_KPKP  0                  ; KP-KP, the KPK bitbase without their pawn does not give us the win
+%endif
+%ifndef E3_RKP
 %define E3_RKP   10                 ; KR-KP, their pawn on its rank 5+ with its king, our king away from the promotion square
+%endif
+%ifndef E3_BBO
 %define E3_BBO   8                  ; KBP-KB, opposite-coloured bishops
+%endif
+%ifndef E3_BBS
 %define E3_BBS   18                 ;   ... same colour, their king closer
+%endif
+%ifndef E3_BN1
 %define E3_BN1   10                 ; KBP-KN, pawn on ranks 2..5, their king at most 4 from the promotion square
+%endif
+%ifndef E3_BN2
 %define E3_BN2   12                 ;   ... ranks 6..7, at most 2
+%endif
+%ifndef E3_NNP
 %define E3_NNP   4                  ; KNN-KP
+%endif
 ; EV_ENDG2 constants (fitted to the Syzygy verdicts by tuner/fit_special.py)
+%ifndef EG2_QR
 %define EG2_QR     391              ; KQ-KR: EG2_QR + EG2_QEDGE * centre distance of the weak king + EG2_QCLOSE * (7 - king distance)
+%endif
+%ifndef EG2_QEDGE
 %define EG2_QEDGE  8
+%endif
+%ifndef EG2_QCLOSE
 %define EG2_QCLOSE 0
+%endif
+%ifndef EG2_RB
 %define EG2_RB     4               ; KR-KB: EG2_RB + EG2_REDGE * centre distance of the weak king
+%endif
+%ifndef EG2_RN
 %define EG2_RN     0               ; KR-KN: EG2_RN + EG2_REDGE * centre distance + EG2_RNFAR * distance weak king - knight
+%endif
+%ifndef EG2_REDGE
 %define EG2_REDGE  4
+%endif
+%ifndef EG2_RNFAR
 %define EG2_RNFAR  12
+%endif
 %ifndef EV_SCALE2
 %define EV_SCALE2 EV_SCALE          ; EV_SCALE with the second rule set (ev_rule2, constants SC_*)
 %endif
@@ -284,24 +318,60 @@
 %error "EV_ENDG3 needs EV_SCALE2 (its rules run in ev_rule2)"
 %endif
 ; EV_SCALE2 constants (fitted by tuner/fit_scale.py; SPSA: options T40 .. T57 of a -DTUNE build)
+%ifndef SC_M1
 %define SC_M1    0                  ; 1. no pawns, the other side has at most a minor piece
+%endif
+%ifndef SC_M2
 %define SC_M2    0                 ; 1. no pawns, otherwise
+%endif
+%ifndef SC_OB0
 %define SC_OB0   11                 ; 3. opposite bishops alone: SC_OB0 + SC_OB1 * passed pawns
+%endif
+%ifndef SC_OB1
 %define SC_OB1   9
+%endif
+%ifndef SC_OC0
 %define SC_OC0   28                 ; 3. opposite bishops with other pieces: SC_OC0 + SC_OC1 * pieces + SC_OC2 * pawns
+%endif
+%ifndef SC_OC1
 %define SC_OC1   6
+%endif
+%ifndef SC_OC2
 %define SC_OC2   3
+%endif
+%ifndef SC_RK
 %define SC_RK    34                 ; 4. rook ending, pawns of s on one flank, o's king at its pawns
+%endif
+%ifndef SC_Q0
 %define SC_Q0    44                 ; 5. the only queen: SC_Q0 + SC_Q1 * minor pieces of the side without it
+%endif
+%ifndef SC_Q1
 %define SC_Q1    1
+%endif
+%ifndef SC_G0
 %define SC_G0    36                 ; 6. min(64, SC_G0 + SC_G1 * pawns of s) - SC_G6FL on one flank
+%endif
+%ifndef SC_G1
 %define SC_G1    8
+%endif
+%ifndef SC_FL
 %define SC_FL    10                  ; rules 3 - 6: minus SC_FL when all pawns are on one flank
+%endif
+%ifndef SC_G6FL
 %define SC_G6FL  0
+%endif
+%ifndef SC_RKP
 %define SC_RKP   15                 ; class rules: rook against an escorted pawn
+%endif
+%ifndef SC_QKP
 %define SC_QKP   0                  ;   queen against a rook / bishop pawn on its 7th rank
+%endif
+%ifndef SC_RPR
 %define SC_RPR   2                 ;   rook and pawn against rook, defending king in front / at the promotion square
+%endif
+%ifndef SC_MPM
 %define SC_MPM   0                  ;   minor and pawn against a minor piece, defending king in front of the pawn
+%endif
 %ifndef EV_ATTMAPS
 %define EV_ATTMAPS 0
 %endif
@@ -6610,7 +6680,13 @@ ev_side%1:
     test r8, r8
     jnz .kp
 %if EV_KS2
-.kpe:imul r9d, r9d, -KS2_KPD * KS2_EGS
+.kpe:
+%ifdef TUNE
+    imul r9d, r9d, -KS2_KPD
+    KMUL r9d, 88, KS2_EGS
+%else
+    imul r9d, r9d, -KS2_KPD * KS2_EGS
+%endif
     sar r9d, 8
     shl r9d, 16
     KV 19, r9d

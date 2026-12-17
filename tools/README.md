@@ -84,7 +84,7 @@ A full run (the release workflow, the weekly run, or a manual run with `full`) a
 tuner self-test, the `tables` job and the tablebase checks of the Windows job. The same checks run by hand:
 
 ```sh
-sh tools/ci_invariants.sh [--full] [--part P]       # about 40 minutes on two cores for all parts
+sh tools/ci_invariants.sh [--full] [--part P]       # about 45 minutes on two cores for all parts
 sh tools/get_syzygy.sh /path/to/syzygy              # 939 MB, once; kept files are only checked
 sh tools/ci_tables.sh /path/to/syzygy [--full]
 ```

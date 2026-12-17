@@ -206,8 +206,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 127 / 256 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
 | `LMR_DEEPM` / `LMR_SHALM` | 60 / 8 | 10 / 11 | `LMR_RES` margins |
 | `TM_FALLS` / `TM_FALLI` (TM fall per cp: search / iteration) | 24 / 10 | 12 / 13 | `TM_FALL` |
-| TM stable / effort factor (/1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
-| TM per best-move change (/1024) | 1100 | 16 | `TM_INST` |
+| `TM_STABF` / `TM_EFFF` (TM stable / effort factor, /1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
+| `TM_INSTF` (TM per best-move change, /1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
 | `DELTA_M` | 180 | 58 | delta pruning |
 | `LMR_HTC` | 16000 | 59 | `CH_LMR` |

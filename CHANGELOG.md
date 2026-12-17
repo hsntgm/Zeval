@@ -18,7 +18,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - New `tests/t_flags.py`: every documented build flag, switch default and candidate is built and checked; CI runs it as the part `flags`
   of `tools/ci_invariants.sh`.
 - `LMR_TB` and `LMR_TF` can be set with `-D` like the other constants: the source overwrote the value, and the release build had the
-  factors as literals of its own. `t_flags.py` checks the guard of every search constant.
+  factors as literals of its own. The same holds for the constants of the scale rules and special endings (`SC_*`, `EG2_*`, `E3_*`)
+  and for the time factors, now `TM_STABF`, `TM_EFFF` and `TM_INSTF`. `t_flags.py` checks the guard of every search constant.
+- `-DTUNE`: option `T88` (`KS2_EGS`) also scales the distance from the king to the nearest own pawn; that term kept the default.
+  `t_flags.py` compares every option with a release build that has the same value.
 - The candidate `E10_SHELTER` is built without `EV_KS2`: next to it `EV_SHELTER` has no effect.
 
 ### Tuner

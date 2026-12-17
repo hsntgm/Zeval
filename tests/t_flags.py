@@ -9,10 +9,13 @@ Part 2  the switches of docs/README.md (sections 1.2, 2.2 and 2.3): the document
         source overwrites a value given with -D, and the build silently has the default.
 Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units) and differs from the default build.  EV_CFG, the
         configuration number of the evaluation, is left out of the comparison: a candidate that changes nothing else is the default engine.
+Part 4  the options T0 .. T90 of a -DTUNE build: for each one a release build with -DNAME=x searches the same tree as the -DTUNE build with
+        Tn = x (x: another value), so a tuned value means the same in both; a time constant only has to change the release build.
 A message of the assembler, a warning included, is a failure in every part.
 
-usage:  python3 tests/t_flags.py [--part 1|2|3] [--n 6] [--depth 7] [--jobs N]        (about 8 minutes on two cores)
-        python3 tests/t_flags.py --selftest      (a flag that does not build, a wrong default and a candidate without effect must be caught)
+usage:  python3 tests/t_flags.py [--part 1|2|3|4] [--n 6] [--depth 7] [--jobs N]        (about 14 minutes on two cores)
+        python3 tests/t_flags.py --selftest      (a flag that does not build, a wrong default, a candidate without effect and a constant that
+                                                  ignores its option must be caught)
 Needs nasm, ld (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
 import argparse, concurrent.futures, json, os, re, shutil, subprocess, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +34,7 @@ VALUES = {  # switches with more than two values; the others are turned over (0 
     "NEG_EXT": (1, 2), "CAPHIST": (0, 1), "LMR_IMPR": (0, 2), "LMR_MINM": (3,), "QS_SEEM": (0,), "SMP_ASPSTEP": (0,), "EV_OSCALE": (900,),
 }
 SKIP = {"WIN", "NUNITS", "DEV8SEARCH"}     # the target, the unit count of the build scripts, and A0_DEV8 of part 3
+TIME_SLOTS = {*range(12, 17), *range(80, 85)}   # they act with a clock only
 INTERNAL = {"OBMM_BOARD"}                  # set by the source itself
 
 def read(*p):
@@ -64,7 +68,7 @@ class Bench:
         p = subprocess.run(["nasm", "-f", fmt, "-DUNIT=0", "-DNUNITS=%d" % units] + flags + [src or self.src, "-o", out], capture_output=True, text=True)
         msg = (p.stderr + p.stdout).strip().replace(self.dir, "").splitlines()
         return "nasm: " + msg[0][:150] if msg else "nasm: exit code %d" % p.returncode if p.returncode else ""
-    def run(self, flags, command=None):
+    def run(self, flags, command=None, fens=None):
         """(error text or "", node total) of a build and a short search"""
         o = self.tmp()
         try:
@@ -72,18 +76,18 @@ class Bench:
             if e: return e, 0
             p = subprocess.run(["ld", o + ".o", "-o", o], capture_output=True, text=True)
             if p.returncode: return "ld: " + p.stderr[:150], 0
-            return self.search(o, command)
+            return self.search(o, command, fens)
         finally:
             for x in (o, o + ".o"):
                 if os.path.exists(x): os.remove(x)
-    def search(self, exe, command):
+    def search(self, exe, command, fens=None, options=()):
         # one search at a time: an engine that finds the next command in its input during a search may stop it
         p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, errors="replace", bufsize=1)
         timer = threading.Timer(300, p.kill); timer.start()
         nodes = best = 0
         try:
-            p.stdin.write("uci\nsetoption name Hash value 16\n")
-            for f in self.fens:
+            p.stdin.write("uci\nsetoption name Hash value 16\n" + "".join(f"setoption name {k} value {v}\n" for k, v in options))
+            for f in fens or self.fens:
                 p.stdin.write(f"ucinewgame\nposition fen {f}\ngo depth {self.depth}\n"); last = 0
                 for l in p.stdout:
                     m = re.search(r"^info .*\bnodes (\d+)", l)
@@ -95,7 +99,7 @@ class Bench:
             answer = ""
         rc = p.wait(); timer.cancel()
         if rc: return "exit code %d%s" % (rc, " (killed after 300 s)" if rc == -9 else ""), nodes
-        if best != len(self.fens): return "%d best moves for %d positions" % (best, len(self.fens)), nodes
+        if best != len(fens or self.fens): return "%d best moves for %d positions" % (best, len(fens or self.fens)), nodes
         if command and not answer: return "no answer to '%s'" % command, nodes
         return "", nodes
     def all(self, jobs):
@@ -181,6 +185,42 @@ def part3(b, flags, text):
     print(f"part 3: {len(cand)} candidates, failures {bad}")
     return bad
 
+def part4(b, text):
+    i = text.index("\ntune_def:"); names = []
+    for l in text[i:text.index("times TUNEN-91", i)].splitlines():
+        m = re.match(r"(?:tune_def:)?\s*dd\s+([^;]*)", l)
+        if m: names += [x.strip() for x in m[1].split(",")]
+    if len(names) != 91: raise SystemExit("t_flags.py: tune_def was not understood (%d entries)" % len(names))
+    fam = {}                            # six starts of every ending family: the scale rules act only there
+    for l in read("tests", "endgames.epd").splitlines():
+        m = re.match(r"([^#]+?)\s*#\s*(\S+)", l)
+        if m and m[1]: fam.setdefault(m[2], []).append(m[1])
+    fens = b.fens + [f for v in fam.values() for f in v[::max(1, len(v) // 6)][:6]]
+    exe = b.tmp(); e = b.nasm(["-DTUNE"], exe + ".o") or subprocess.run(["ld", exe + ".o", "-o", exe], capture_output=True, text=True).stderr
+    if e: raise SystemExit("t_flags.py: the -DTUNE build failed: " + e[:150])
+    out = subprocess.run([exe], input="uci\nquit\n", capture_output=True, text=True, timeout=30).stdout
+    slots = {int(a): int(v) for a, v in re.findall(r"^option name T(\d+) type spin default (-?\d+)", out, re.M)}
+    if len(slots) < 60: raise SystemExit("t_flags.py: the -DTUNE build declares %d options" % len(slots))
+    base = b.search(exe, None, fens)[1]; moved = []
+    def job(t, v):
+        n = names[t]
+        if not re.match(r"[A-Z]", n): return "the default is a literal of tune_def, -D cannot set it"
+        x = v + max(1, round(abs(v) * 0.3)) if not 40 <= t <= 57 else v + 12 if v <= 52 else v - 12
+        o = b.tmp(); e = b.nasm([f"-D{n}={x}"], o)
+        if e: return e
+        d = open(o, "rb").read(); os.remove(o)
+        if d == base_obj: return "-D%s has no effect" % n
+        if t in TIME_SLOTS: return ""
+        e, tree = b.search(exe, None, fens, [(f"T{t}", x)])
+        if e: return "option: " + e
+        if tree != base: moved.append(t)
+        e, rel = b.run([f"-D{n}={x}"], None, fens)
+        return e or ("%s = %d: %d nodes with -D, %d with the option (default %d)" % (n, x, rel, tree, base) if rel != tree else "")
+    o = b.tmp(); b.nasm([], o); base_obj = open(o, "rb").read(); os.remove(o)
+    bad = b.all([(f"T{t}", lambda t=t, v=v: job(t, v)) for t, v in sorted(slots.items())])
+    print(f"part 4: {len(slots)} tuning options ({len(moved)} change the tree of {len(fens)} positions), failures {bad}")
+    return bad
+
 def selftest(b, doc, flags):
     print("selftest: every part must report the failure put into it")
     t1 = b.text + "\n%ifdef HSTAT\n%error broken\n%endif\n"; b.put(b.src, t1)
@@ -190,13 +230,15 @@ def selftest(b, doc, flags):
     VALUES.clear(); VALUES.update({n: () for n, _, _ in rows(doc)})        # the table only, no builds
     r2 = part2(b, d2, b.text) == 1
     r3 = part3(b, re.sub(r"(?m)^X1_NOENDG: .*$", "X1_NOENDG: -DEV_SHELTER=1", flags), b.text) == 1
-    ok = r1 and r2 and r3
-    print(f"caught: build {r1}, default {r2}, candidate {r3}\nSELFTEST", "PASSED" if ok else "FAILED")
+    b.put(b.src, b.text.replace("KMUL r9d, 88, KS2_EGS", "imul r9d, r9d, KS2_EGS"))
+    r4 = part4(b, b.text) == 1
+    ok = r1 and r2 and r3 and r4
+    print(f"caught: build {r1}, default {r2}, candidate {r3}, option {r4}\nSELFTEST", "PASSED" if ok else "FAILED")
     return 0 if ok else 1
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", type=int, choices=(1, 2, 3)); ap.add_argument("--n", type=int, default=6); ap.add_argument("--depth", type=int, default=7)
+    ap.add_argument("--part", type=int, choices=(1, 2, 3, 4)); ap.add_argument("--n", type=int, default=6); ap.add_argument("--depth", type=int, default=7)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2); ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     doc, flags = read("docs", "README.md"), read("candidates", "FLAGS.txt")
@@ -207,6 +249,7 @@ def main():
         if a.part in (None, 1): bad += part1(b, doc, b.text)
         if a.part in (None, 2): bad += part2(b, doc, b.text)
         if a.part in (None, 3): bad += part3(b, flags, b.text)
+        if a.part in (None, 4): bad += part4(b, b.text)
     finally:
         b.close()
     print("PASS" if not bad else "FAIL")

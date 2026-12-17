@@ -6123,7 +6123,7 @@ tm_iter:
 %if TM_STAB
     cmp dword [S_STAB], TM_STABN
     jl .nst
-    LOADT eax, 14, 780
+    LOADT eax, 14, TM_STABF
     imul ebx, eax
     shr ebx, 10
 .nst:
@@ -6133,7 +6133,7 @@ tm_iter:
 %if SMP && SMP_TMBMC
     call smp_bmc                        ; the mean count of the threads of this search
 %endif
-    LOADT edx, 16, 1100
+    LOADT edx, 16, TM_INSTF
     imul eax, edx
     shr eax, 4
     add eax, 1024
@@ -6177,7 +6177,7 @@ tm_iter:
     imul rdx, rdx, 100
     cmp rdx, rax
     jl .neff
-    LOADT eax, 15, 780
+    LOADT eax, 15, TM_EFFF
     imul ebx, eax
     shr ebx, 10
 .neff:

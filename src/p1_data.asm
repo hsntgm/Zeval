@@ -941,6 +941,15 @@ section .bss  align=64
 %ifndef TM_FALLI
 %define TM_FALLI 10                 ; TM_FALL: ... against the previous iteration (T13)
 %endif
+%ifndef TM_STABF
+%define TM_STABF 780                ; TM_STAB: factor of a stable best move, /1024 (T14)
+%endif
+%ifndef TM_EFFF
+%define TM_EFFF 780                 ; TM_EFFORT: factor, /1024 (T15)
+%endif
+%ifndef TM_INSTF
+%define TM_INSTF 1100               ; TM_INST: factor per best-move change, /1024 (T16)
+%endif
 %assign TM_ANY (TM_STAB | TM_FALL | TM_INST | TM_EFFORT)
 %assign NMP_ANYCUT (NMP_CUT | NMP_VER)
 

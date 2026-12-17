@@ -4,7 +4,7 @@
 # are not touched.  The first failure stops the run (exit code 1); a missing tool gives exit code 2.
 #
 # usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]
-#   default  the quick variants of the long scripts (about 40 minutes on two cores)
+#   default  the quick variants of the long scripts (about 45 minutes on two cores)
 #   --full   their full variants, and the tuner self-test (needs scipy; the release workflow)
 #   --part   one share of the checks (CI runs the parts as parallel jobs): smp = Lazy SMP, thread units and the table;
 #            search = search and move generation invariants, all golden references; eval = the evaluation; flags = every
