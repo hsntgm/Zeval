@@ -6,15 +6,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
-- `CHKX` (off; candidates `X31_CHKX1`, `X32_CHKX2`): which checks give the node in check its extra ply: 1 = SEE >= 0 or a discovered check,
-  2 = only at a parent depth above `CHKX_D`. `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion
-  search of the singular extension. The default build is unchanged.
+- **Check extension by depth** (`CHKX`, on by default, 2; `X32_NOCHKX` turns it off): a check gives the node in check its extra ply only at
+  a parent depth above `CHKX_D` 9. SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 Elo in 5410 games (LLR +2.93 of +2.94, stopped by hand).
+  The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.
+- `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion search of the singular extension.
 - `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
 
 ### Tests
 
 - New `tests/t_chkx.py` (test build `-DCHKXVERIFY`, exit code 28; five broken variants).
-- `tests/t_golden.py`: the node total of the default reference in its description.
 
 ### Tuner
 

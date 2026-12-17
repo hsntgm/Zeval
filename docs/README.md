@@ -59,7 +59,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; also probed in quiescence | Hash 32 MB default |
 | Static eval in the TT | Stored with the entry and reused on a hit (`EVCACHE`) | |
 | Mate distance pruning | At every node except the root | |
-| Check extension | A node in check is searched one ply deeper | |
+| Check extension | A node in check is searched one ply deeper: the root, and after a check at a parent depth > 9 | `CHKX` 2, `CHKX_D` 9 |
 | Internal iterative reduction | Without a TT move: depth − 1 from depth `IIR_D` | `IIR_D` 4 (T77) |
 | Quiescence search | Captures and promotions with SEE ≥ −36; all evasions when in check; stand pat, the TT score when its bound allows it | `QS_SEEM` 36 (T90), `QS_TTSP` |
 | Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
@@ -99,7 +99,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SEE_PQD` | 1 | With `SEE_PQ` 2: the SEE test only for a quiet move that LMP and futility keep (pre-make pruning) | Speed | same tree (depth 10, 60 positions); depth 13: CPU time −11.0 % against −5.1 % without it (one session) |
 | `QS_SEEM` | 36 | Quiescence searches a capture whose SEE is at least −`QS_SEEM` cp (0: only a capture that loses nothing); with `QSSEE` the mark of `score_moves` is set only for a threshold ≤ −`QS_SEEM`. T90 in a `-DTUNE` build. 0 with `DEV8SEARCH`; ablation of both: `X28_noQS` | Default | with `QS_TTSP`: +3.8 ± 6.5 (3600 games, 10+0.1, SPRT [0, 4] without a decision); tactics at 1 s 812 against 800 of 1146; the same tree with `QSSEE`, `CAPIDX`, `PREPRUNE`, `SEE_PQD` off and with `TUNE` |
 | `QS_TTSP` | 1 | Quiescence stand pat from the table: an undecided score of the node's TT entry replaces the static eval as the stand-pat value when its bound allows it (a lower bound above the eval, an upper bound below it); delta pruning keeps the static eval. 0 with `DEV8SEARCH` | Default | with `QS_SEEM` 36: see that row; tablebase search checks pass; pawn endings show no loss in either direction |
-| `QS_EVSEE` | 0 | Quiescence in check skips an evasion (quiet or capture) with SEE < −`QS_SEEM` once one evasion avoids a decided loss | Low priority | candidate `X34_QSEVSEE`; 60,000 nodes per move: +5.2 ± 13.7 (1140); CPU time to depth 13 −4 % (positions 41–60) |
+| `QS_EVSEE` | 0 | Quiescence in check skips an evasion (quiet or capture) with SEE < −`QS_SEEM` once one evasion avoids a decided loss | Low priority | candidate `X34_QSEVSEE`; SPRT [0, 4] at 10+0.1, with `CHKX` 0: −1.1 ± 11.5 (1240, LLR −0.36, stopped by hand); 60,000 nodes per move: +5.2 ± 13.7 (1140); CPU time to depth 13 −4 % (positions 41–60) |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -125,7 +125,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SE_MC` | 1 | Multi-cut part of `SING` 2 | Diagnostic | without it the tactical loss of `SING` grows |
 | `NEG_EXT` | 0 | Negative extension of a TT move that is neither singular nor multi-cut (2: also at expected cut nodes) | Closed | −2.7 ± 11.7 (1310), −4.3 ± 17.0 (650), 3+0.03 |
 | `CHK_EXT` | 0 | Extra extension of checking moves (1 safe checks, 2 all) | Closed | −72.7 ± 46 (160, 40 ms) |
-| `CHKX` / `CHKX_D` | 0 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply | Retest | candidates `X31_CHKX1`, `X32_CHKX2`; 60,000 nodes per move, 1000 games each: 1: +9.7 ± 15.0, 2: +8.0 ± 15.3. CPU time to depth 13 (positions 41–60): 1: +7 %, 2: −21 %. Tactics at 500,000 nodes (1228 positions, default 803): 808 / 800 |
+| `CHKX` / `CHKX_D` | 2 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply. Needs `INCHKHINT` 1; 0 with `DEV8SEARCH` | 2: Default; 1: Retest | 2 against 0: SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 (5410, LLR +2.93 of +2.94, stopped by hand); CPU time to depth 13 −21 % (positions 41–60); ablation `X32_NOCHKX`. 1 against 0 (candidate `X31_CHKX1`): +9.7 ± 15.0 (1000, 60,000 nodes) |
 | `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
 
 **Move ordering and history**

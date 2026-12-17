@@ -8,7 +8,7 @@
 ;          also used in quiescence), null-move pruning, razoring, reverse futility, futility + late-move pruning, LMR, killers, history and
 ;          continuation history, capture history, SEE ordering and pruning, quiescence with evasions + delta pruning, Lazy SMP
 ;          (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
-; Ext    : in-check extension (+1 ply for the node that is in check), singular extension of the TT move
+; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move
 ; Eval   : tapered evaluation (src/eval.asm)
 ; Time   : movetime / wtime+btime(+inc, movestogo) / depth / nodes / infinite, stdin polled for "stop"
 ; I/O    : UCI protocol, plus a plain console mode: type moves like e2e4
@@ -211,19 +211,24 @@ section .bss  align=64
 %ifndef SEE_MAXD
 %define SEE_MAXD 6
 %endif
-; ---- CHK_EXT (default 0): extra extension of checking moves.  A node in check already gets +1 ply (search, .noext), so a checking move costs
-; ---- no depth; CHK_EXT adds a SECOND ply on top (net +1), only while ply < 2 * (depth of the current iteration).
+; ---- CHK_EXT (default 0): extra extension of checking moves, one ply on top of the ply that CHKX gives the node in check (search, .noext),
+; ---- only while ply < 2 * (depth of the current iteration).
 ; ----   0 = off     1 = checking move whose destination square is not attacked by the checked side ("safe check")     2 = every checking move
 %ifndef CHK_EXT
 %define CHK_EXT 0
 %endif
-; ---- CHKX (default 0; needs BB 1, INCHKHINT 1 and PREPRUNE 1): which checking moves lead to the +1 ply of the node in check.  The parent decides after the make
-; ---- and passes 2 as the in-check hint of the child: in check, no extra ply.  The root in check and every other node in check keep the ply.
+; ---- CHKX (default 2; 0 with DEV8SEARCH; needs INCHKHINT 1, and 1 also BB 1 and PREPRUNE 1; ablation X32_NOCHKX): which
+; ---- checking moves lead to the +1 ply of the node in check.  The parent decides after the make and passes 2 as the in-check hint of the
+; ---- child: in check, no extra ply.  The root in check and every other node in check keep the ply.
 ; ----   0 = every check     1 = a check whose move has SEE >= 0, or that another piece than the moved one gives (discovered, double, castling)
 ; ----   2 = every check at a parent depth > CHKX_D
 ; ---- -DCHKXVERIFY (test build, CHKX 1): every answer of disc_chk is compared with the mailbox; a difference exits with code 28 (tests/t_chkx.py).
 %ifndef CHKX
+%ifdef DEV8SEARCH
 %define CHKX 0
+%else
+%define CHKX 2
+%endif
 %endif
 %ifndef CHKX_D
 %define CHKX_D 9
@@ -380,17 +385,20 @@ section .bss  align=64
 %ifndef INCHKHINT
 %define INCHKHINT 1
 %endif
-%if CHKX && (BB == 0 || INCHKHINT == 0 || PREPRUNE == 0)
-%error "CHKX needs BB=1, INCHKHINT=1 and PREPRUNE=1"
+%if CHKX && INCHKHINT == 0
+%error "CHKX needs INCHKHINT=1 (or give -DCHKX=0)"
+%endif
+%if CHKX == 1 && (BB == 0 || PREPRUNE == 0)
+%error "CHKX 1 needs BB=1 and PREPRUNE=1"
 %endif
 
 ; ---- Search switches: build-time defines (-DNAME=value, e.g. NASMFLAGS="-DRAZOR=0" sh build/build.sh).  TTPREFETCH is speed only (same
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM and QS_TTSP default to 0 there): the reference search of
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP and CHKX default to 0 there): the reference search of
 ; ----   tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, CHKX, SE_NOSP, QS_EVSEE.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7

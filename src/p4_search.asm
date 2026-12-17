@@ -4020,7 +4020,7 @@ search:
     jne .sex
     cmp dword [rbp+L_EXCL], 0       ; no test inside an exclusion search
     jne .sex
-    cmp dword [rbp+L_INCHK], 0      ; a node in check already searches every move one ply deeper
+    cmp dword [rbp+L_INCHK], 0      ; no test at a node in check, with or without its extra ply (CHKX)
     jne .sex
     SECNT 0
     mov ecx, [rbp+L_DEPTH]

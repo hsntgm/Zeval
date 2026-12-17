@@ -4,8 +4,8 @@
 CHKX 1 asks disc_chk (src/p2b_bb.asm) whether another piece than the moved one gives the check.  The CHKXVERIFY test build answers the same
 question from the mailbox after every checking move and exits with code 28 on a difference.  INCHKVERIFY is on too: the in-check hint of the
 child must still be right when the parent passes 2 (exit code 4 / 5), and PAIRVERIFY: undoing and repeating the move for its SEE keeps the
-position (exit code 22).  Part 2 runs SE_NOSP 1 with SEVERIFY (exit codes 8 .. 11).  Part 3: CHKX 2 with CHKX_D -1 extends every check,
-so it must search the tree of CHKX 0.
+position (exit code 22).  Part 2 runs CHKX 2 (the default) with INCHKVERIFY and SE_NOSP 1 with SEVERIFY (exit codes
+8 .. 11).  Part 3: CHKX 2 with CHKX_D -1 extends every check, so it must search the tree of CHKX 0.
 usage:  python3 tests/t_chkx.py [--random 200] [--nodes 40000] [--seed 5]
         python3 tests/t_chkx.py --selftest      (builds disc_chk broken; every broken build must be caught)
 Needs python-chess, nasm, ld (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
@@ -73,13 +73,17 @@ def main():
                 print(f"selftest ({name}): caught = {bool(bad)}")
                 ok &= bool(bad)
         else:
+            build(["-DCHKX=2", "-DINCHKVERIFY", "-DPAIRVERIFY"], e)
+            done, bad, _ = V.search(e, fens, nodes)
+            print(f"CHKX 2, in-check hint: {done}/{len(fens)} searches, failures {len(bad)}")
+            ok &= not bad and done == len(fens)
             build(["-DSE_NOSP=1", "-DSEVERIFY"], e)
             done, bad, _ = V.search(e, fens, nodes)
             print(f"SE_NOSP 1 with SEVERIFY: {done}/{len(fens)} searches, failures {len(bad)}")
             ok &= not bad and done == len(fens)
             gold = json.load(open(os.path.join(V.ROOT, "tests", "golden_depth8.json")))["fens"]
             f = os.path.join(tmp, "f")
-            build([], e); build(["-DCHKX=2", "-DCHKX_D=-1"], f)
+            build(["-DCHKX=0"], e); build(["-DCHKX=2", "-DCHKX_D=-1"], f)
             A, B = P.go_depth(e, gold, 9), P.go_depth(f, gold, 9)
             same = A == B and len(A) == len(gold)
             print(f"CHKX 2 with CHKX_D -1 against CHKX 0, depth 9: {sum(x[0] for x in A)} / {sum(x[0] for x in B)} nodes, {'identical' if same else 'DIFFERENT'}")
