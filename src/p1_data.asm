@@ -128,6 +128,10 @@ section .bss  align=64
 %define QS_SEEM 0
 %endif
 %endif
+; ---- QS_EVSEE (default 0): 1 = quiescence in check skips an evasion with SEE < -QS_SEEM once one evasion avoids a decided loss.
+%ifndef QS_EVSEE
+%define QS_EVSEE 0
+%endif
 %ifndef QS_TTSP
 %define QS_TTSP QSDEF
 %endif
@@ -386,7 +390,7 @@ section .bss  align=64
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
 ; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM and QS_TTSP default to 0 there): the reference search of
 ; ----   tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, CHKX, SE_NOSP.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, CHKX, SE_NOSP, QS_EVSEE.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7

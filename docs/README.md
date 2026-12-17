@@ -99,6 +99,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SEE_PQD` | 1 | With `SEE_PQ` 2: the SEE test only for a quiet move that LMP and futility keep (pre-make pruning) | Speed | same tree (depth 10, 60 positions); depth 13: CPU time −11.0 % against −5.1 % without it (one session) |
 | `QS_SEEM` | 36 | Quiescence searches a capture whose SEE is at least −`QS_SEEM` cp (0: only a capture that loses nothing); with `QSSEE` the mark of `score_moves` is set only for a threshold ≤ −`QS_SEEM`. T90 in a `-DTUNE` build. 0 with `DEV8SEARCH`; ablation of both: `X28_noQS` | Default | with `QS_TTSP`: +3.8 ± 6.5 (3600 games, 10+0.1, SPRT [0, 4] without a decision); tactics at 1 s 812 against 800 of 1146; the same tree with `QSSEE`, `CAPIDX`, `PREPRUNE`, `SEE_PQD` off and with `TUNE` |
 | `QS_TTSP` | 1 | Quiescence stand pat from the table: an undecided score of the node's TT entry replaces the static eval as the stand-pat value when its bound allows it (a lower bound above the eval, an upper bound below it); delta pruning keeps the static eval. 0 with `DEV8SEARCH` | Default | with `QS_SEEM` 36: see that row; tablebase search checks pass; pawn endings show no loss in either direction |
+| `QS_EVSEE` | 0 | Quiescence in check skips an evasion (quiet or capture) with SEE < −`QS_SEEM` once one evasion avoids a decided loss | Low priority | candidate `X34_QSEVSEE`; 60,000 nodes per move: +5.2 ± 13.7 (1140); CPU time to depth 13 −4 % (positions 41–60) |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -346,6 +347,8 @@ the positions the engine misses are piece sacrifices that lose material by SEE. 
 | Threat ordering by attacker (`QTHREAT` 2) | (attacked on the from square − attacked on the to square) × a weight by mover; attacks by pawns, minor pieces and rooks | +13 % | 12 / 125 / 70 | – | Low priority (screen only) |
 | Threat escape reduction (`QT_LMRE`) | A reduced quiet move that leaves a square attacked by a cheaper piece for a safe one: one ply less reduction | +3.3 % | 12 / 124 / 78 | – | Low priority (screen only) |
 | Continuous history reduction (`LMR_HCONT`) | Reduction minus ordering score / 16384 | – | 14 / 120 / 78 | – | Low priority (screen only) |
+| The same, centred | Reduction minus (ordering score + 16384) >> 14 or >> 13, at most 3 plies either way: the score predicts a fail high of the reduced search better than the `LMR_HIST` step, and its mean at the reduced moves is −15,200, so the centre keeps the mean reduction | +6 % / +14 % (depth 13) | – | >> 14: −27.5 ± 23.8 (380), >> 13: −0.3 ± 14.5 (1140), 60,000 nodes | Low priority |
+| Evasion count in quiescence | With `QS_EVSEE`: no quiet evasion after the second one searched | +8 % (depth 13) | – | −8.2 ± 24.0 (380, 60,000 nodes) | Low priority (screen only) |
 | Linear SEE pruning (`SEE_LIN`) | Capture pruning threshold −120 · d or −160 · d instead of the quadratic one | +14 .. +20 % | 16 / 121 / 72, 11 / 124 / 76 | – | Low priority (screen only) |
 | Quiet checks in quiescence (`QSCHK`) | The first quiescence ply also searches the quiet checks with SEE ≥ 0 | +20 % (nps −11 %) | 15 / 127 / 78 | – | Low priority (screen only) |
 

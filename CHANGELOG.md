@@ -9,6 +9,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `CHKX` (off; candidates `X31_CHKX1`, `X32_CHKX2`): which checks give the node in check its extra ply: 1 = SEE >= 0 or a discovered check,
   2 = only at a parent depth above `CHKX_D`. `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion
   search of the singular extension. The default build is unchanged.
+- `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
 
 ### Tests
 

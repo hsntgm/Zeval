@@ -1969,7 +1969,30 @@ qsearch:
     mov [rbp+Q_MV], eax
     inc dword [rbp+Q_IDX]
     cmp dword [rbp+Q_INCHK], 0
+%if QS_EVSEE
+    je .nevp
+%if SYZYGY
+    DECB_CMPM [rbp+Q_BEST], tb_decbn ; every evasion so far loses a decided result: no pruning
+%else
+    cmp dword [rbp+Q_BEST], -MATEB  ; DECB (SYZYGY 0)
+%endif
+    jle .make
+    mov edi, [rbp+Q_MV]
+%ifdef TUNE
+    TUSE 90
+    mov esi, [tunetab+90*4]
+    neg esi
+%else
+    mov esi, -QS_SEEM               ; the SEE limit of quiescence
+%endif
+    call see_ge
+    test eax, eax
+    jz .loop
+    jmp .make
+.nevp:
+%else
     jne .make
+%endif
     ; delta pruning
     mov eax, [rbp+Q_MV]
     mov ecx, eax
