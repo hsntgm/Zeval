@@ -7,7 +7,7 @@ All three keep every evaluation value, so:
                same on every position: positions of random games, random positions of the material classes of the scale rules (rook,
                bishop, queen and minor-piece endings, pawns on one flank, on both, on a rook file) and middlegame positions with the kings
                anywhere (king-line terms).
-  3. rule 6    EV_SFAST takes its pawn threshold from SC_G0 / SC_G1: with other constants of rule 6 (text patches of a temporary copy)
+  3. rule 6    EV_SFAST takes its pawn threshold from SC_G0 / SC_G1: with other constants of rule 6 (-DSC_G0, -DSC_G1)
                the eval with EV_SFAST still equals the eval without it.
   4. verify    -DEV_SFAST=1 -DSFASTVERIFY: wherever EV_SFAST takes 64, ev_scale is called as well and must give 64 (exit code 17 =
                it does not).  The eval of the positions of check 2 and searches of random positions.
@@ -104,10 +104,6 @@ def verify(engine, fens, sfens):
     ok, rc, why = T.verify_run(engine, sfens, NODES)
     return ok, rc, why
 
-RULE6 = "%define SC_G0    36                 ; 6. min(64, SC_G0 + SC_G1 * pawns of s) - SC_G6FL on one flank\n%define SC_G1    8\n"
-def rule6(g0, g1):
-    return ("eval.asm", RULE6, RULE6.replace("SC_G0    36", f"SC_G0    {g0}").replace("SC_G1    8", f"SC_G1    {g1}"))
-
 BREAKS_SF = [   # caught by the verify build (exit code 17)
     ("the queen test left out", "    cmp al, 1\n    je %%slow\n", "    cmp al, 1\n"),
     ("pawns on the king side not required", "    test rax, [ev_kside]\n    jz %%slow\n    mov al, [cnt+5]", "    mov al, [cnt+5]"),
@@ -155,7 +151,8 @@ def main():
             check(ok, f"{name}: the same eval as all three off ({why})")
         f6 = fens[len(fens) // 3: 2 * len(fens) // 3]
         for g0, g1 in ((30, 6), (40, 5), (64, 0), (50, 0)):
-            b = T.build(tmp, "r6a", ["-DEV_SFAST=0"], rule6(g0, g1)); e = T.build(tmp, "r6b", ["-DEV_SFAST=1"], rule6(g0, g1))
+            r6 = [f"-DSC_G0={g0}", f"-DSC_G1={g1}"]
+            b = T.build(tmp, "r6a", ["-DEV_SFAST=0"] + r6); e = T.build(tmp, "r6b", ["-DEV_SFAST=1"] + r6)
             ok, why = same_evals(b, e, f6)
             check(ok, f"rule 6 with SC_G0 {g0}, SC_G1 {g1}: EV_SFAST gives the same eval ({why})")
         ok, rc, why = verify(T.build(tmp, "v", VFY), fens, T.positions(150, 31))
