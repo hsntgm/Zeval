@@ -422,6 +422,47 @@ pp_ok:
     ret
 %endif                          ; PREPRUNE
 
+%if CHKX == 1
+; ------------------------------------------------------------
+; disc_chk(edi = the move just made) -> eax = 1 when a bishop, rook or queen that does not stand on the destination attacks the king of the side to
+; move: a discovered or double check, or the rook of a castling move.  clobbers rax rcx rdx r8 r9 r10 rdi
+; ------------------------------------------------------------
+disc_chk:
+    shr edi, 7
+    and edi, 127                    ; to (0x88)
+    mov ecx, edi
+    and ecx, 7
+    lea r8d, [rdi+rcx]
+    shr r8d, 1                      ; to, 0..63
+    mov eax, [stm]                  ; the side in check
+    mov r9d, eax
+    xor r9d, 8                      ; the side that gives check
+    shr eax, 1
+    mov edi, [ksq+rax]
+    mov ecx, edi
+    and ecx, 7
+    add edi, ecx
+    shl edi, 4                      ; record offset of the king square
+    mov r10, [bbc]
+    or r10, [bbc+8]                 ; occupancy
+    mov rdx, [bbp+r9*8+3*8]
+    or rdx, [bbp+r9*8+5*8]
+    btr rdx, r8
+    PPLOOK btab, rdi, r10
+    test rax, rdx
+    jnz .y
+    mov rdx, [bbp+r9*8+4*8]
+    or rdx, [bbp+r9*8+5*8]
+    btr rdx, r8
+    PPLOOK rtab, rdi, r10
+    test rax, rdx
+    jnz .y
+    xor eax, eax
+    ret
+.y: mov eax, 1
+    ret
+%endif
+
 %if EVPRE
 ; ------------------------------------------------------------
 ; ev_ok(edi = move) -> eax:  0 = illegal (the own king would be attacked after the move)   1 = legal   2 = not decided here (en passant,

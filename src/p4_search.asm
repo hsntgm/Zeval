@@ -2491,6 +2491,15 @@ search:
     jge .retv
 .afterdraw:
     mov eax, [rbp+L_INCHK]
+%if CHKX
+    mov dword [rbp+L_TMP], 0
+    cmp eax, 2                      ; CHKX: hint 2 = in check, no extra ply
+    jne .icx
+    mov dword [rbp+L_TMP], 1
+    mov eax, 1
+    mov [rbp+L_INCHK], eax
+.icx:
+%endif
     test eax, eax
     jns .ichave
     call in_check
@@ -2517,6 +2526,10 @@ search:
 %endif
     test eax, eax
     jz .noext
+%if CHKX
+    cmp dword [rbp+L_TMP], 0        ; CHKX: the parent grants this check no extra ply
+    jne .noext
+%endif
     inc dword [rbp+L_DEPTH]
 .noext:
     cmp dword [rbp+L_DEPTH], 0
@@ -2978,6 +2991,10 @@ search:
 %endif
     cmp dword [rbp+L_PV], 0
     jne .gen
+%if SING && SE_NOSP
+    cmp dword [rbp+L_EXCL], 0       ; SE_NOSP: no static cutoff in an exclusion search (nullok is 0 there, so no null move either)
+    jne .gen
+%endif
 %if RAZOR
     mov ecx, [rbp+L_DEPTH]
     cmp ecx, RAZOR_MAXD
@@ -4281,6 +4298,62 @@ search:
     mov rax, [nodes]
     mov [rbp+L_NB], rax             ; root move: nodes before its search (the best move's share of the iteration, TM_EFFORT)
 .nonb:
+%endif
+%if CHKX
+    ; CHKX: the move gives check; decide whether the child gets the extra ply of a node in check (L_GIVES 1) or not (2)
+    cmp dword [rbp+L_GIVES], 0
+    je .cxd
+%if CHKX == 1
+    mov edi, [rbp+L_MV]
+    call disc_chk                   ; another piece gives the check: extended
+%ifdef CHKXVERIFY
+    ; test build: the same question on the mailbox, the destination held by a code that is no piece (it blocks, but attacks nothing)
+%ifdef WIN
+%error "CHKXVERIFY is a Linux test build"
+%endif
+    mov [rbp+L_TMP], eax
+    mov eax, [rbp+L_MV]
+    shr eax, 7
+    and eax, 127
+    movzx ecx, byte [board+rax]
+    push rax
+    push rcx
+    mov byte [board+rax], 7
+    mov esi, [stm]
+    mov eax, esi
+    shr eax, 1
+    mov edi, [ksq+rax]
+    xor esi, 8
+    call attacked_88
+    mov edx, eax
+    pop rcx
+    pop rax
+    mov [board+rax], cl
+    mov eax, [rbp+L_TMP]
+    cmp eax, edx
+    je .cxv
+    mov eax, 231                    ; exit_group
+    mov edi, 28                     ; disc_chk and the mailbox disagree
+    syscall
+.cxv:
+%endif
+    test eax, eax
+    jnz .cxd
+    call undomove                   ; see_ge needs the board before the move
+    mov edi, [rbp+L_MV]
+    xor esi, esi
+    call see_ge
+    mov [rbp+L_TMP], eax
+    mov edi, [rbp+L_MV]
+    call domove
+    cmp dword [rbp+L_TMP], 0
+    jne .cxd
+%else
+    cmp dword [rbp+L_DEPTH], CHKX_D
+    jg .cxd
+%endif
+    mov dword [rbp+L_GIVES], 2
+.cxd:
 %endif
     mov eax, [rbp+L_DEPTH]
     dec eax

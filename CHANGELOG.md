@@ -4,6 +4,17 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Search
+
+- `CHKX` (off; candidates `X31_CHKX1`, `X32_CHKX2`): which checks give the node in check its extra ply: 1 = SEE >= 0 or a discovered check,
+  2 = only at a parent depth above `CHKX_D`. `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion
+  search of the singular extension. The default build is unchanged.
+
+### Tests
+
+- New `tests/t_chkx.py` (test build `-DCHKXVERIFY`, exit code 28; five broken variants).
+- `tests/t_golden.py`: the node total of the default reference in its description.
+
 ### Tuner
 
 - New `tuner/cand_report.py`: offline check of evaluation candidates (closedness, candidate passers, a knight far from both kings, overloaded

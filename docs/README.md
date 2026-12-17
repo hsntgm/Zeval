@@ -124,6 +124,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SE_MC` | 1 | Multi-cut part of `SING` 2 | Diagnostic | without it the tactical loss of `SING` grows |
 | `NEG_EXT` | 0 | Negative extension of a TT move that is neither singular nor multi-cut (2: also at expected cut nodes) | Closed | −2.7 ± 11.7 (1310), −4.3 ± 17.0 (650), 3+0.03 |
 | `CHK_EXT` | 0 | Extra extension of checking moves (1 safe checks, 2 all) | Closed | −72.7 ± 46 (160, 40 ms) |
+| `CHKX` / `CHKX_D` | 0 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply | Retest | candidates `X31_CHKX1`, `X32_CHKX2`; 60,000 nodes per move, 1000 games each: 1: +9.7 ± 15.0, 2: +8.0 ± 15.3. CPU time to depth 13 (positions 41–60): 1: +7 %, 2: −21 %. Tactics at 500,000 nodes (1228 positions, default 803): 808 / 800 |
+| `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
 
 **Move ordering and history**
 
@@ -541,6 +543,7 @@ difference.
 |---|---|---|
 | `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake (exit 3) | `tests/t_ppverify.py` |
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
+| `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
 | `CUTVERIFY` | cutNode is 0 / 1 and never set at a PV node (exit 7) | manual |
@@ -602,6 +605,7 @@ subtract two readings.
 | Late-move pruning, futility, SEE pruning of quiet moves, bitboard move generation | `PPVERIFY` + `PICKVERIFY` + `INCHKVERIFY` (`tests/t_ppverify.py`, also `--selftest`) | any exit code: the pre-make test, the SIMD pick or the in-check hint disagrees with the slow path |
 | `score_moves` or the move pick | `PICKVERIFY` | exit code 6 |
 | Legality before the make at a node in check (`ev_ok`, `EVPRE`) | `EVPREVERIFY` (`tests/t_evpre.py`, also `--selftest`) | exit code 25 |
+| The extra ply of a node in check (`CHKX`), `disc_chk` | `CHKXVERIFY` + `INCHKVERIFY` + `PAIRVERIFY` (`tests/t_chkx.py`, also `--selftest`) | exit codes 28, 4 / 5, 22 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |
@@ -700,7 +704,6 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 
 **Search ideas not yet tried:**
 
-- a narrower check extension (today every node in check is extended);
 - no TT cutoff near the end of the fifty-move counter (`TT_R50` covers only decided scores);
 - SEE and delta piece values aligned with the evaluation's material values;
 - an easy-move rule at the root;
