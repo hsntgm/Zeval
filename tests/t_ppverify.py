@@ -34,7 +34,7 @@ FIXED = [
     "4k3/8/8/8/1b6/8/3B4/4K3 w - - 0 1",            # bishop pinned on a diagonal, can move along it
     "4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1",            # rook pinned, moves along the file
     "4k3/8/8/8/8/8/3PPP2/R3K2R w KQ - 0 1",
-    "6k1/8/8/8/8/2N5/8/R3K3 w Q - 0 1",             # discovered check by moving the knight
+    "7k/8/8/8/8/2N5/1B6/R3K3 w Q - 0 1",            # discovered check by moving the knight
     "4k3/8/8/4B3/8/8/8/4R1K1 w - - 0 1",            # discovered check by the bishop moving off the e-file
 ]
 

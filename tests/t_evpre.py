@@ -16,9 +16,9 @@ import t_ppverify as V
 
 ROOT = V.ROOT
 CHECKS = [   # evasions: single and double check, pinned blockers, en passant evasion, king next to the enemy king, promotion capture of the checker
-    "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", "4k3/8/8/8/1b6/8/8/4K3 w - - 0 1", "4k3/4r3/8/8/8/8/4N3/4K3 b - - 0 1",
-    "r3k3/8/8/8/8/8/3pP3/4K3 w q - 0 1", "4k3/8/8/8/8/5n2/8/4K1r1 w - - 0 1", "8/8/8/8/k1pP4/8/8/4K3 b - d3 0 1",
-    "4k3/8/8/8/8/8/1p6/R3K3 b - - 0 1", "3rk3/8/8/8/8/8/3B4/3QK3 w - - 0 1", "4k3/3Pp3/8/8/8/8/8/4K3 b - - 0 1",
+    "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", "4k3/8/8/8/1b6/8/8/4K3 w - - 0 1", "4r2k/8/8/8/1b6/8/3N4/4K3 w - - 0 1",
+    "r3k3/8/8/8/8/8/3pP3/4K3 w q - 0 1", "4k3/8/8/8/8/5n2/8/4K1r1 w - - 0 1", "8/8/8/4k3/2pP4/8/8/4K3 b - d3 0 1",
+    "k7/8/8/8/8/8/1p6/R3K3 b - - 0 1", "8/8/8/8/8/3k4/8/r3K3 w - - 0 1", "4k3/3Pp3/8/8/8/8/8/4K3 b - - 0 1",
     "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4", "4k3/8/4n3/8/8/8/4R3/4K2q w - - 0 1",
 ]
 

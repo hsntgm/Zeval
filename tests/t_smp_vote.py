@@ -30,7 +30,7 @@ def opt(name, default): return type(default)(args[args.index(name) + 1]) if name
 NPOS = opt("--positions", 60); EXE_ARG = args[args.index("--exe") + 1] if "--exe" in args else None
 NU = 8; MATEB = 29800
 MATES = ["6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
-         "2r3k1/5ppp/8/8/8/8/5PPP/R5K1 b - - 0 1", "6k1/5ppp/8/8/8/5q2/5PPP/6K1 b - - 0 1", "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"]
+         "2r3k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1", "6k1/5ppp/8/8/8/5q2/5PPP/6K1 b - - 0 1", "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"]
 
 def sh(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)

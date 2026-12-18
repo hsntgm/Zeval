@@ -28,6 +28,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tests
 
+- Test positions that missed their purpose are replaced. Four entries of the list of checks in `t_evpre.py` were not in check (now a
+  pinned blocker, an en passant evasion, a king next to the enemy king and a promotion that captures the checker). The promotion with
+  check of `t_chkx.py`, the discovered check by a knight of `t_ppverify.py` and the third mate of `t_smp_vote.py` had none. The fork of
+  `t_tactics.py` had no fork; it now expects d4c2.
 - `tests/t_div.py` also checks the shift of the correction history update and the multiply of the `EV_SCMG` factor.
 - New `tests/t_cycle.py` (test build `-DCYCVERIFY`, exit code 29; five broken variants). Two impossible test positions (the side not to
   move in check) in `t_chkx.py` and `t_smp.py` are replaced.
