@@ -398,7 +398,8 @@ section .bss  align=64
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
 ; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP and CHKX default to 0 there): the reference search of
 ; ----   tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE,
+; ---- SE_DBL, CYCLE, TT_KEEP, ASP_RD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -682,6 +683,30 @@ section .bss  align=64
 %endif
 %ifndef SE_MC
 %define SE_MC 1              ; SING 2: 0 = no multi-cut (the extension only; diagnosis)
+%endif
+; ---- SE_DBL (default 0; needs SING 2): centipawns; a TT move whose exclusion search fails more than SE_DBL below singularBeta is extended by two
+; ---- plies at a node that is not PV, at most SE_DBLN times on one path.  0 = always one ply.
+%ifndef SE_DBL
+%define SE_DBL 0
+%endif
+%ifndef SE_DBLN
+%define SE_DBLN 6
+%endif
+; ---- CYCLE (default 0): 1 = a node that can repeat an earlier position with one move is worth at least a draw: alpha is raised to 0 before the
+; ---- node is searched (has_cycle in p3_cmd.asm; cyc_key / cyc_mv: the key difference of every reversible piece move).
+%ifndef CYCLE
+%define CYCLE 0
+%endif
+; ---- TT_KEEP (default 0): 1 = tt_store on an entry of the same position: an exact score always replaces it; another score replaces it unless the
+; ---- entry is more than 3 plies deeper, whatever its age; a deeper entry that stays takes the new best move and the current age.
+; ---- 0 = an entry of an older search is always replaced, and a deeper entry that stays is left as it is.
+%ifndef TT_KEEP
+%define TT_KEEP 0
+%endif
+; ---- ASP_RD (default 0): 1 = the root search after a fail high is one ply shallower (per fail high, not for a decided score), and a fail low
+; ---- also pulls beta to the middle of the window and searches at the full depth again.
+%ifndef ASP_RD
+%define ASP_RD 0
 %endif
 ; ---- SE_NOSP (default 0): 1 = no razoring and no reverse futility in an exclusion search: the other moves are really searched before the TT move
 ; ---- is called singular or not.  (The null move and the TT eval are off there with 0 too.)
@@ -1375,6 +1400,10 @@ zobp:       resq 2048
 zobc:       resq 16
 zobe:       resq 8
 zobs:       resq 1
+%if CYCLE
+cyc_key:    resq 8192               ; CYCLE: cuckoo table of the reversible piece moves: zob(piece, a) ^ zob(piece, b) ^ zob(side)
+cyc_mv:     resd 8192               ; ... bits 0-7 square a, 8-15 square b, 16-31 the step from a to b (0: no square between them)
+%endif
 mgt:        resw 2048
 egt:        resw 2048
 %if EV_PAIRS
@@ -1460,6 +1489,12 @@ rootbest:   resd 1
 rootscore:  resd 1
 rpvlen:     resd 1
 sexcl:      resd 1                  ; SING: the move the next search() call excludes (read and cleared at its entry)
+%if SE_DBL
+dexts:      resd MAXPLY+4           ; SE_DBL: [p + 1] = double extensions on the path before ply p
+%endif
+%if ASP_RD
+aspred:     resd 1                  ; ASP_RD: plies taken off the root search of this iteration
+%endif
 %ifdef SEVERIFY
 alignb 8
 sevhk:      resq 1                  ; SEVERIFY: hash key of the node that started the exclusion search
@@ -1526,6 +1561,9 @@ SHARED tunetab
 SHARED chbase
 %endif
 SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
+%if CYCLE
+SHARED cyc_key, cyc_mv
+%endif
 %if EV_PAIRS
 SHARED pairtab, pairra, pairrb, sq88tab
 %endif

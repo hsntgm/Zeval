@@ -24,11 +24,11 @@ import t_ppverify as V
 ROOT = V.ROOT
 NEEDS = {   # flags that a build needs next to its own
     "TTFEAGER": "-DSTAGED=0 -DTTFIRST=1 -DEV_SCMG=0", "UNITBREAK": "-DUNITTEST", "UNITPVBREAK": "-DUNITTEST", "CHKXVERIFY": "-DCHKX=1",
-    "PCVERIFY": "-DPROBCUT=1", "INCHKHINT": "-DCHKX=0",
+    "PCVERIFY": "-DPROBCUT=1", "CYCVERIFY": "-DCYCLE=1", "INCHKHINT": "-DCHKX=0",
 }
 COMMAND = {"SEETEST": "see e2e4 0"}        # console commands that take arguments; the others are read from the table
 NO_LMPSKIP = {"ORDSTAT", "PPVERIFY", "LMPSKIPVERIFY"}        # builds without the pass of LMPSKIP: the tree of -DLMPSKIP=0
-OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY"}
+OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY", "CYCVERIFY"}
 VALUES = {  # switches with more than two values; the others are turned over (0 <-> 1)
     "CHKX": (0, 1), "SIMDPICK": (0, 1, 2, 3, 4), "SEE_PQ": (0, 1), "SING": (0, 1), "CORR_X": (0, 1, 2), "HWPOPCNT": (0, 1), "CHK_EXT": (1, 2),
     "NEG_EXT": (1, 2), "CAPHIST": (0, 1), "LMR_IMPR": (0, 2), "LMR_MINM": (3,), "QS_SEEM": (0,), "SMP_ASPSTEP": (0,), "EV_OSCALE": (900,),

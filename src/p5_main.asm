@@ -1504,6 +1504,9 @@ _start:
 %endif
 %endif
     call init_zob
+%if CYCLE
+    call init_cycle
+%endif
     call init_eval
     call init_lmr
 %if BB

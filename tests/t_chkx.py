@@ -16,7 +16,7 @@ import t_evpre as P
 
 VER = ["-DCHKX=1", "-DCHKXVERIFY", "-DINCHKVERIFY", "-DPAIRVERIFY"]
 FIXED = [   # discovered and double checks, castling with check, en passant that opens a line, promotion with check
-    "4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1", "4k3/8/8/1B6/8/2N5/8/4RK2 w - - 0 1", "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+    "4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1", "4k3/8/2N5/1B2N3/8/8/8/4RK2 w - - 0 1", "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
     "3k4/8/8/8/8/8/8/R3K3 w Q - 0 1", "4k3/8/8/3pP3/8/8/8/4RK2 w - d6 0 1", "8/1P2k3/8/8/8/8/8/R3K3 w - - 0 1",
     "4k3/8/4B3/8/8/8/8/4RK2 w - - 0 1", "4rk2/8/8/8/4n3/8/8/4K3 b - - 0 1", "2r1k3/8/8/8/2b5/8/8/2K5 b - - 0 1",
 ]

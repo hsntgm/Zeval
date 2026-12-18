@@ -93,6 +93,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SEE_QS` | 1 | Quiescence skips captures with SEE < −`QS_SEEM` (not in check) | Default | SEE group (with the limit 0) |
 | `CH_PRUNE` | 1 | Prune late quiet moves with continuation history < −`CH_PM` · d at depth ≤ `CH_PD` | Default | part of continuation history; ablation `X6_CHNOPRUNE` |
 | `TT_R50` | 1 | A decided score from the TT (a mate; with `SYZYGY` a tablebase score) is used only when the node's fifty-move counter leaves room for it: halfm + plies to the mate ≤ 100 (99 without `R50MATE`), halfm + plies to the tablebase position ≤ 100; otherwise no cutoff and no TT score, as on a miss (the TT move still orders). In the search and the quiescence search; off with `DEV8SEARCH`. Ablation `X25_noTTR50` | Default | +2.4 ± 11.8 (1020, 10+0.1, normal book, SPRT [−3, 1] stopped at LLR +0.37); every golden reference identical with it on (no change below that counter); with tables, no false tablebase loss at high counters (2 of 39 decided scores wrong without it, by a search to the end of the counter); `tests/t_ttr50.py` |
+| `TT_KEEP` | 0 | 1: `tt_store` on an entry of the same position: an exact score always replaces it, another score unless the entry is more than 3 plies deeper, whatever its age; a deeper entry takes the new best move and the age of the search. 0: an entry of an older search is always replaced, a deeper one stays unchanged | Retest | candidate `X37_TTKEEP`: +7.8 ± 11.4 (2000, 25,000 nodes) |
+| `ASP_RD` | 0 | 1: the root search after a fail high is one ply shallower per fail high (not for a decided score); a fail low also pulls beta to the middle of the window and goes back to the full depth | Retest | candidate `X38_ASPRD`: +6.9 ± 11.7 (2000, 25,000 nodes) |
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
 | `SEE_PQ` | 2 | Drop a quiet move (not a check) whose SEE is below a margin. 1: −`SEE_QM` · d at d ≤ `SEE_MAXD`. 2: −`SEE_QA` · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit); with `SEE_QNPM` only when the side to move has a piece besides pawns. 0 with `DEV8SEARCH`. Ablation `X26_noSEEPQ` | 1: Closed; 2: Default | 2: +9.5 ± 11.0 (1210 games, 10+0.1, SPRT [0, 4] without a decision); CPU time to depth −6 .. −21 % (positions 41–60); pawn endings and tactics unchanged. 1: no gain (control `X27_SEEPQ1`) |
@@ -127,6 +129,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `CHK_EXT` | 0 | Extra extension of checking moves (1 safe checks, 2 all) | Closed | −72.7 ± 46 (160, 40 ms) |
 | `CHKX` / `CHKX_D` | 2 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply. Needs `INCHKHINT` 1; 0 with `DEV8SEARCH` | 2: Default; 1: Retest | 2 against 0: SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 (5410, LLR +2.93 of +2.94, stopped by hand); CPU time to depth 13 −21 % (positions 41–60); ablation `X32_NOCHKX`. 1 against 0 (candidate `X31_CHKX1`): +9.7 ± 15.0 (1000, 60,000 nodes) |
 | `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
+| `SE_DBL` / `SE_DBLN` | 0 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off) | Retest | candidate `X35_SEDBL` (20): +21.7 ± 11.2 (2000, 25,000 nodes); +6.6 % nodes at depth 12 |
+| `CYCLE` | 0 | 1: a node below alpha 0 that can repeat an earlier position with one move is worth at least a draw: alpha = 0 (`has_cycle`, a cuckoo table of the reversible moves, 96 KiB) | Retest | candidate `X36_CYCLE`: +11.6 ± 11.1 (2000, 25,000 nodes) |
 
 **Move ordering and history**
 
@@ -547,6 +551,7 @@ difference. Most of these are Linux builds.
 | `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake (exit 3) | `tests/t_ppverify.py` |
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
+| `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
 | `CUTVERIFY` | cutNode is 0 / 1 and never set at a PV node (exit 7) | manual |
@@ -609,6 +614,7 @@ subtract two readings.
 | `score_moves` or the move pick | `PICKVERIFY` | exit code 6 |
 | Legality before the make at a node in check (`ev_ok`, `EVPRE`) | `EVPREVERIFY` (`tests/t_evpre.py`, also `--selftest`) | exit code 25 |
 | The extra ply of a node in check (`CHKX`), `disc_chk` | `CHKXVERIFY` + `INCHKVERIFY` + `PAIRVERIFY` (`tests/t_chkx.py`, also `--selftest`) | exit codes 28, 4 / 5, 22 |
+| Draw detection, `has_cycle`, the double extension | `CYCVERIFY`, `SEVERIFY` with `SE_DBL` (`tests/t_cycle.py`, also `--selftest`) | exit codes 29, 8 .. 11 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |
@@ -710,7 +716,6 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 - no TT cutoff near the end of the fifty-move counter (`TT_R50` covers only decided scores);
 - SEE and delta piece values aligned with the evaluation's material values;
 - an easy-move rule at the root;
-- adaptive aspiration windows;
 - counting a repetition before the root as a draw only at the third occurrence.
 
 **Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.

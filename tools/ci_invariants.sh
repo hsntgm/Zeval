@@ -77,6 +77,7 @@ if want search; then  # search and move generation invariants
   run ppverify_f python3 tests/t_ppverify.py "$B/zeval_ppvf"   # pp_ok without the line filters of PPFAST
   run evpre      python3 tests/t_evpre.py
   run chkx       python3 tests/t_chkx.py   # CHKX / SE_NOSP: disc_chk against the mailbox, the in-check hint, CHKX_D -1 = the tree of CHKX 0
+  run cycle      python3 tests/t_cycle.py --games 600   # CYCLE / SE_DBL: has_cycle against every move made, the cuckoo table, the exclusion search
   run lmpskip    python3 tests/t_lmpskip.py --random 150 --golden 30   # LMPSKIP: predicted = dropped, every move once, the move count
   run lmps_smoke python3 tests/smoke_switches.py "$B/zeval_lmps" 100 0 clock   # LMPSKIP under a clock: legal moves, exit code 0
   run corrx_smoke python3 tests/smoke_switches.py "$B/zeval_corrx" 100 0 clock   # CORR_X 0 (the pawn correction table only): legal moves, exit code 0

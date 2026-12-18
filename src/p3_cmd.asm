@@ -168,6 +168,136 @@ isdraw:
     ret
 %endif
 
+%if CYCLE
+; has_cycle -> eax = 1 if one move of a piece leads from this position to an earlier one (a repetition), or from an earlier one of the
+; search to this one (the opponent could have repeated).  Only the moves since the last null, pawn or capturing move count.  Called with halfm >= 3.
+has_cycle:
+    push rbx
+    mov r8, [hashk]
+    mov r9d, [gply]
+    mov r10d, [halfm]
+    cmp r10d, r9d
+    cmovg r10d, r9d                 ; plies that can be looked back
+    shl r9d, 5
+    lea r11, [ustack+r9]            ; ustack[gply - i] = r11 - 32 * i
+    cmp word [r11-32+16], 0         ; a null move has no move in its entry: nothing beyond it is comparable
+    je .no
+    mov r9d, 3                      ; i: an odd number of plies, one move of one piece apart
+.l: cmp r9d, r10d
+    jg .no
+    sub r11, 64
+    cmp word [r11+16], 0            ; ply i - 1
+    je .no
+    cmp word [r11-32+16], 0         ; ply i
+    je .no
+    mov rax, r8
+    xor rax, [r11-32]               ; the difference of the two keys
+    mov ecx, eax
+    and ecx, 8191
+    cmp [cyc_key+rcx*8], rax
+    je .hit
+    mov ecx, eax
+    shr ecx, 16
+    and ecx, 8191
+    cmp [cyc_key+rcx*8], rax
+    je .hit
+.n: add r9d, 2
+    jmp .l
+.hit:
+    mov ecx, [cyc_mv+rcx*4]
+    movzx edx, cl                   ; square a
+    movzx ebx, ch                   ; square b
+    sar ecx, 16                     ; the step
+    jz .clr
+    mov esi, edx
+.w: add esi, ecx
+    cmp esi, ebx
+    je .clr
+    cmp byte [board+rsi], 0
+    je .w
+    jmp .n                          ; the line is blocked
+.clr:
+    cmp [ply], r9d
+    jg .yes                         ; the earlier position belongs to this search
+    movzx eax, byte [board+rdx]     ; from the root or before it: only a move of the side to move repeats it
+    or al, [board+rbx]
+    and eax, 8
+    cmp eax, [stm]
+    jne .n
+.yes:
+    mov eax, 1
+    pop rbx
+    ret
+.no:xor eax, eax
+    pop rbx
+    ret
+%ifdef CYCVERIFY
+%ifdef WIN
+%error "CYCVERIFY is a Linux test build"
+%endif
+; cyc_verify (test build): eax = the answer of has_cycle.  Makes every pseudo-legal move and looks for the new position among the earlier ones
+; (no null move in between).  Exit code 29: a move repeats and the answer was 0, or the answer was 1 within 3 plies of the root without such a move
+cyc_verify:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    sub rsp, MOVEBUF
+    mov r12d, eax
+    xor r13d, r13d                  ; 1 = a move repeats a position
+    mov rdi, rsp
+    xor esi, esi
+    call gen
+    mov rbx, rax
+    mov rbp, rsp
+.m: cmp rbp, rbx
+    jae .e
+    mov edi, [rbp]
+    add rbp, 4
+    call domove
+    mov r8, [hashk]
+    mov r9d, [gply]
+    mov r10d, [halfm]
+    cmp r10d, r9d
+    cmovg r10d, r9d
+    shl r9d, 5
+    lea r11, [ustack+r9]
+    xor ecx, ecx
+.b: inc ecx
+    cmp ecx, r10d
+    jg .u
+    sub r11, 32
+    cmp word [r11+16], 0
+    je .u
+    test ecx, 1
+    jnz .b
+    cmp [r11], r8
+    jne .b
+    mov r13d, 1
+.u: call undomove
+    jmp .m
+.e: cmp r12d, r13d
+    je .ok
+    test r12d, r12d
+    jz .bad
+    cmp dword [ply], 3
+    jg .ok                          ; the opponent could have repeated: no move of this side
+.bad:
+    mov edi, 29
+    mov eax, 231
+    syscall
+.ok:mov eax, r12d
+    add rsp, MOVEBUF
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+%endif
+%endif
+
 ; in_check -> eax = 1 if the side to move is in check
 in_check:
     mov eax, [stm]

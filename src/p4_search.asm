@@ -699,7 +699,38 @@ tt_store:
     mov ebx, r11d               ; keep the old eval code
     and ebx, 0xFFFF0000
     or edi, ebx
-.m2:mov rbx, r11
+.m2:
+%if TT_KEEP
+    cmp ecx, 3                  ; an exact score
+    je .write
+    mov rbx, r11
+    shr rbx, 48
+    movzx ebx, bl               ; depth of the entry
+    lea ebp, [rsi+3]
+    cmp ebx, ebp
+    jle .write
+    mov r9, r11                 ; the deeper entry stays, with the move and eval code merged above and the age of this search
+    shr r9, 56
+    and r9d, 3
+    shl r10d, 2
+    or r9d, r10d
+    shl r9, 24
+    mov rbx, r11
+    shr rbx, 32
+    and ebx, 0xFFFFFF           ; score and depth
+    or r9, rbx
+    shl r9, 32
+    mov ebx, edi
+    or r9, rbx
+    cmp r9, r11
+    je .out
+    mov [r8+8], r9              ; the data first, then key XOR data (as below)
+    TTWINDOW
+    xor r9, rax
+    mov [r8], r9
+    jmp .out
+%endif
+    mov rbx, r11
     shr rbx, 56                 ; flag byte
     shr ebx, 2                  ; age
     cmp ebx, r10d
@@ -2496,6 +2527,23 @@ search:
 %endif
     cmp dword [ply], MAXPLY-2
     jge .retstatic
+%if CYCLE
+    cmp dword [rbp+L_ALPHA], 0      ; a repetition is one move away: the node is worth at least a draw
+    jge .ncyc
+    cmp dword [halfm], 3
+    jl .ncyc
+    call has_cycle
+%ifdef CYCVERIFY
+    call cyc_verify
+%endif
+    test eax, eax
+    jz .ncyc
+    xor eax, eax
+    mov [rbp+L_ALPHA], eax
+    cmp eax, [rbp+L_BETA]
+    jge .retv
+.ncyc:
+%endif
     ; mate distance pruning
     mov eax, -MATE
     add eax, [ply]
@@ -3191,6 +3239,11 @@ search:
 %if B2_TTH || B2_PRM
     mov ecx, [ply]
     mov dword [b2mv+rcx*4+8], 0
+%endif
+%if SE_DBL
+    mov ecx, [ply]
+    mov eax, [dexts+rcx*4+4]
+    mov [dexts+rcx*4+8], eax
 %endif
     call domove_null
     inc dword [ply]
@@ -4098,6 +4151,17 @@ search:
     SEDCNT 1
 %if SING == 2
     mov dword [rbp+L_SEXT], 1
+%if SE_DBL
+    cmp dword [rbp+L_PV], 0
+    jne .sex
+    add eax, SE_DBL
+    cmp eax, [rbp+L_TMP]
+    jge .sex                        ; not more than SE_DBL below singularBeta
+    mov ecx, [ply]
+    cmp dword [dexts+rcx*4+4], SE_DBLN
+    jge .sex
+    mov dword [rbp+L_SEXT], 2
+%endif
 %endif
     jmp .sex
 .senot:
@@ -4381,6 +4445,15 @@ search:
     mov eax, [rbp+L_DEPTH]
     dec eax
 %if SING == 2
+%if SE_DBL
+    mov ecx, [ply]                  ; double extensions on the path to the child
+    mov edx, [dexts+rcx*4+4]
+    cmp dword [rbp+L_SEXT], 2
+    jne .nodx
+    inc edx
+.nodx:
+    mov [dexts+rcx*4+8], edx
+%endif
     add eax, [rbp+L_SEXT]           ; TT move: +1 singular, -1 negative extension (only the first move can have it)
     mov dword [rbp+L_SEXT], 0
 %endif
@@ -6229,6 +6302,9 @@ think:
     mov qword [tbhits], 0
 %endif
     mov dword [ply], 0
+%if SE_DBL
+    mov dword [dexts+4], 0
+%endif
     mov dword [rpvlen], 0
 %if PV_FINAL
     mov dword [rpvgen], 0
@@ -6338,6 +6414,9 @@ think:
     jg .waitinf
 %endif
     mov [itdepth], r12d
+%if ASP_RD
+    mov dword [aspred], 0
+%endif
 %if TM_INCD && HELPER == 0
     ; TM_INCD: the depth of this iteration.  When the last iteration ended past half of the time to the stop, the next one would rarely finish:
     ; then every new iteration raises the search-again counter and searches at max(1, depth - 3 * (counter + 1) / 4) (the
@@ -6409,6 +6488,12 @@ think:
 %else
     mov edi, r12d
 %endif
+%if ASP_RD
+    sub edi, [aspred]
+    mov eax, 1
+    cmp edi, eax
+    cmovl edi, eax
+%endif
     mov esi, r14d
     mov edx, r15d
     xor ecx, ecx
@@ -6422,6 +6507,14 @@ think:
     jg .nlow
     cmp r14d, -INF
     jle .nlow
+%if ASP_RD
+    mov dword [aspred], 0           ; fail low: the full depth again, beta to the middle of the window
+    cmp r15d, INF
+    jge .alw
+    add r15d, r14d
+    sar r15d, 1
+.alw:
+%endif
     sub r14d, ebx
     cmp r14d, -INF
     jge .lw
@@ -6437,6 +6530,16 @@ think:
     jl .ok
     cmp r15d, INF
     jge .ok
+%if ASP_RD
+    mov eax, ebp                    ; fail high: one ply less, unless the score is decided
+    cdq
+    xor eax, edx
+    sub eax, edx
+    cmp eax, DECB_P                 ; DECB
+    jg .ahi
+    inc dword [aspred]
+.ahi:
+%endif
     add r15d, ebx
     cmp r15d, INF
     jle .hw

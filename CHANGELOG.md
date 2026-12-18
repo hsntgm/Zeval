@@ -11,9 +11,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.
 - `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion search of the singular extension.
 - `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
+- Four new switches, off (candidates `X35_SEDBL` .. `X38_ASPRD`, all together `X39_FOUR`): `SE_DBL`, two plies for a clearly singular TT
+  move; `CYCLE`, a position that can be repeated with one move is worth at least a draw; `TT_KEEP`, the table keeps deep entries of older
+  searches and always takes the new best move; `ASP_RD`, a shallower root search after a fail high.
 
 ### Tests
 
+- New `tests/t_cycle.py` (test build `-DCYCVERIFY`, exit code 29; five broken variants). Two impossible test positions (the side not to
+  move in check) in `t_chkx.py` and `t_smp.py` are replaced.
 - New `tests/t_chkx.py` (test build `-DCHKXVERIFY`, exit code 28; five broken variants).
 - New `tests/t_flags.py`: every documented build flag, switch default and candidate is built and checked; CI runs it as the part `flags`
   of `tools/ci_invariants.sh`.

@@ -184,6 +184,95 @@ init_zob:
     jl .l
     ret
 
+%if CYCLE
+; init_cycle: the cuckoo table of CYCLE.  Every unordered pair of squares that a knight, bishop, rook, queen or king can step between on an
+; empty board, for both colours: 3668 entries, each at (key & 8191) or ((key >> 16) & 8191).  eax = number of entries
+init_cycle:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    xor r15d, r15d                  ; entries
+    xor r12d, r12d                  ; piece code
+.pc:mov eax, r12d
+    and eax, 7
+    cmp eax, 2
+    jb .pn
+    cmp eax, 6
+    ja .pn
+    xor r13d, r13d                  ; square a
+.sq:test r13d, 0x88
+    jnz .sn
+    mov eax, r12d
+    and eax, 7
+    mov rbp, [ptab+rax*8]           ; directions of the piece
+    mov ebx, [pcnt+rax*4]
+.dr:dec ebx
+    js .sn
+    movsx r14d, byte [rbp+rbx]      ; step
+    mov r11d, r13d
+.st:add r11d, r14d
+    test r11d, 0x88
+    jnz .dr
+    cmp r11d, r13d
+    jb .nx                          ; each pair once: from its lower square
+    mov eax, r12d
+    shl eax, 7
+    lea ecx, [rax+r13]
+    lea edx, [rax+r11]
+    mov rdi, [zobp+rcx*8]
+    xor rdi, [zobp+rdx*8]
+    xor rdi, [zobs]
+    mov esi, r11d
+    shl esi, 8
+    or esi, r13d
+    lea eax, [r13+r14]
+    cmp eax, r11d
+    je .ad                          ; neighbours, or a knight's step: nothing between
+    mov eax, r14d                   ; (signed: the upper half of the entry)
+    shl eax, 16
+    or esi, eax
+.ad:inc r15d
+    mov ecx, edi
+    and ecx, 8191
+.in:xchg rdi, [cyc_key+rcx*8]
+    xchg esi, [cyc_mv+rcx*4]
+    test rdi, rdi
+    jz .nx
+    mov eax, edi                    ; the entry that was here moves to its other place
+    and eax, 8191
+    mov edx, edi
+    shr edx, 16
+    and edx, 8191
+    cmp ecx, eax
+    cmove eax, edx
+    mov ecx, eax
+    jmp .in
+.nx:mov eax, r12d
+    and eax, 7
+    cmp eax, 2
+    je .dr                          ; a knight and a king take one step
+    cmp eax, 6
+    jne .st
+    jmp .dr
+.sn:inc r13d
+    cmp r13d, 128
+    jb .sq
+.pn:inc r12d
+    cmp r12d, 16
+    jb .pc
+    mov eax, r15d
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+%endif
+
 ; lmrtab[d*64+m] = floor(0.763 + log2(d)*log2(m)*0.2149)
 init_lmr:
     push rbx
@@ -1957,6 +2046,9 @@ domove_null:
     mov [r11+20], dl
     mov eax, [halfm]
     mov [r11+22], ax
+%if CYCLE
+    mov word [r11+16], 0            ; no move: has_cycle stops here
+%endif
     inc dword [gply]
     mov rax, [hashk]
     xor rax, [zobs]

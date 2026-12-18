@@ -148,7 +148,7 @@ FENS = [chess.STARTING_FEN,
  "2r3k1/pp3ppp/8/3q4/8/P4P2/1P4PP/2RQ2K1 b - - 0 1", "1k6/1p6/8/8/8/8/6P1/1K6 b - - 0 1",
  "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq - 2 5", "r2q1rk1/ppp2ppp/2n1bn2/3pp3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 8",
  "8/5pk1/6p1/8/8/6P1/5PK1/8 w - - 0 1", "3r2k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "r1b1k2r/ppppqppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPPQPPP/R1B1K2R w KQkq - 6 6",
- "5rk1/pp3pp1/2p4p/8/3P4/2P2N2/PP3PPP/6K1 b - - 0 1", "7k/8/8/8/8/8/8/K6R w - - 0 1", "rnb1kbnr/pppp1ppp/8/4p3/6Pq/8/PPPPPP1P/RNBQKBNR w KQkq - 1 3",
+ "5rk1/pp3pp1/2p4p/8/3P4/2P2N2/PP3PPP/6K1 b - - 0 1", "6k1/8/8/8/8/8/8/K6R w - - 0 1", "rnb1kbnr/pppp1ppp/8/4p3/6Pq/8/PPPPPP1P/RNBQKBNR w KQkq - 1 3",
  "8/p7/8/1P6/K1k5/8/8/8 w - - 0 1", "r1bq1rk1/pp3ppp/2n1pn2/2pp4/1bPP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 9", "2kr3r/ppp2ppp/2n1b3/3q4/3P4/2N2N2/PPP2PPP/R2Q1RK1 w - - 0 12",
  "4rrk1/pp3ppp/2n1b3/3p4/3P4/2P2N2/PP3PPP/R3R1K1 w - - 0 1"]
 
