@@ -39,7 +39,8 @@ section .text
 ; The root position is PUSHED into the helper blocks by the main thread before the clone (smp_push): a helper never reads unit 0's block while
 ; unit 0 is already making moves in it.  SMP_POOL 0: helper threads are created for every search and joined at its end; SMP_POOL 1 (default):
 ; they are created once and wait between searches (see the SMP_POOL block below).  Their stacks
-; (1 MB + guard page) are mapped on first use and kept.  A helper never writes any shared variable except the table (tests/t_smp.py audits it).
+; (1 MB + guard page) are mapped on first use and kept.  A helper never writes any shared variable except the table (with CH_SHARED also the
+; main thread's continuation history) and, in pool_loop, its own pool_busy slot (tests/t_smp_audit.py audits it).
 ; Test build -DSMPTEST (tests/t_smp_equiv.py): smp_stop does not set hstop (the helpers run to their own end, so use depth-limited searches) and
 ; prints one line "info string smpunit <k> <nodes> <rootscore> <rootbest> <depth>" for unit 0 and for every helper.
 ; ============================================================================================

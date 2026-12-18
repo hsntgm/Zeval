@@ -28,6 +28,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tests
 
+- `tests/t_smp_audit.py` also reads the unit 0 code that runs on a helper thread: the tablebase probe the helper calls (with every
+  function it reaches) may store only to the stack, `pool_loop` only to the stack and `pool_busy`. Two broken variants
+  (a decoder that writes a variable of unit 0, a pool thread that clears `hstop`) must fail. A symbol with a negative offset
+  (`smoves-4`) is now matched by name.
+- `verify_smp.bat` compares all 31 helper units with the main thread (`--threads 32`) and measures time to depth at depth 24
+  (`--ms 5000`): depth 16 took about 0.15 s, too short to measure.
 - Test positions that missed their purpose are replaced. Four entries of the list of checks in `t_evpre.py` were not in check (now a
   pinned blocker, an en passant evasion, a king next to the enemy king and a promotion that captures the checker). The promotion with
   check of `t_chkx.py`, the discovered check by a knight of `t_ppverify.py` and the third mate of `t_smp_vote.py` had none. The fork of
