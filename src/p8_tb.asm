@@ -2719,7 +2719,7 @@ tbp_pos:
 .p: mov rdx, [bbp+rcx*8]
 .b: test rdx, rdx
     jz .pn
-    bsf rax, rdx
+    tzcnt rax, rdx
     lea r8, [rdx-1]
     and rdx, r8
     movzx r9d, byte [rdi]

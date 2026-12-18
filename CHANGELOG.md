@@ -20,9 +20,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   again: the 60 positions at depth 8 take 1,268,747 nodes instead of 1,582,171.
 - A forced mate takes more nodes than in 1.3: about 1.5 times on the mates of the tactic suites, nearly all of it from `CHKX` 2 (the four
   switches above add about 5 %).
+- Speed only, the same search tree: the loops that take the lowest set bit of a bitboard (move generator, evaluation, pair sums,
+  tablebase probe) use `tzcnt` instead of `bsf` (the source is never 0 there; a CPU without BMI1 runs it as `bsf`); the correction
+  history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor
+  divides by 24 with a multiply.
+  On a Ryzen: −2.0 % time at depth 12 (`tests/bench_ab.py`, 21 alternating runs, middle half of the ratios 0.978 .. 0.986).
 
 ### Tests
 
+- `tests/t_div.py` also checks the shift of the correction history update and the multiply of the `EV_SCMG` factor.
 - New `tests/t_cycle.py` (test build `-DCYCVERIFY`, exit code 29; five broken variants). Two impossible test positions (the side not to
   move in check) in `t_chkx.py` and `t_smp.py` are replaced.
 - New `tests/t_chkx.py` (test build `-DCHKXVERIFY`, exit code 28; five broken variants).

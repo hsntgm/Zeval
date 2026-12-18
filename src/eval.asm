@@ -4519,7 +4519,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     and r10, r8                     ; pinners: enemy sliders right behind one of our pieces
 %%l:test r10, r10
     jz %%d
-    bsf rdi, r10
+    tzcnt rdi, r10
     lea rax, [r10-1]
     and r10, rax
     SLATK %1, rdi
@@ -6291,9 +6291,8 @@ section .text
     mov ecx, 64
     sub ecx, r8d
     imul eax, ecx                   ; (64 - sf) * ph, 0 .. 1472
-    xor edx, edx
-    mov ecx, 24
-    div ecx
+    imul eax, eax, 2731             ; / 24: 2731 = ceil(2^16 / 24), exact for 0 .. 2^16 / 8
+    shr eax, 16
     lea r9d, [rax+r8]
 %%mgf:
     mov eax, r14d
@@ -6511,7 +6510,7 @@ ev_side%1:
     mov r8, rax
 .cr:test r8, r8
     jz .crd
-    bsf rcx, r8
+    tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax
     shr ecx, 3
@@ -6535,7 +6534,7 @@ ev_side%1:
 .pwa:
     test r8, r8
     jz .pwz
-    bsf rcx, r8
+    tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax                     ; the own pawns left: b > a
     shl ecx, 9
@@ -6544,7 +6543,7 @@ ev_side%1:
 .pwo:
     test r11, r11
     jz .pwe
-    bsf rcx, r11
+    tzcnt rcx, r11
     lea rax, [r11-1]
     and r11, rax
     add r15d, [r10+rcx*4]
@@ -6558,7 +6557,7 @@ ev_side%1:
 .pwt:
     test r11, r11
     jz .pwa
-    bsf rcx, r11
+    tzcnt rcx, r11
     lea rax, [r11-1]
     and r11, rax
     add r15d, [r10+rcx*4+256]
@@ -6594,7 +6593,7 @@ ev_side%1:
 %endif
 .pp:test r9, r9
     jz .ppd
-    bsf rcx, r9
+    tzcnt rcx, r9
     lea rax, [r9-1]
     and r9, rax
     mov eax, ecx
@@ -6671,7 +6670,7 @@ ev_side%1:
     test r8, [king_att+rdx*8]
     jnz .kpe
     mov r9d, 7
-.kp:bsf rcx, r8
+.kp:tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax
     call ev_dist
@@ -6780,7 +6779,7 @@ ev_side%1:
     mov rdi, [rbx+EV_NB]
 .kn:test rdi, rdi
     jz .knd
-    bsf rcx, rdi
+    tzcnt rcx, rdi
     lea rax, [rdi-1]
     and rdi, rax
     mov rax, [knight_att+rcx*8]
@@ -6824,7 +6823,7 @@ ev_side%1:
     mov rdi, [rbx+EV_BB]
 .bi:test rdi, rdi
     jz .bid
-    bsf r9, rdi
+    tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
     SLATK btab, r9
@@ -6885,7 +6884,7 @@ ev_side%1:
     mov rdi, [rbx+EV_RB]
 .ro:test rdi, rdi
     jz .rod
-    bsf r9, rdi
+    tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
     mov ecx, r9d
@@ -6985,7 +6984,7 @@ ev_side%1:
     mov rdi, [rbx+EV_QB]
 .qu:test rdi, rdi
     jz .qud
-    bsf r9, rdi
+    tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
     SLATK rtab, r9
@@ -7660,7 +7659,7 @@ ev_sideb%1:
     mov rdi, [rbx+EV_PPB]
 .p2:test rdi, rdi
     jz .p2d
-    bsf r9, rdi
+    tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
     mov eax, r9d                    ; edge distance of the file

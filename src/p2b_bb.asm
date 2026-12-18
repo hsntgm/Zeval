@@ -744,7 +744,7 @@ tt_pseudo:
 %macro PEMIT 2
 %%l:test rax, rax
     jz %%d
-    bsf rcx, rax
+    tzcnt rcx, rax
     lea rdx, [rax-1]
     and rax, rdx
     mov edx, [to7+rcx*4]
@@ -808,7 +808,7 @@ tt_pseudo:
 %%lp:
     test rdi, rdi
     jz %%end
-    bsf rbx, rdi
+    tzcnt rbx, rdi
     lea rax, [rdi-1]
     and rdi, rax
     %2
@@ -818,7 +818,7 @@ tt_pseudo:
     mov ecx, ebx
     and ecx, 0x38
     add r10d, ecx               ; from, 0x88
-%%e:bsf rcx, rax
+%%e:tzcnt rcx, rax
     lea rdx, [rax-1]
     and rax, rdx
     mov edx, [to7+rcx*4]
@@ -951,7 +951,7 @@ gen:
     and rax, rsi
 .el:test rax, rax
     jz .pcs
-    bsf rcx, rax
+    tzcnt rcx, rax
     lea r8, [rax-1]
     and rax, r8
     mov r8d, [to7+rcx*4]

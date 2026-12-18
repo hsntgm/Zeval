@@ -1633,6 +1633,31 @@ cap_update:
 %endif
 %endmacro
 %if EV_CORR
+; SDIVCL: eax = trunc(eax / CORR_LIMIT), signed and towards zero like idiv, for |eax| <= CORR_BMAX * CORR_LIMIT (|bonus| * |entry|).
+; CORR_LIMIT a power of two (CORR_CAP 1, 2, 4 .. 64; the default 16): a shift with the rounding fix for a negative eax, clobbers ecx;
+; otherwise idiv.  Keeps edx.
+%assign SD_SH 0
+%rep 16
+%if (1 << SD_SH) == CORR_LIMIT
+%exitrep
+%endif
+%assign SD_SH SD_SH + 1
+%endrep
+%macro SDIVCL 0
+%if (1 << SD_SH) == CORR_LIMIT
+    mov ecx, eax
+    sar ecx, 31
+    and ecx, CORR_LIMIT - 1         ; eax < 0: add CORR_LIMIT - 1 so that the shift truncates towards zero
+    add eax, ecx
+    sar eax, SD_SH
+%else
+    push rdx
+    cdq
+    mov ecx, CORR_LIMIT
+    idiv ecx
+    pop rdx
+%endif
+%endmacro
 ; CORRUPD ptr, rate: the entry of the table that the routine %1 points to moves towards the error: [rsp] = (best - eval) * min(depth, 8); bonus =
 ; clamp(error << (5 - %2), +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, within +-CORR_LIMIT.  clobbers eax, ecx, edx, esi, rdi
 %macro CORRUPD 2
@@ -1652,11 +1677,7 @@ cap_update:
     neg eax
     cmovs eax, edx
     imul eax, esi
-    push rdx
-    cdq
-    mov ecx, CORR_LIMIT
-    idiv ecx
-    pop rdx
+    SDIVCL                          ; eax = trunc(eax / CORR_LIMIT); keeps edx
     add esi, edx
     sub esi, eax
     mov eax, CORR_LIMIT
@@ -5539,11 +5560,7 @@ search:
     neg eax
     cmovs eax, edx
     imul eax, esi
-    push rdx
-    cdq
-    mov ecx, CORR_LIMIT
-    idiv ecx
-    pop rdx
+    SDIVCL                          ; eax = trunc(eax / CORR_LIMIT); keeps edx
     add esi, edx
     sub esi, eax
     mov eax, CORR_LIMIT
