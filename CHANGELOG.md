@@ -11,9 +11,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.
 - `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion search of the singular extension.
 - `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
-- Four new switches, off (candidates `X35_SEDBL` .. `X38_ASPRD`, all together `X39_FOUR`): `SE_DBL`, two plies for a clearly singular TT
-  move; `CYCLE`, a position that can be repeated with one move is worth at least a draw; `TT_KEEP`, the table keeps deep entries of older
-  searches and always takes the new best move; `ASP_RD`, a shallower root search after a fail high.
+- **Double singular extension, upcoming repetitions, table replacement, shallower re-search after a fail high** (on by default; the
+  ablations `X35_NOSEDBL` .. `X38_NOASPRD` turn one off, `X39_NOFOUR` all four): `SE_DBL` 20, two plies for a clearly singular TT move;
+  `CYCLE`, a position that can be repeated with one move is worth at least a draw; `TT_KEEP`, the table keeps deep entries of older
+  searches and always takes the new best move; `ASP_RD`, a shallower root search after a fail high. SPRT [0, 4] at 10+0.1, 1 thread,
+  64 MB: the four against the default before them +17.6 ± 8.9 Elo in 1658 games (H1), `SE_DBL` alone +13.1 ± 7.5 in 2316 games (H1);
+  against 1.3 +24.4 ± 10.7 in 1170 games (LLR +2.89 of +2.94). All four are 0 with `DEV8SEARCH`. The golden references were recorded
+  again: the 60 positions at depth 8 take 1,268,747 nodes instead of 1,582,171.
+- A forced mate takes more nodes than in 1.3: about 1.5 times on the mates of the tactic suites, nearly all of it from `CHKX` 2 (the four
+  switches above add about 5 %).
 
 ### Tests
 

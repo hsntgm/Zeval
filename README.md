@@ -44,11 +44,12 @@ The repository holds the engine and everything used to build, test and tune it:
 
 #### Search
 
-Principal Variation Search with iterative deepening and aspiration windows.
+Principal Variation Search with iterative deepening and aspiration windows; after a fail high the root search is one ply shallower.
 
-- **Transposition table:** lock-free (key XOR data), two-entry buckets, aging, mate-score aware (a mate or tablebase score counts only when the fifty-move counter leaves room for it), also used in quiescence. The static evaluation is cached in the table entry. On Linux the table is backed by transparent huge pages.
+- **Transposition table:** lock-free (key XOR data), two-entry buckets, aging (a deeper entry of the same position survives older searches), mate-score aware (a mate or tablebase score counts only when the fifty-move counter leaves room for it), also used in quiescence. The static evaluation is cached in the table entry. On Linux the table is backed by transparent huge pages.
 - **Pruning and reductions:** null-move pruning, razoring, reverse futility pruning, futility pruning (on the LMR depth), late-move pruning, SEE pruning of captures and quiet moves, internal iterative reduction, late move reductions with history, cut-node and improving adjustments.
-- **Extensions:** check extension away from the leaves and singular extension of the TT move (with multi-cut).
+- **Extensions:** check extension away from the leaves and singular extension of the TT move (with multi-cut; two plies for a clearly singular move).
+- **Repetitions:** a position that can repeat an earlier one with a single move is worth at least a draw.
 - **Move ordering:** TT move, captures by MVV-LVA plus capture history, split into good and bad by static exchange evaluation with a threshold that follows the capture history (bad captures after the quiet moves), killer moves, history with malus, continuation history (one and two plies back).
 - **Quiescence:** captures and promotions (a capture that loses at most about a third of a pawn by SEE is still searched), check evasions, SEE and delta pruning; the stand-pat value is the transposition-table score when its bound allows it.
 - **Pre-make pruning:** legality and "gives check" of a quiet move are decided from the bitboards before making it, and so is the legality of every move at a node in check, so pruned and illegal moves are never made and unmade.
@@ -232,11 +233,12 @@ Depo, motoru ve onu derlemek, test etmek ve ayarlamak için kullanılan her şey
 
 #### Arama
 
-Iterative deepening ve aspiration window'larla Principal Variation Search.
+Iterative deepening ve aspiration window'larla Principal Variation Search; kökte fail high'tan sonra arama bir ply sığ yapılır.
 
-- **Transposition table:** kilitsiz (anahtar XOR veri), iki girişli kovalar, yaşlandırma (aging), mat skorlarını doğru saklar (mat ya da tablebase skoru yalnızca 50 hamle sayacı izin verdiğinde kullanılır), quiescence'ta da kullanılır. Statik değerlendirme tablo girişinde saklanır. Linux'ta tablo transparent huge page'lerle desteklenir.
+- **Transposition table:** kilitsiz (anahtar XOR veri), iki girişli kovalar, yaşlandırma (aging; aynı pozisyonun daha derin girişi eski aramalardan sonra da kalır), mat skorlarını doğru saklar (mat ya da tablebase skoru yalnızca 50 hamle sayacı izin verdiğinde kullanılır), quiescence'ta da kullanılır. Statik değerlendirme tablo girişinde saklanır. Linux'ta tablo transparent huge page'lerle desteklenir.
 - **Budama ve azaltmalar:** null-move budaması, razoring, reverse futility budaması, futility budaması (LMR derinliğinde), late-move budaması, taş alan ve sessiz hamlelerde SEE budaması, internal iterative reduction, history destekli late move reductions, cut-node ve improving ayarlamaları.
-- **Uzatmalar:** yapraklardan uzakta şah uzatması ve TT hamlesinin singular uzatması (multi-cut ile).
+- **Uzatmalar:** yapraklardan uzakta şah uzatması ve TT hamlesinin singular uzatması (multi-cut ile; açıkça singular olan hamleye iki ply).
+- **Tekrarlar:** tek bir hamleyle önceki bir pozisyonu tekrarlayabilen pozisyon en az beraberlik değerindedir.
 - **Hamle sıralama:** TT hamlesi; MVV-LVA ve capture history'ye göre sıralı, eşiği capture history'ye göre kayan static exchange evaluation ile iyi ve kötü olarak ayrılan taş almalar (kötü almalar sessiz hamlelerden sonra), killer hamleler, malus'lu history, continuation history (bir ve iki yarım hamle geriye).
 - **Quiescence:** taş almalar ve terfiler (SEE'ye göre en fazla bir piyonun yaklaşık üçte biri kadar kaybettiren bir alış da aranır), şahtan kaçışlar, SEE ve delta budaması; bound'u izin verdiğinde stand pat değeri transposition table skorudur.
 - **Hamle yapmadan budama:** sessiz bir hamlenin yasallığı ve şah çekip çekmediği, şah altındaki bir düğümde ise her hamlenin yasallığı, hamle yapılmadan bitboard'lardan belirlenir; böylece budanan ve yasa dışı hamleler hiç yapılıp geri alınmaz.

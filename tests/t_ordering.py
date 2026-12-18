@@ -29,8 +29,9 @@ usage:  t_ordering.py ENGINE [--depth 10] [--n 60] [--save ref.json] [--ref ref.
         CH_BL=0: quiet ranks 1-3 -1.1 pp) and fails.
         References (depth 10, 60 positions): tests/ordering_ref_nosing_nocont.json (-DCONTHIST=0 -DSING=0), tests/ordering_ref_nosing.json
         (-DSING=0), tests/ordering_ref_sem2.json (-DSE_M=2 -DSE_TTD=3), tests/ordering_ref_zeval10.json (the search of Zeval 1.0); all
-        recorded before staged move picking, EV_SCMG, EV_KS2, SEE_PQ 2, QS_SEEM, QS_TTSP, CHKX 2 and the current evaluation tables:
-        compare them with a -DSTAGED=0 -DEV_SCMG=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0 -DCHKX=0 build.  They are for
+        recorded before staged move picking, EV_SCMG, EV_KS2, SEE_PQ 2, QS_SEEM, QS_TTSP, CHKX 2, SE_DBL, CYCLE, TT_KEEP, ASP_RD and the
+        current evaluation tables: compare them with a -DSTAGED=0 -DEV_SCMG=0 -DEV_KS2=0 -DSEE_PQ=0 -DQS_SEEM=0 -DQS_TTSP=0 -DCHKX=0
+        -DSE_DBL=0 -DCYCLE=0 -DTT_KEEP=0 -DASP_RD=0 build.  They are for
         the report only: the gate fails there on quiet ranks 1-3 (-1.0 .. -2.8 pp).  To gate a change of the ordering code use --ab
         with a build from before the change.  A switch that changes which nodes are searched deep moves the shares as well (CHKX 2
         against CHKX 0: first move +1.4 pp overall, -1.2 pp at depth >= 5) and is not judged by the gate.

@@ -4,11 +4,13 @@
 ; under-promotion, 50-move, repetition, insufficient material) | legal-move search with check detection
 ; Movegen: bitboard pseudo-legal generator (pawn shifts, knight/king tables, classic magic lookups for sliders), legality by
 ;          make + attacked(); SEE on bitboards (attackers-to, x-rays by recomputing sliders when a piece leaves the occupancy)
-; Search : iterative deepening, aspiration windows, PVS, lock-free transposition table (Zobrist, mate-score aware, 2-way buckets, aging,
-;          also used in quiescence), null-move pruning, razoring, reverse futility, futility + late-move pruning, LMR, killers, history and
-;          continuation history, capture history, SEE ordering and pruning, quiescence with evasions + delta pruning, Lazy SMP
-;          (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
-; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move
+; Search : iterative deepening, aspiration windows (a shallower root search after a fail high, ASP_RD), PVS, lock-free transposition
+;          table (Zobrist, mate-score aware, 2-way buckets, aging, deep entries of older searches kept by TT_KEEP, also used in
+;          quiescence), upcoming-repetition detection (CYCLE), null-move pruning, razoring, reverse futility, futility + late-move pruning,
+;          LMR, killers, history and continuation history, capture history, SEE ordering and pruning, quiescence with evasions + delta
+;          pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
+; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move (two plies when
+;          it is clearly singular, SE_DBL)
 ; Eval   : tapered evaluation (src/eval.asm)
 ; Time   : movetime / wtime+btime(+inc, movestogo) / depth / nodes / infinite, stdin polled for "stop"
 ; I/O    : UCI protocol, plus a plain console mode: type moves like e2e4
@@ -396,10 +398,9 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP and CHKX default to 0 there): the reference search of
-; ----   tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE,
-; ---- SE_DBL, CYCLE, TT_KEEP, ASP_RD.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP and ASP_RD default to 0
+; ----   there): the reference search of tests/golden_depth8_dev8search.json.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -684,29 +685,52 @@ section .bss  align=64
 %ifndef SE_MC
 %define SE_MC 1              ; SING 2: 0 = no multi-cut (the extension only; diagnosis)
 %endif
-; ---- SE_DBL (default 0; needs SING 2): centipawns; a TT move whose exclusion search fails more than SE_DBL below singularBeta is extended by two
-; ---- plies at a node that is not PV, at most SE_DBLN times on one path.  0 = always one ply.
+; ---- SE_DBL (default 20; 0 with DEV8SEARCH and with SING other than 2; ablation X35_NOSEDBL): centipawns; a TT move whose exclusion search
+; ---- fails more than SE_DBL below singularBeta is extended by two plies at a node that is not PV, at most SE_DBLN times on one path.
+; ---- 0 = always one ply.
 %ifndef SE_DBL
+%ifdef DEV8SEARCH
+%define SE_DBL 0
+%else
+%define SE_DBL 20
+%endif
+%endif
+%if SING != 2
+%undef SE_DBL
 %define SE_DBL 0
 %endif
 %ifndef SE_DBLN
 %define SE_DBLN 6
 %endif
-; ---- CYCLE (default 0): 1 = a node that can repeat an earlier position with one move is worth at least a draw: alpha is raised to 0 before the
-; ---- node is searched (has_cycle in p3_cmd.asm; cyc_key / cyc_mv: the key difference of every reversible piece move).
+; ---- CYCLE (default 1; 0 with DEV8SEARCH; ablation X36_NOCYCLE): 1 = a node that can repeat an earlier position with one move is worth at
+; ---- least a draw: alpha is raised to 0 before the node is searched (has_cycle in p3_cmd.asm; cyc_key / cyc_mv: the key difference of every
+; ---- reversible piece move).
 %ifndef CYCLE
+%ifdef DEV8SEARCH
 %define CYCLE 0
+%else
+%define CYCLE 1
 %endif
-; ---- TT_KEEP (default 0): 1 = tt_store on an entry of the same position: an exact score always replaces it; another score replaces it unless the
-; ---- entry is more than 3 plies deeper, whatever its age; a deeper entry that stays takes the new best move and the current age.
+%endif
+; ---- TT_KEEP (default 1; 0 with DEV8SEARCH; ablation X37_NOTTKEEP): 1 = tt_store on an entry of the same position: an exact score always
+; ---- replaces it; another score replaces it unless the entry is more than 3 plies deeper, whatever its age; a deeper entry that stays takes
+; ---- the new best move and the current age.
 ; ---- 0 = an entry of an older search is always replaced, and a deeper entry that stays is left as it is.
 %ifndef TT_KEEP
+%ifdef DEV8SEARCH
 %define TT_KEEP 0
+%else
+%define TT_KEEP 1
 %endif
-; ---- ASP_RD (default 0): 1 = the root search after a fail high is one ply shallower (per fail high, not for a decided score), and a fail low
-; ---- also pulls beta to the middle of the window and searches at the full depth again.
+%endif
+; ---- ASP_RD (default 1; 0 with DEV8SEARCH; ablation X38_NOASPRD): 1 = the root search after a fail high is one ply shallower (per fail
+; ---- high, not for a decided score), and a fail low also pulls beta to the middle of the window and searches at the full depth again.
 %ifndef ASP_RD
+%ifdef DEV8SEARCH
 %define ASP_RD 0
+%else
+%define ASP_RD 1
+%endif
 %endif
 ; ---- SE_NOSP (default 0): 1 = no razoring and no reverse futility in an exclusion search: the other moves are really searched before the TT move
 ; ---- is called singular or not.  (The null move and the TT eval are off there with 0 too.)

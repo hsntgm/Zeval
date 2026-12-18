@@ -54,9 +54,9 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | Component | Implementation | Constants |
 |---|---|---|
 | Iterative deepening | Main thread drives iterations; Lazy SMP helpers search the same root | Threads 1 .. 32 |
-| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp | `ASP_W` 16 cp (T73) |
+| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp; after a fail high the root searches one ply shallower, after a fail low beta moves to the middle of the window | `ASP_W` 16 cp (T73), `ASP_RD` 1 |
 | Principal variation search | Null-window search of the later moves, re-search on fail-high | |
-| Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; also probed in quiescence | Hash 32 MB default |
+| Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; an entry of the same position more than 3 plies deeper stays, whatever its age, and takes the new best move; also probed in quiescence | Hash 32 MB default, `TT_KEEP` 1 |
 | Static eval in the TT | Stored with the entry and reused on a hit (`EVCACHE`) | |
 | Mate distance pruning | At every node except the root | |
 | Check extension | A node in check is searched one ply deeper: the root, and after a check at a parent depth > 9 | `CHKX` 2, `CHKX_D` 9 |
@@ -71,7 +71,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
 | Move ordering | TT move, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), bad captures; generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
 | Quiet history | Butterfly table [side][from][to]; bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
-| Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw) |
+| Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
 
 ### 1.2 Search switches
 
@@ -93,8 +93,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SEE_QS` | 1 | Quiescence skips captures with SEE < −`QS_SEEM` (not in check) | Default | SEE group (with the limit 0) |
 | `CH_PRUNE` | 1 | Prune late quiet moves with continuation history < −`CH_PM` · d at depth ≤ `CH_PD` | Default | part of continuation history; ablation `X6_CHNOPRUNE` |
 | `TT_R50` | 1 | A decided score from the TT (a mate; with `SYZYGY` a tablebase score) is used only when the node's fifty-move counter leaves room for it: halfm + plies to the mate ≤ 100 (99 without `R50MATE`), halfm + plies to the tablebase position ≤ 100; otherwise no cutoff and no TT score, as on a miss (the TT move still orders). In the search and the quiescence search; off with `DEV8SEARCH`. Ablation `X25_noTTR50` | Default | +2.4 ± 11.8 (1020, 10+0.1, normal book, SPRT [−3, 1] stopped at LLR +0.37); every golden reference identical with it on (no change below that counter); with tables, no false tablebase loss at high counters (2 of 39 decided scores wrong without it, by a search to the end of the counter); `tests/t_ttr50.py` |
-| `TT_KEEP` | 0 | 1: `tt_store` on an entry of the same position: an exact score always replaces it, another score unless the entry is more than 3 plies deeper, whatever its age; a deeper entry takes the new best move and the age of the search. 0: an entry of an older search is always replaced, a deeper one stays unchanged | Retest | candidate `X37_TTKEEP`: +7.8 ± 11.4 (2000, 25,000 nodes) |
-| `ASP_RD` | 0 | 1: the root search after a fail high is one ply shallower per fail high (not for a decided score); a fail low also pulls beta to the middle of the window and goes back to the full depth | Retest | candidate `X38_ASPRD`: +6.9 ± 11.7 (2000, 25,000 nodes) |
+| `TT_KEEP` | 1 | 1: `tt_store` on an entry of the same position: an exact score always replaces it, another score unless the entry is more than 3 plies deeper, whatever its age; a deeper entry takes the new best move and the age of the search. 0: an entry of an older search is always replaced, a deeper one stays unchanged. 0 with `DEV8SEARCH` | Default | with `CYCLE` over `SE_DBL` 20: +2.2 ± 11.0 (1110, 10+0.1, stopped by hand); ablation `X37_NOTTKEEP`; candidate: +7.8 ± 11.4 (2000, 25,000 nodes); acts when the table is full |
+| `ASP_RD` | 1 | 1: the root search after a fail high is one ply shallower per fail high (not for a decided score); a fail low also pulls beta to the middle of the window and goes back to the full depth. 0 with `DEV8SEARCH` | Default | over `SE_DBL` 20, `CYCLE` 1 and `TT_KEEP` 1: +5.3 ± 13.8 (660, 10+0.1, stopped by hand); ablation `X38_NOASPRD`; candidate: +6.9 ± 11.7 (2000, 25,000 nodes); nodes to depth 13 −22 %, the same nodes per second |
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
 | `SEE_PQ` | 2 | Drop a quiet move (not a check) whose SEE is below a margin. 1: −`SEE_QM` · d at d ≤ `SEE_MAXD`. 2: −`SEE_QA` · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit); with `SEE_QNPM` only when the side to move has a piece besides pawns. 0 with `DEV8SEARCH`. Ablation `X26_noSEEPQ` | 1: Closed; 2: Default | 2: +9.5 ± 11.0 (1210 games, 10+0.1, SPRT [0, 4] without a decision); CPU time to depth −6 .. −21 % (positions 41–60); pawn endings and tactics unchanged. 1: no gain (control `X27_SEEPQ1`) |
@@ -129,8 +129,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `CHK_EXT` | 0 | Extra extension of checking moves (1 safe checks, 2 all) | Closed | −72.7 ± 46 (160, 40 ms) |
 | `CHKX` / `CHKX_D` | 2 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply. Needs `INCHKHINT` 1; 0 with `DEV8SEARCH` | 2: Default; 1: Retest | 2 against 0: SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 (5410, LLR +2.93 of +2.94, stopped by hand); CPU time to depth 13 −21 % (positions 41–60); ablation `X32_NOCHKX`. 1 against 0 (candidate `X31_CHKX1`): +9.7 ± 15.0 (1000, 60,000 nodes) |
 | `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
-| `SE_DBL` / `SE_DBLN` | 0 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off) | Retest | candidate `X35_SEDBL` (20): +21.7 ± 11.2 (2000, 25,000 nodes); +6.6 % nodes at depth 12 |
-| `CYCLE` | 0 | 1: a node below alpha 0 that can repeat an earlier position with one move is worth at least a draw: alpha = 0 (`has_cycle`, a cuckoo table of the reversible moves, 96 KiB) | Retest | candidate `X36_CYCLE`: +11.6 ± 11.1 (2000, 25,000 nodes) |
+| `SE_DBL` / `SE_DBLN` | 20 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off). 0 with `DEV8SEARCH` and without `SING` 2 | Default | SPRT [0, 4] at 10+0.1: +13.1 ± 7.5 (2316, H1); with `CYCLE`, `TT_KEEP` and `ASP_RD`: +17.6 ± 8.9 (1658, H1); ablation `X35_NOSEDBL`, all four `X39_NOFOUR`; candidate: +21.7 ± 11.2 (2000, 25,000 nodes); +4.8 % nodes at depth 13 |
+| `CYCLE` | 1 | 1: a node below alpha 0 that can repeat an earlier position with one move is worth at least a draw: alpha = 0 (`has_cycle`, a cuckoo table of the reversible moves, 96 KiB). 0 with `DEV8SEARCH` | Default | with `TT_KEEP` over `SE_DBL` 20: +2.2 ± 11.0 (1110, 10+0.1, stopped by hand); ablation `X36_NOCYCLE`; candidate: +11.6 ± 11.1 (2000, 25,000 nodes) |
 
 **Move ordering and history**
 
@@ -673,7 +673,9 @@ All of these have only short time control or screening results; E31 has no game 
   the constants of the 23,000-game run (section 1.3) once more;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
   the same engine); a few values compared in games (15, 36, 100) suit it better than SPSA;
-- the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them.
+- the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them;
+- `CHKX_D` 9 has no test of its own on this engine's depths (6 against 9 is the next one); with `CHKX` 2 a forced mate of the tactic suites
+  takes about 1.5 times the nodes of `CHKX` 0.
 
 **Borderline, for package tests or a retune:**
 
