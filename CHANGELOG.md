@@ -28,6 +28,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.
 - `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion search of the singular extension.
 - `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
+- `QS_EVQ` (off; candidate `X41_QSEVQ`): quiescence in check skips the quiet evasions once one evasion avoids a decided loss; the
+  captures are all searched. Test build `-DEVQVERIFY` and `tests/t_evq.py` (also in `tools/ci_invariants.sh`, search part).
 - **Double singular extension, upcoming repetitions, table replacement, shallower re-search after a fail high** (on by default; the
   ablations `X35_NOSEDBL` .. `X38_NOASPRD` turn one off, `X39_NOFOUR` all four): `SE_DBL` 20, two plies for a clearly singular TT move;
   `CYCLE`, a position that can be repeated with one move is worth at least a draw; `TT_KEEP`, the table keeps deep entries of older

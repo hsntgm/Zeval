@@ -1826,6 +1826,33 @@ corr_ptr_b:
 %define Q_MOVES  64
 %define Q_SCORES 1088
 %define QFRAME   2144
+%if QS_EVQ
+; EVQUIET label: eax = a move (16 bits) of the position, in check; jumps to the label when the move is quiet (no capture, en passant or
+; queen promotion; an under-promotion that captures nothing is quiet), else falls through.  clobbers ecx, edx, r8d
+%macro EVQUIET 1
+    mov ecx, eax
+    shr ecx, 7
+    and ecx, 127                    ; to
+    cmp byte [board+rcx], 0
+    jne %%n                         ; a capture
+    mov edx, eax
+    and edx, 127                    ; from
+    movzx r8d, byte [board+rdx]
+    and r8d, 7
+    cmp r8d, 1
+    jne %1                          ; a piece other than a pawn onto an empty square
+    xor edx, ecx
+    test edx, 7
+    jnz %%n                         ; a pawn that changes file onto an empty square: en passant
+    cmp ecx, 0x70
+    jae %%p                         ; to the eighth rank
+    test ecx, 0x70
+    jnz %1                          ; a push that does not reach the first or the eighth rank
+%%p:cmp eax, 3 << 14
+    jb %1                           ; an under-promotion (the move holds nothing above bit 15)
+%%n:
+%endmacro
+%endif
 
 qsearch:
     push rbp
@@ -2035,14 +2062,30 @@ qsearch:
     mov [rbp+Q_MV], eax
     inc dword [rbp+Q_IDX]
     cmp dword [rbp+Q_INCHK], 0
-%if QS_EVSEE
+%if QS_EVSEE || QS_EVQ
     je .nevp
+%ifdef EVQVERIFY
+    mov eax, [rbp+Q_MV]             ; test build: the answer of EVQUIET for every evasion, checked by evq_v
+    mov esi, 1
+    EVQUIET .evqv
+    xor esi, esi
+.evqv:
+    mov edi, [rbp+Q_MV]
+    call evq_v
+    test eax, eax
+    jnz .evqfail
+%endif
 %if SYZYGY
     DECB_CMPM [rbp+Q_BEST], tb_decbn ; every evasion so far loses a decided result: no pruning
 %else
     cmp dword [rbp+Q_BEST], -MATEB  ; DECB (SYZYGY 0)
 %endif
     jle .make
+%if QS_EVQ
+    mov eax, [rbp+Q_MV]
+    EVQUIET .loop                   ; a quiet evasion is not searched
+%endif
+%if QS_EVSEE
     mov edi, [rbp+Q_MV]
 %ifdef TUNE
     TUSE 90
@@ -2054,6 +2097,7 @@ qsearch:
     call see_ge
     test eax, eax
     jz .loop
+%endif
     jmp .make
 .nevp:
 %else
@@ -2224,6 +2268,15 @@ qsearch:
     mov edi, 5
     syscall
 %endif
+%ifdef EVQVERIFY
+.evqfail:
+%ifdef WIN
+%error "EVQVERIFY is a Linux test build"
+%endif
+    mov eax, 231                    ; exit_group
+    mov edi, 30                     ; EVQUIET and the generator disagree on an evasion
+    syscall
+%endif
 %ifdef QSSEEVERIFY
 .qsvf:
 %ifdef WIN
@@ -2276,6 +2329,58 @@ qsearch:
     pop rbx
     pop rbp
     ret
+%ifdef EVQVERIFY
+; evq_v (test build, QS_EVQ): edi = a move of the position in check, esi = 1 when EVQUIET calls it quiet.  Quiet must mean "not in the list
+; of gen mode 1 (captures, en passant, queen promotions)"; a capture outside that list must be an under-promotion, which EVQUIET does not
+; call quiet.  eax = 0 when they agree, 1 when not (qsearch then exits with code 30, tests/t_evq.py).  Keeps rbx, rbp, r12 .. r15.
+evq_v:
+    push rbx
+    push r12
+    push r13
+    mov ebx, edi
+    mov r12d, esi
+    lea rdi, [evqbuf]
+    mov esi, 1
+    call gen
+    lea rcx, [evqbuf]
+    xor r13d, r13d
+.l: cmp rcx, rax
+    jae .e
+    cmp [rcx], ebx
+    je .f
+    add rcx, 4
+    jmp .l
+.f: mov r13d, 1                     ; listed
+.e: mov ecx, ebx
+    shr ecx, 7
+    and ecx, 127                    ; to
+    cmp byte [board+rcx], 0
+    je .c
+    test r13d, r13d
+    jnz .c
+    mov edx, ebx                    ; a capture outside the list: an under-promotion
+    and edx, 127
+    movzx edx, byte [board+rdx]
+    and edx, 7
+    cmp edx, 1
+    jne .x
+    cmp ebx, 3 << 14
+    jae .x
+    test ecx, 0x70
+    jz .u
+    cmp ecx, 0x70
+    jb .x
+.u: mov r13d, 1
+.c: xor r13d, 1                     ; 1 = quiet
+    xor eax, eax
+    cmp r13d, r12d
+    je .r
+.x: mov eax, 1
+.r: pop r13
+    pop r12
+    pop rbx
+    ret
+%endif
 
 ; ============================================================
 ; main search: search(edi = depth, esi = alpha, edx = beta, ecx = allow-null) -> eax

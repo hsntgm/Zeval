@@ -2101,6 +2101,14 @@ ttr50c:     resq 8
 section .text
 %endif
 %endif
+%ifdef EVQVERIFY
+%if UNIT == 0
+section .bss
+alignb 64
+evqbuf:     resd 256
+section .text
+%endif
+%endif
 %ifdef SESTAT
 %if UNIT == 0
 section .bss
