@@ -1826,6 +1826,20 @@ corr_ptr_b:
 %define Q_MOVES  64
 %define Q_SCORES 1088
 %define QFRAME   2144
+%if QS_MCP
+; MCPV code: MCPVERIFY (test build) checks the decision of QS_MCP (0 not searched, 1 promotion, 2 recapture, 3 check) with mcp_v; keeps edx
+%macro MCPV 1
+%ifdef MCPVERIFY
+    push rdx
+    mov edi, %1
+    mov esi, [rbp+Q_MV]
+    call mcp_v
+    pop rdx
+    test eax, eax
+    jnz .mcpfail
+%endif
+%endmacro
+%endif
 %if QS_EVQ
 ; EVQUIET label: eax = a move (16 bits) of the position, in check; jumps to the label when the move is quiet (no capture, en passant or
 ; queen promotion; an under-promotion that captures nothing is quiet), else falls through.  clobbers ecx, edx, r8d
@@ -2218,12 +2232,58 @@ qsearch:
 %endif
     test eax, eax
     jz .ill
+%if QS_MCP
+    mov edx, -1                     ; in-check hint of the child: not known
+    cmp dword [rbp+Q_INCHK], 0
+    jne .mck
+    cmp dword [rbp+Q_IDX], QS_MCN
+    jle .mck
+    mov ecx, [gply]
+    shl ecx, 5
+    lea r8, [ustack+rcx-32]         ; the entry of this move (the make has advanced gply)
+    movzx eax, word [r8+16]
+    shr eax, 7
+    and eax, 127                    ; to
+    movzx ecx, byte [r8+28]
+    and ecx, 7
+    cmp ecx, 1
+    jne .mc1
+    test eax, 0x70
+    jz .mcp1                        ; a pawn onto the first or the eighth rank: a promotion
+    cmp eax, 0x70
+    jae .mcp1
+.mc1:movzx ecx, word [r8-32+16]     ; the move before it (0: a null move)
+    test ecx, ecx
+    jz .mc2
+    shr ecx, 7
+    and ecx, 127
+    cmp ecx, eax
+    je .mcp2                        ; a recapture
+.mc2:call in_check
+    mov edx, eax                    ; the in-check hint of the child
+    test eax, eax
+    jnz .mcp3                       ; the move gives check
+    MCPV 0
+    call undomove                   ; a late move that gives no check: not searched
+    jmp .loop
+.mcp1:
+    MCPV 1
+    jmp .mck
+.mcp2:
+    MCPV 2
+    jmp .mck
+.mcp3:
+    MCPV 3
+.mck:
+%endif
     inc dword [ply]
     mov edi, [rbp+Q_BETA]
     neg edi
     mov esi, [rbp+Q_ALPHA]
     neg esi
+%if QS_MCP == 0
     mov edx, -1
+%endif
     call qsearch
     dec dword [ply]
     neg eax
@@ -2266,6 +2326,15 @@ qsearch:
 .qicfail:
     mov eax, 231
     mov edi, 5
+    syscall
+%endif
+%ifdef MCPVERIFY
+.mcpfail:
+%ifdef WIN
+%error "MCPVERIFY is a Linux test build"
+%endif
+    mov eax, 231                    ; exit_group
+    mov edi, 31                     ; a decision of QS_MCP that the check of mcp_v does not confirm
     syscall
 %endif
 %ifdef EVQVERIFY
@@ -2329,6 +2398,62 @@ qsearch:
     pop rbx
     pop rbp
     ret
+%ifdef MCPVERIFY
+; mcp_v (test build, QS_MCP): after the make of the move esi, edi = the decision of QS_MCP (0 .. 3, see MCPV).  The expected decision from other
+; data: a promotion when the move code holds the queen or the piece on the destination is not the one that moved, a recapture when the
+; destination of the move code is that of the move before it, a check when the mailbox finds the king of the side to move attacked; the
+; first of these that holds, else 0.  eax = 0 when they agree, 1 when not.  Keeps rbx, rbp, r12 .. r15.
+mcp_v:
+    push rbx
+    push r12
+    push r13
+    push r14                        ; (keeps the stack aligned for the call below: MCPV pushed rdx)
+    mov ebx, esi                    ; the move
+    mov r12d, edi                   ; the decision
+    mov r13d, 1
+    mov ecx, ebx
+    shr ecx, 7
+    and ecx, 127                    ; to
+    cmp ebx, 3 << 14
+    jae .c
+    mov eax, [gply]
+    shl eax, 5
+    movzx edx, byte [board+rcx]
+    xor dl, [ustack+rax-32+28]
+    test edx, 7
+    jnz .c                          ; another piece on the destination than the one that moved
+    inc r13d
+    movzx edx, word [ustack+rax-64+16]
+    test edx, edx
+    jz .k
+    shr edx, 7
+    and edx, 127
+    cmp edx, ecx
+    je .c
+.k: inc r13d
+    mov esi, [stm]
+    mov eax, esi
+    shr eax, 3
+    mov edi, [ksq+rax*4]
+    xor esi, 8
+%if BB
+    call attacked_88
+%else
+    call attacked
+%endif
+    test eax, eax
+    jnz .c
+    xor r13d, r13d
+.c: xor eax, eax
+    cmp r13d, r12d
+    je .r
+    mov eax, 1
+.r: pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+%endif
 %ifdef EVQVERIFY
 ; evq_v (test build, QS_EVQ): edi = a move of the position in check, esi = 1 when EVQUIET calls it quiet.  Quiet must mean "not in the list
 ; of gen mode 1 (captures, en passant, queen promotions)"; a capture outside that list must be an under-promotion, which EVQUIET does not

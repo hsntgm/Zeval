@@ -103,6 +103,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `QS_TTSP` | 1 | Quiescence stand pat from the table: an undecided score of the node's TT entry replaces the static eval as the stand-pat value when its bound allows it (a lower bound above the eval, an upper bound below it); delta pruning keeps the static eval. 0 with `DEV8SEARCH` | Default | with `QS_SEEM` 36: see that row; tablebase search checks pass; pawn endings show no loss in either direction |
 | `QS_EVSEE` | 0 | Quiescence in check skips an evasion (quiet or capture) with SEE < −`QS_SEEM` once one evasion avoids a decided loss | Low priority | candidate `X34_QSEVSEE`; SPRT [0, 4] at 10+0.1, with `CHKX` 0: −1.1 ± 11.5 (1240, LLR −0.36, stopped by hand); 60,000 nodes per move: +5.2 ± 13.7 (1140); CPU time to depth 13 −4 % (positions 41–60); with `CHKX` 2, the default since: +1.1 % (all 60), and quiescence in check is 3.6 % of the nodes against 1.5 % with `CHKX` 0 (depth 9) |
 | `QS_EVQ` | 0 | Quiescence in check skips a quiet evasion (no capture, en passant or queen promotion) once one evasion avoids a decided loss, the gate of `QS_EVSEE`; the capture evasions are all searched (with `QS_EVSEE` 1 they keep its SEE test) | Candidate | candidate `X41_QSEVQ`; 60 positions: quiescence in check is 3.6 % of the nodes at depth 9 (1.5 % with `CHKX` 0) and 3.8 % at depth 13, the quiet evasions after the gate 5.2 % (depth 13), and 4.9 % of them fail high; CPU time to depth 13 −3.8 %; tactics at 1000 ms 480 → 484 of 646 (p = 0.70), WAC at 200 ms 275 → 283 (p = 0.02); with `QS_EVSEE` (SEE on the capture evasions as well) WAC 278 and no time gain; `tests/t_evq.py` |
+| `QS_MCP` | 0 | Quiescence not in check: a move picked after the first `QS_MCN` of the node (every pick counts, also a pruned or illegal one) is searched only when it is a promotion, a recapture on the square of the previous move, or a check; the check is known after the make, and a searched move passes it to the child as its in-check hint | Candidate | candidate `X42_QSMCP`; 60 positions, depth 11: such late moves hold 3.4 % of the nodes and 6.5 % of them fail high (the exempt ones 1.7 % and 21 %); depth 13: nodes +1.7 %, CPU time +2.7 % (7 runs); WAC at 200 ms 277 → 281 (p = 0.12); `tests/t_qsmcp.py` |
 | `PROBCUT` | 0 | ProbCut: captures searched against beta + `PC_M` at depth − `PC_R` | Closed | −13.2 ± 19.6 (500, 3+0.03); the cuts are already found by null move and RFP |
 
 **Reductions**
@@ -216,6 +217,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `TM_INSTF` (TM per best-move change, /1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
 | `DELTA_M` | 180 | 58 | delta pruning |
+| `QS_MCN` | 2 | – | `QS_MCP`: moves of a node that the rule leaves alone |
 | `LMR_HTC` | 16000 | 59 | `CH_LMR` |
 | `CH_PM` / `CH_PD` | 2944 / 3 | 60 / 61 | `CH_PRUNE` |
 | `SE_M` / `SE_TTD` | 4 / 2 | 62 / 63 | singular margin per ply, TT depth slack |
@@ -555,6 +557,7 @@ difference. Most of these are Linux builds.
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
 | `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
+| `MCPVERIFY` | Every decision of `QS_MCP` (needs `-DQS_MCP=1`): the promotion against the move code and the piece on the destination, the recapture against the move code, the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` (needs `-DQS_EVQ=1`) against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
@@ -620,6 +623,7 @@ subtract two readings.
 | The extra ply of a node in check (`CHKX`), `disc_chk` | `CHKXVERIFY` + `INCHKVERIFY` + `PAIRVERIFY` (`tests/t_chkx.py`, also `--selftest`) | exit codes 28, 4 / 5, 22 |
 | Draw detection, `has_cycle`, the double extension | `CYCVERIFY`, `SEVERIFY` with `SE_DBL` (`tests/t_cycle.py`, also `--selftest`) | exit codes 29, 8 .. 11 |
 | Quiet evasions in quiescence (`QS_EVQ`) | `EVQVERIFY` (`tests/t_evq.py`, also `--selftest`) | exit code 30 |
+| Late moves in quiescence (`QS_MCP`) | `MCPVERIFY` + `INCHKVERIFY` (`tests/t_qsmcp.py`, also `--selftest`) | exit codes 31, 4 / 5 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |
