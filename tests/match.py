@@ -5,6 +5,8 @@ usage: match.py A B [--games 400] [--workers 2] [--seed S] [--pool N]
                     time:  --movetime 40            fixed time per move in ms (default)
                            --nodes 100000           fixed nodes per move (not affected by CPU load; use for A/B of eval/search)
                            --tc 10+0.1              real clock, seconds base + increment per move (flag fall = loss)
+                           --tc 40/10[+0.1]         repeating control: 40 moves in 10 s, the 10 s added again after every 40th move of
+                                                    a side; "go" sends movestogo (the moves of the side left to the control)
                     sprt:  --elo0 -3 --elo1 3 [--alpha 0.05 --beta 0.05] [--sprt penta|tri|none]
                     engines: --optA "Threads=4;Hash=64"  --optB "Threads=1"   (UCI setoption, ';'-separated)
                     data:  --save-games g.jsonl
@@ -112,8 +114,13 @@ class Eng:
 
 
 def parse_tc(s):
-    base, _, inc = s.partition("+")
-    return int(float(base) * 1000), int(float(inc or 0) * 1000)
+    """'base+inc' -> (base_ms, inc_ms); 'moves/base+inc' (repeating control) -> (base_ms, inc_ms, moves)"""
+    mv, _, rest = s.rpartition("/")
+    base, _, inc = rest.partition("+")
+    t = (int(float(base) * 1000), int(float(inc or 0) * 1000))
+    if not mv: return t
+    if int(mv) < 1: raise ValueError("moves of a repeating control must be >= 1: " + s)
+    return t + (int(mv),)
 
 
 def rules_result(b):
@@ -130,7 +137,7 @@ def rules_result(b):
 
 def play(white, black, opening, mode, rec=None, adjudicate=True):
     """returns (result from white's view: 1 / 0.5 / 0, adj).
-    mode = ("movetime", ms) | ("nodes", n) | ("tc", base_ms, inc_ms)
+    mode = ("movetime", ms) | ("nodes", n) | ("tc", base_ms, inc_ms) | ("tc", base_ms, inc_ms, moves)  (repeating control, movestogo)
     adjudicate: True = win and draw adjudication, "win" = win adjudication only, False = none
     rec (dict or None): filled with {"opening", "plies": [[fen, white-view cp, uci, is_capture, gives_check], ...], "adj"}
     adj = how the game ended: None (real end), "win"/"draw" (adjudicated by the runner), "len" (move cap), "fail" (engine failure / illegal move / forfeit on time)."""
@@ -144,6 +151,8 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
             return (0.0 if who == 0 else 1.0), "fail"
     win_run = 0; draw_run = 0; last_sign = 0; wsc = 0
     clock = [mode[1], mode[1]] if mode[0] == "tc" else None      # [white, black] ms
+    period = mode[3] if mode[0] == "tc" and len(mode) > 3 else 0    # repeating control: moves per period (0 = none)
+    done = [0, 0]                                                    # moves each side has played in this game
     if rec is not None: rec.update({"opening": opening if fen else list(opening), "plies": [], "adj": None})
 
     def end(r, why=None):
@@ -159,6 +168,7 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
         elif mode[0] == "nodes": go, tmo = f"nodes {mode[1]}", 120
         else:
             go = f"wtime {max(1, int(clock[0]))} btime {max(1, int(clock[1]))} winc {mode[2]} binc {mode[2]}"
+            if period: go += f" movestogo {period - done[side] % period}"
             tmo = max(clock[side], 1) / 1000 + 1.0
         try:
             mv, sc, used = e.think(moves, go, tmo, fen)
@@ -168,6 +178,8 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
             clock[side] -= used
             if clock[side] <= 0: return end(0.0 if side == 0 else 1.0, "fail")   # flag fall
             clock[side] += mode[2]
+            done[side] += 1
+            if period and done[side] % period == 0: clock[side] += mode[1]   # the control is reached: the time of the next period
         try:
             m = chess.Move.from_uci(mv)
             if m not in b.legal_moves: raise ValueError
@@ -310,7 +322,7 @@ if __name__ == "__main__":
     ap.add_argument("--no-draw-adj", action="store_true", help="no draw adjudication (win adjudication kept): drawn labels then come from the rules only")
     ap.add_argument("--movetime", type=int, default=40)
     ap.add_argument("--nodes", type=int, default=0, help="fixed nodes per move (overrides --movetime)")
-    ap.add_argument("--tc", default="", help="clock, e.g. 10+0.1 (seconds base + increment); overrides --movetime/--nodes")
+    ap.add_argument("--tc", default="", help="clock, e.g. 10+0.1 (seconds base + increment) or 40/10+0.1 (repeating: moves / seconds + increment); overrides --movetime/--nodes")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--elo0", type=float, default=-3.0)
     ap.add_argument("--elo1", type=float, default=3.0)

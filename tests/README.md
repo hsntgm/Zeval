@@ -63,8 +63,8 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | Script | What it checks |
 |---|---|
 | `t_timecontrol.py` | 14 `go` variants (clocks from 5 s down to 0 and negative, movetime, depth, infinite): every one ends with a bestmove. |
-| `t_tmclock.py` | Short games on a real clock: legal moves, no flag fall; prints time per move. Use it to compare time-management builds. |
-| `t_tmcurve.py` | The soft and hard limits of 1500 clock situations against a Python model of the formula. Needs a `-DTMCDBG` build (see the script). |
+| `t_tmclock.py` | Short games on a real clock (`--mtg K`: a repeating control of K moves): legal moves, no flag fall; prints time per move. Use it to compare time-management builds. |
+| `t_tmcurve.py` | The soft and hard limits of 1500 clock situations against a Python model of the formula (`--mtg 1`: the `TM_MTG` formula with movestogo). Needs a `-DTMCDBG` build (see the script). |
 
 ## Evaluation
 
@@ -142,7 +142,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 
 | Script | Purpose |
 |---|---|
-| `match.py` | Self-play match between two builds: paired openings, pentanomial SPRT, optional game recording. |
+| `match.py` | Self-play match between two builds: paired openings, pentanomial SPRT, optional game recording; clocks `--tc 10+0.1` or repeating `--tc 40/10`. |
 | `sprt.py` | SPRT and Elo arithmetic used by `match.py`; `--selftest` checks the error rates. |
 | `cand_matrix.py` | Every candidate build against the default on several opening seeds, with a pooled summary and LOS. |
 | `t_epd.py` | *report* Solve rate on an EPD suite (`bm` / `am`), for one build or an A/B comparison. |

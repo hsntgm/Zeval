@@ -67,6 +67,8 @@ if want search; then  # search and move generation invariants
   run b_see      sh tests/build1.sh "$B/zeval_see" -DSEETEST
   run b_se       sh tests/build1.sh "$B/zeval_se" -DSING=2 -DSEVERIFY -DSESTAT
   run b_tmc      sh tests/build1.sh "$B/zeval_tmc" -DTMCDBG
+  run b_tmcm     sh tests/build1.sh "$B/zeval_tmcm" -DTMCDBG -DTM_MTG=1
+  run b_tmcmt    sh tests/build1.sh "$B/zeval_tmcmt" -DTMCDBG -DTM_MTG=1 -DTUNE
   run b_tune     sh tests/build1.sh "$B/zeval_tune" -DTUNE
   run ttfuzz     python3 tests/t_ttfuzz.py $Q
   run staged     python3 tests/t_staged.py $Q
@@ -84,6 +86,8 @@ if want search; then  # search and move generation invariants
   run see        python3 tests/t_see.py "$B/zeval_see"
   run singular   python3 tests/t_singular.py "$B/zeval_se"
   run tmcurve    python3 tests/t_tmcurve.py "$B/zeval_tmc"
+  run tmcurve_mtg python3 tests/t_tmcurve.py "$B/zeval_tmcm" --mtg 1   # TM_MTG: the limits with movestogo
+  run tmcurve_t91 python3 tests/t_tmcurve.py "$B/zeval_tmcmt" --mtg 1 --mtgk 700 --uciopt T91=700   # TM_MTG of a -DTUNE build: TMM_K from T91
   run tune       env ENGINE="$B/zeval_tune" python3 tests/t_tune.py
   run ttr50      python3 tests/t_ttr50.py $Q
   run rootinfo   python3 tests/t_rootinfo.py

@@ -452,7 +452,7 @@ section .bss  align=64
 ; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
 ; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
 ; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 3, default: 1/8; 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T90 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T91 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -656,6 +656,25 @@ section .bss  align=64
 %endif
 %ifndef TMC_CAP
 %define TMC_CAP 10
+%endif
+%if TMC_F1 < TMC_F0 || TMC_PM < 1 || TMC_H < 1 || TMC_CAP < 1
+%error "TM_CURVE needs TMC_F1 >= TMC_F0 and TMC_PM, TMC_H, TMC_CAP >= 1 (the release build divides unsigned)"
+%endif
+; ---- TM_MTG (real clock with movestogo): the stop point at F = 1 is TMM_K / 1024 of the even share of the time to the next control.
+; ----   m      = min(max(movestogo, 1), 50)
+; ----   rem    = clock + inc * (m - 1) - overhead * m                       (at least 1: the time of the m moves to the control)
+; ----   target = rem * TMM_K / 1024 / m, at least 1 ms;   softlim = 2 * target  (the stop rule stops at softlim / 2 * F, as with TM_CURVE)
+; ---- The hard limit (4 * softlim, at most 56 % of the clock) and the TM_STAB / TM_FALL / TM_INST / TM_EFFORT factors stay.  A move uses
+; ---- about 1.3 to 1.4 times its stop point (the factors and the last iteration), so TMM_K 768 spends close to the even share.
+; ---- 0 = softlim = clock / (m + 1) + 3/4 inc, at most clock / 4: the stop at half of that, about half of the even share.
+%ifndef TM_MTG
+%define TM_MTG 0
+%endif
+%ifndef TMM_K
+%define TMM_K 768                   ; TM_MTG: stop point at F = 1 in 1/1024 of the even share (T91)
+%endif
+%if TM_MTG && (TMM_K < 1 || TMM_K > 4096)
+%error "TMM_K must be 1 .. 4096"
 %endif
 ; ---- SING 2: singular extension of the TT move.  At a node that is not the root, not in check and not itself an exclusion search, when the
 ; ---- first move is the TT move, depth >= SE_MIND, the TT entry is a lower (or exact) bound with depth >= depth - SE_TTD and no mate score, and

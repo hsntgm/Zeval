@@ -3,7 +3,8 @@
 
 Real-clock check of the time management (go wtime/btime/winc/binc [movestogo]): the engine plays both sides of N short games
 from seeded random openings (the same openings for every engine and every run with the same --seed), each side with its own
-clock.  Every move is timed from 'go' to 'bestmove'.  Checks: the move is legal, the clock never goes below 0 (flag fall),
+clock.  --mtg K: a repeating control of K moves; "go" sends movestogo (the side's moves left to the control) and --base is added
+again after every K-th move of a side, as a GUI does.  Every move is timed from 'go' to 'bestmove'.  Checks: the move is legal, the clock never goes below 0 (flag fall),
 the engine exits cleanly.  Prints the time used per move (mean / median / p95 / max), the worst share of the clock spent on one
 move and the mean depth.  Needs python-chess.  Purpose: compare a TM_* build with the default build (same openings, same clock),
 and catch a time management that runs into the hard limit every move (for example a clobbered register in the clock routine).
@@ -43,12 +44,13 @@ for g in range(a.games):
         b.push(rng.choice(list(b.legal_moves)))
     start = b.fen(); played = []
     clk = {chess.WHITE: a.base, chess.BLACK: a.base}
+    nmv = {chess.WHITE: 0, chess.BLACK: 0}               # moves of each side in this game (repeating control, --mtg)
     send("ucinewgame"); send("isready"); until(lambda l: l == "readyok")
     for ply in range(a.plies):
         if b.is_game_over(): break
         send(f"position fen {start}" + (" moves " + " ".join(played) if played else ""))
         go = f"go wtime {clk[chess.WHITE]} btime {clk[chess.BLACK]} winc {a.inc} binc {a.inc}"
-        if a.mtg: go += f" movestogo {a.mtg}"
+        if a.mtg: go += f" movestogo {a.mtg - nmv[b.turn] % a.mtg}"
         t0 = time.time(); send(go); d = 0; bm = None
         lines = []; expect(p, "bestmove", max(30.0, max(clk.values()) / 1000.0 * 2 + 10), collect=lines)
         for l in lines:
@@ -66,6 +68,8 @@ for g in range(a.games):
         clk[side] = before - ms
         if clk[side] < 0: flags += 1; print(f"FLAG game {g} ply {ply}: used {ms:.0f} ms of {before:.0f}"); clk[side] = 50
         clk[side] += a.inc
+        nmv[side] += 1
+        if a.mtg and nmv[side] % a.mtg == 0: clk[side] += a.base   # the control: the time of the next period
         used.append(ms); depths.append(d); moves += 1
         worst = max(worst, ms / max(before, 1))
         b.push(mv); played.append(bm)

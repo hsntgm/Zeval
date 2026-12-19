@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T90`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T91`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -158,6 +158,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `TM_INST` | 1 | Longer when the best move changes | Default | same group |
 | `TM_EFFORT` | 1 | Shorter when one root move takes ≥ 93 % of the nodes | Default | same group |
 | `TM_INCD` | 0 | Do not deepen after an iteration that ended past half of the time | Closed | −24.0 ± 19.1 (580, 1+0.01) |
+| `TM_MTG` | 0 | With movestogo: stop point at F = 1 is `TMM_K`/1024 of the even share of the time to the control (0: half of clock/(m + 1), at most clock/8) | Candidate | replay of the stop rule on search traces, 12- and 20-move repeating controls: 0 spends 0.5–0.6 of the even share and keeps 19–27 % of a period at the control, 1 spends 0.9–1.0 |
 
 **Lazy SMP**
 
@@ -229,6 +230,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `IIR_D` | 4 | 77 | IIR depth |
 | `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 132 / 288 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
+| `TMM_K` | 768 | 91 | `TM_MTG`: stop point with movestogo in 1/1024 of the even share |
 | `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` 1 |
@@ -582,7 +584,7 @@ difference. Most of these are Linux builds.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T90` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T91` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 

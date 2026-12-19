@@ -2,7 +2,7 @@
 """SPSA tuning of the numeric options T<n> of a -DTUNE build (search margins T0 .. T19, evaluation constants T20 .. T39, endgame scale T40 .. T57, qsearch delta margin T58, continuation history T59 .. T61,
 further search constants T62 .. T79, time curve T80 .. T84, history feedback T85 .. T86,
 king danger conversion T87 .. T88 (EV_KS2), quiet-move SEE margin T89 (SEE_PQ 2), quiescence SEE limit T90
-(QS_SEEM): see tune_def in src/p5_main.asm).
+(QS_SEEM), stop point with movestogo T91 (TM_MTG): see tune_def in src/p5_main.asm).
 
 Every iteration perturbs all parameters at once by +-c_k (random signs), plays --pairs game pairs (colours swapped, same opening) between
 theta + c_k*delta and theta - c_k*delta with the same engine binary, and moves theta along delta by r_k * c_k * result, where result is the SUM over
@@ -33,8 +33,9 @@ of iteration k is seeded by --seed and k, so a resumed run is the same run).  Ve
 A few thousand games only move the parameters coarsely; real runs use tens of thousands.
 Parameters that do nothing in the default -DTUNE build (their switch is off; build with the switch on to tune them): T17 (EVALDIFF_HIST),
 T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT) and T59 (CH_LMR);
-T91 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.  T12 .. T16 and T80 .. T84 are time-management constants: they act only with --tc (go wtime /
-btime), not with --movetime (refused).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
+T91 (TMM_K) needs a build with -DTM_MTG=1; T92 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
+T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
+T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.
 """
 import argparse, json, os, random, sys, time
@@ -51,7 +52,8 @@ def pair(args):
     return (r1 + r2) - 1.0, (w1 == "fail") + (w2 == "fail")     # (+ side points - - side points) / 2 over the pair (-1 .. +1), engine failures
 
 
-TM_SLOTS = set(range(12, 17)) | set(range(80, 85))      # time-management constants: they act with a clock only
+TM_SLOTS = set(range(12, 17)) | set(range(80, 85)) | {91}   # time-management constants: they act with a clock only
+MTG_SLOTS = {91}                                             # ... and T91 with movestogo only (a repeating control)
 CHECK_FENS = ["r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
               "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
               "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
@@ -171,6 +173,8 @@ def main():
     mode = ("tc",) + match.parse_tc(a.tc) if a.tc else ("movetime", a.movetime)
     tm = [n for n in names if int(n[1:]) in TM_SLOTS]
     if tm and not a.tc: raise SystemExit(f"--param {', '.join(tm)}: time-management constants act only with --tc (a clock), not with --movetime")
+    mtg = [n for n in names if int(n[1:]) in MTG_SLOTS]
+    if mtg and len(mode) < 4: raise SystemExit(f"--param {', '.join(mtg)}: acts only with movestogo: use a repeating control (--tc 40/10)")
     if not a.no_check and not a.resume: check_active(a.engine, names, theta, c0, lo, hi)
     N = a.iters
     A = 0.1 * N

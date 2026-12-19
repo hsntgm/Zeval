@@ -3,15 +3,18 @@
 Needs a test build that prints the limits of every clock based go:
     sh tests/build1.sh /tmp/zeval_tmc -DTMCDBG                  (the default: the game curve, TM_CURVE 1)   -> python3 tests/t_tmcurve.py /tmp/zeval_tmc
     sh tests/build1.sh /tmp/zeval_tmc0 -DTMCDBG -DTM_CURVE=0    (clock / 28 + 3/4 inc)                     -> python3 tests/t_tmcurve.py /tmp/zeval_tmc0 --curve 0
+    sh tests/build1.sh /tmp/zeval_tmcm -DTMCDBG -DTM_MTG=1      (movestogo: the even share, TM_MTG 1)      -> python3 tests/t_tmcurve.py /tmp/zeval_tmcm --mtg 1
+    a -DTUNE build of it takes TMM_K from the option T91:        ... --mtg 1 --mtgk 700 --uciopt T91=700
 The build prints "info string tmc <gameply> <clock> <inc> <softlim> <hardlim>" right after the go; the test sends "stop" at once.
 
 Cases (default 1500, seed fixed): random clocks from 1 ms to 2 hours, increments 0 .. 60 s, with and without movestogo, Move Overhead 0 .. 500,
 positions given as startpos + moves, as FEN with fullmove numbers 1 .. 300 (White and Black to move) + moves, and as FEN without the
 halfmove / fullmove fields (game ply = the moves only, whatever the position before was).  Checked: the game ply, softlim and hardlim
-(TM_CURVE builds) and softlim and hardlim exactly as the model computes them, hardlim <= clock (never a move longer than the clock), softlim >= 1, hardlim >= 1.
+(TM_CURVE builds) and softlim and hardlim exactly as the model computes them (with movestogo: the TM_MTG formula when --mtg 1), hardlim <= clock (never a move longer than the clock), softlim >= 1, hardlim >= 1.
 The model is the specification: a change of the formula in src/p5_main.asm must come with the same change here.
 
-usage:  t_tmcurve.py ENGINE [--curve 1|0] [--n 1500] [--f0 132 --f1 288 --pm 60 --h 40 --cap 10]   (the TMC_* values the build was made with)
+usage:  t_tmcurve.py ENGINE [--curve 1|0] [--mtg 0|1] [--n 1500] [--f0 132 --f1 288 --pm 60 --h 40 --cap 10] [--mtgk 768]
+                     [--uciopt NAME=VALUE ...]   (the TMC_* / TM_MTG / TMM_K values the build was made with; --uciopt: setoption before the cases)
 exit codes: 0 every case matched, 1 a mismatch, 2 engine / harness (also: not a TMCDBG build)."""
 import argparse, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +29,9 @@ ap.add_argument("--f1", type=int, default=288)
 ap.add_argument("--pm", type=int, default=60)
 ap.add_argument("--h", type=int, default=40)
 ap.add_argument("--cap", type=int, default=10)
+ap.add_argument("--mtg", type=int, default=0, choices=(0, 1))
+ap.add_argument("--mtgk", type=int, default=768)
+ap.add_argument("--uciopt", action="append", default=[])
 args = ap.parse_args()
 
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -48,6 +54,11 @@ def model(clock, inc, mtg, ovh, gply):
         share = args.f0 + (args.f1 - args.f0) * min(gply, args.pm) // args.pm
         t = min(rem * share // 10000, clock // args.cap)
         soft = 2 * (t if t > 0 else 1)
+    elif mtg is not None and args.mtg:
+        m = min(max(mtg, 1), 50)
+        rem = max(1, clock + inc * (m - 1) - ovh * m)
+        t = rem * args.mtgk // 1024 // m
+        soft = 2 * (t if t > 0 else 1)
     else:
         m = 28 if mtg is None else min(max(mtg, 1), 50) + 1
         a = min(clock // m + inc * 3 // 4, clock // 4)
@@ -60,6 +71,8 @@ rng = random.Random(4141)
 p = start(resolve(args.engine))
 def send(s): p.stdin.write(s + "\n"); p.stdin.flush()
 send("uci"); expect(p, "uciok")
+for o in args.uciopt:
+    n_, _, v_ = o.partition("="); send("setoption name %s value %s" % (n_, v_))
 fails = 0; n = 0; ovh_cur = None
 for i in range(args.n):
     kind = rng.choice(("startpos", "fen_w", "fen_b", "fen_nocount", "fen_big"))
@@ -106,6 +119,6 @@ for i in range(args.n):
         fails += 1
         if fails <= 10: print("FAIL case %d (%s, %s, mtg %s, ovh %d): %s" % (i, kind, c, mtg, ovh, "; ".join(bad)))
 send("quit"); finish(p)
-print("%d cases, curve %d: %d mismatches" % (n, args.curve, fails))
+print("%d cases, curve %d, mtg %d: %d mismatches" % (n, args.curve, args.mtg, fails))
 print("t_tmcurve: %s" % ("PASS" if not fails else "FAILED"))
 sys.exit(1 if fails else 0)
