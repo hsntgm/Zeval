@@ -1300,6 +1300,7 @@ s_uciok:    db "id name Zeval 1.3",10,"id author Hasan CALISIR",10
             db "option name Clear Hash type button",10
             db "option name Threads type spin default 1 min 1 max ", SMPMAX_S, 10
             db "option name Move Overhead type spin default 12 min 0 max 5000",10
+            db "option name Ponder type check default false",10
 %if SYZYGY
             db "option name SyzygyPath type string default <empty>",10
             db "option name SyzygyProbeDepth type spin default 1 min 1 max 100",10
@@ -1417,6 +1418,8 @@ polltmo:    resd 1              ; poll() timeout in ms (0 while searching)
 tmon:       resd 1              ; time management: 1 = this go uses a real clock (wtime / btime): the TM_* switches may act
 tm_prev:    resd 1              ; score of the previous search of this game (TM_FALL); tm_prevok = 0 after ucinewgame / Clear Hash
 tm_prevok:  resd 1
+ponderflag: resd 1              ; go ponder, no ponderhit yet: no time / node limit, no bestmove
+stoponhit:  resd 1              ; the time rule fired while pondering: ponderhit ends the search at once
 %ifdef TUNE
 tunetab:    resd TUNEN
 %endif
@@ -1577,7 +1580,7 @@ tlb_end:
 %define SHARED extern
 %endif
 SHARED bestmv, canstop, hardlim, infflag, maxdepth, nodelim, nsm, polltmo, quitflag, smoves, softlim, starttime, stopflag
-SHARED tmon, tm_prev, tm_prevok
+SHARED tmon, tm_prev, tm_prevok, ponderflag, stoponhit
 %ifdef TUNE
 SHARED tunetab
 %endif

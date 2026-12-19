@@ -4,6 +4,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### UCI
+
+- **Pondering:** the option `Ponder`, `go ponder` and `ponderhit`. A ponder search has no time or node limit and prints no `bestmove`
+  before `ponderhit` or `stop`; the clock counts from the `go`. When an iteration ends with the time up, the search goes on (at full
+  depth) and moves on `ponderhit` at once; a fail low at the root cancels that. A finished game or a single legal move waits as well,
+  and so does `go infinite` with no legal move. New `tests/t_ponder.py`.
+
 ### Search
 
 - **Check extension by depth** (`CHKX`, on by default, 2; `X32_NOCHKX` turns it off): a check gives the node in check its extra ply only at

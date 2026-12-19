@@ -74,6 +74,7 @@ jobs:
         run: |
           python tests/t_perft.py
           python tests/t_uci.py
+          python tests/t_ponder.py
           python tests/t_robust.py
           python tests/t_pv.py
           python tests/t_memsafety.py
@@ -215,10 +216,11 @@ jobs:
         shell: cmd
         run: call verify_smp.bat
 
-      - name: UCI, memory safety, stress
+      - name: UCI, pondering, memory safety, stress
         shell: cmd
         run: |
           python tests\t_uci.py || exit /b 1
+          python tests\t_ponder.py || exit /b 1
           python tests\t_memsafety.py || exit /b 1
           python tests\t_stress.py 1 200 40 || exit /b 1
 

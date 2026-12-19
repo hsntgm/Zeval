@@ -7,6 +7,7 @@ section .data
 pat_depth:    db "depth",0
 pat_movetime: db "movetime",0
 pat_infinite: db "infinite",0
+pat_ponder:   db "ponder",0
 pat_wtime:    db "wtime",0
 pat_btime:    db "btime",0
 pat_winc:     db "winc",0
@@ -437,6 +438,8 @@ setup_go:
     mov dword [golimd], 0
     mov dword [canstop], 0
     mov dword [infflag], 0
+    mov dword [ponderflag], 0
+    mov dword [stoponhit], 0
     mov dword [tmon], 0         ; set below only for a real clock (wtime / btime)
     mov rax, 0x10000000000
     mov [hardlim], rax
@@ -525,6 +528,15 @@ setup_go:
     mov ebx, 1
     mov dword [infflag], 1
 .ni:
+    mov rsi, linebuf            ; go ponder: the limits below are parsed as usual, they act from ponderhit on
+    mov edi, pat_ponder
+    call find_tok
+    test rax, rax
+    jz .npo
+    cmp dword [uci_mode], 0
+    je .npo
+    mov dword [ponderflag], 1
+.npo:
     mov rsi, linebuf
     mov edi, pat_movetime
     call find_tok

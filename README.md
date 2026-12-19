@@ -142,6 +142,7 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 | `Clear Hash` | | button | empties the transposition table and the history tables |
 | `Threads` | 1 | 1 to 32 | search threads (Lazy SMP) |
 | `Move Overhead` | 12 | 0 to 5000 | time in ms reserved for GUI and network latency |
+| `Ponder` | false | check | announced for GUIs that ponder only when the engine offers it; the engine needs no setting for `go ponder` |
 | `SyzygyPath` | `<empty>` | directories | Syzygy tablebase folders, separated by `;` on Windows and `:` on Linux; empty = no tablebases |
 | `SyzygyProbeDepth` | 1 | 1 to 100 | least depth at which positions with as many men as `SyzygyProbeLimit` are probed |
 | `Syzygy50MoveRule` | true | check | a win or loss that the fifty-move rule turns into a draw counts as a draw |
@@ -151,8 +152,11 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 
 - `uci`, `isready`, `ucinewgame`, `setoption name <name> value <value>`
 - `position [startpos | fen <fen>] moves <moves>`
-- `go` with `depth`, `nodes`, `movetime`, `wtime` / `btime` / `winc` / `binc` / `movestogo`, `infinite`, `searchmoves`
-- `stop`, `quit`
+- `go` with `depth`, `nodes`, `movetime`, `wtime` / `btime` / `winc` / `binc` / `movestogo`, `infinite`, `searchmoves`, `ponder`
+- `ponderhit`, `stop`, `quit`
+
+`go ponder` searches without a limit and prints no `bestmove` until `ponderhit` or `stop`. The clock counts from the `go`: after `ponderhit`
+the limits of the `go` act, and a search whose time ran out while it pondered answers at once.
 
 The output has the full principal variation, `seldepth`, `hashfull`, `currmove` lines during long searches, and `bestmove ... ponder ...`.
 
@@ -199,7 +203,7 @@ On Windows, `verify.bat` checks a build against the recorded reference. `verify_
 
 ### Limitations
 
-- **Not supported:** MultiPV, a `Ponder` option (`go ponder` is a normal timed search), opening books and tablebases of more than 5 men.
+- **Not supported:** MultiPV, opening books and tablebases of more than 5 men.
 - **Determinism:** a search with `Threads` above 1 is not deterministic; with one thread a fixed-depth search is.
 
 ### License
@@ -331,6 +335,7 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 | `Clear Hash` | | düğme | transposition table'ı ve history tablolarını boşaltır |
 | `Threads` | 1 | 1 - 32 | arama thread'leri (Lazy SMP) |
 | `Move Overhead` | 12 | 0 - 5000 | arayüz ve ağ gecikmesi için ayrılan süre (ms) |
+| `Ponder` | false | onay kutusu | yalnızca motor sunduğunda ponder yapan arayüzler için; `go ponder` için ayar gerekmez |
 | `SyzygyPath` | `<empty>` | klasörler | Syzygy tablebase klasörleri, Windows'ta `;`, Linux'ta `:` ile ayrılır; boş = tablebase yok |
 | `SyzygyProbeDepth` | 1 | 1 - 100 | `SyzygyProbeLimit` kadar taşlı pozisyonların sorulduğu en küçük derinlik |
 | `Syzygy50MoveRule` | true | onay kutusu | 50 hamle kuralının beraberliğe çevirdiği galibiyet ya da yenilgi beraberlik sayılır |
@@ -340,8 +345,11 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 
 - `uci`, `isready`, `ucinewgame`, `setoption name <name> value <value>`
 - `position [startpos | fen <fen>] moves <moves>`
-- `go`: `depth`, `nodes`, `movetime`, `wtime` / `btime` / `winc` / `binc` / `movestogo`, `infinite`, `searchmoves` ile
-- `stop`, `quit`
+- `go`: `depth`, `nodes`, `movetime`, `wtime` / `btime` / `winc` / `binc` / `movestogo`, `infinite`, `searchmoves`, `ponder` ile
+- `ponderhit`, `stop`, `quit`
+
+`go ponder` sınırsız arar ve `ponderhit` ya da `stop` gelene kadar `bestmove` vermez. Süre `go` anından sayılır: `ponderhit`ten sonra
+`go`nun sınırları geçerli olur; ponder sırasında süresi dolmuş bir arama hemen cevap verir.
 
 Çıktıda tam ana varyant (principal variation), `seldepth`, `hashfull`, uzun aramalarda `currmove` satırları ve `bestmove ... ponder ...` yer alır.
 
@@ -388,7 +396,7 @@ Windows'ta `verify.bat`, bir derlemeyi kayıtlı referansla karşılaştırır. 
 
 ### Sınırlamalar
 
-- **Desteklenmeyenler:** MultiPV, `Ponder` seçeneği (`go ponder` normal, süreli bir arama olarak işlenir), açılış kitapları ve 5 taştan büyük tablebase'ler.
+- **Desteklenmeyenler:** MultiPV, açılış kitapları ve 5 taştan büyük tablebase'ler.
 - **Determinizm:** `Threads` 1'den büyükken arama deterministik değildir; tek thread ile sabit derinlikte arama deterministiktir.
 
 ### Lisans

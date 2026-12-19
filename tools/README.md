@@ -77,7 +77,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 | `build-and-test` | Both executables and the layout of their binaries (`tools/check_binaries.py`); the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
 | `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`, `flags`; `tuner` in full runs): every check that builds its own instrumented engine, every documented build flag and candidate (`tests/t_flags.py`), all golden references and the same-tree checks of the speed-only switches |
-| `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_memsafety.py`, `t_stress.py` |
+| `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_ponder.py`, `t_memsafety.py`, `t_stress.py` |
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 
 A full run (the release workflow, the weekly run, or a manual run with `full`) adds the long variants of `ci_invariants.sh`, the

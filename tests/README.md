@@ -20,6 +20,7 @@ evaluation, Lazy SMP and the transposition table. They also include tools for ma
 python3 tests/t_golden.py        # fixed-depth search identical to the reference
 python3 tests/t_perft.py         # move generation
 python3 tests/t_uci.py           # UCI protocol
+python3 tests/t_ponder.py        # go ponder, ponderhit, stop
 python3 tests/t_robust.py        # command queueing, long input, malformed FEN
 python3 tests/t_pv.py            # info lines, PV, bestmove / ponder
 python3 tests/t_timecontrol.py   # every kind of go returns
@@ -49,6 +50,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | Script | What it checks |
 |---|---|
 | `t_uci.py` | 78 protocol checks: handshake, options, whitespace, `position` variants, every `go` limit, `searchmoves`, stop / quit / EOF, Hash, Clear Hash. |
+| `t_ponder.py` | `go ponder` / `ponderhit` / `stop` with 1 and 4 threads: no bestmove before ponderhit, the clock from the `go`, searching on after the time is up, finished games, races, EOF. |
 | `t_pv.py` | Format and range of every info line, legality of the whole PV, bestmove = PV[0], ponder = PV[1], mate distances, currmove, hashfull. |
 | `t_matedist.py` | Report (not a gate): random endgames with a forced mate in 1 or 2; how often the shortest mate with a correct first move is announced under `go depth`, `go movetime` and a clock (python-chess reference). Exit 1 only for an unsound answer. |
 | `t_robust.py` | Commands queued behind a running search, `go infinite` waits for `stop`, a 1160-ply move list, console-mode repetition draw, malformed FEN. |

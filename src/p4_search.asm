@@ -410,10 +410,14 @@ poll_input:
     je .eof
     cmp dword [linebuf], 'isre'
     je .rdy
+    mov rcx, 'ponderhi'
+    cmp [linebuf], rcx
+    je .hit
     cmp dword [pendflag], 0     ; script order: once a command is waiting, stop/quit wait behind it ...
     je .imm
-    cmp dword [infflag], 0      ; ... unless an infinite search could never end without them
-    je .enq
+    mov ecx, [infflag]          ; ... unless an infinite or ponder search could never end without them
+    or ecx, [ponderflag]
+    jz .enq
 .imm:
     cmp dword [linebuf], 'stop'
     je .stop
@@ -435,14 +439,22 @@ poll_input:
     rep movsb
     mov dword [pendflag], 1
     ret
+.hit:
+    cmp dword [ponderflag], 0   ; a stray ponderhit is dropped (queued, it would make a later stop wait)
+    je .no
+    mov dword [ponderflag], 0
+    cmp dword [stoponhit], 0
+    jne .stop
+    ret
 .rdy:
     OBS s_readyok, s_readyok_l
     call ob_flush
     ret
 .eof:
     mov dword [quitflag], 1     ; EOF: let a bounded search finish, then exit ...
-    cmp dword [infflag], 0
-    je .no
+    mov ecx, [infflag]
+    or ecx, [ponderflag]
+    jz .no
     mov dword [stopflag], 1     ; ... but nobody is left to send "stop" after "go infinite"
     ret
 .quit:
@@ -458,6 +470,8 @@ check_time:
 %if HELPER
     ret                         ; a helper thread never looks at the clock, the node limit or stdin: the main thread does, and sets stopflag
 %else
+    cmp dword [ponderflag], 0   ; pondering: only the input can end the search
+    jne .poll
     NODES_ALL                   ; go nodes: the limit is a limit of the TOTAL over all threads
     cmp rax, [nodelim]
     jb .nn
@@ -6524,6 +6538,9 @@ think:
     jg .nlow
     cmp r14d, -INF
     jle .nlow
+%if HELPER == 0
+    mov dword [stoponhit], 0        ; fail low at the root: no move on ponderhit until an iteration ends with the time up again
+%endif
 %if ASP_RD
     mov dword [aspred], 0           ; fail low: the full depth again, beta to the middle of the window
     cmp r15d, INF
@@ -6634,16 +6651,17 @@ think:
     imul rdx, rcx               ; softlim * F
     cmp rax, rdx
 %if TM_INCD
-    jge .done
+    jge .timeup
     add rax, rax                ; TM_INCD: at most half of the time to the stop is gone -> the next iteration goes one ply deeper
     cmp rax, rdx
     setle al
     movzx eax, al
+    or eax, [ponderflag]            ; pondering: always the full next depth (the clock of the engine does not run yet)
     mov [S_INCD], eax
     jmp .iter
 %else
     jl .iter
-    jmp .done
+    jmp .timeup
 %endif
 .tm0:
 %endif
@@ -6652,17 +6670,25 @@ think:
     add rax, rax
     cmp rax, [softlim]
     jl .iter
-    jmp .done
+.timeup:
+    cmp dword [ponderflag], 0
+    je .done
+    mov dword [stoponhit], 1    ; keep searching, move as soon as ponderhit arrives
+%if TM_INCD
+    mov dword [S_INCD], 1
+%endif
+    jmp .iter
 .waitinf:                       ; search finished by itself: after 'go infinite' wait for stop/quit
 %if SMP && UNIT == 0
     call smp_stop               ; (the helper threads have nothing left to do: stop them and wait for them; idempotent)
 %endif
-    cmp dword [infflag], 0
-    je .done
 .wl:STOPTEST
     jne .done
     cmp dword [quitflag], 0
     jne .done
+    mov eax, [infflag]
+    or eax, [ponderflag]
+    jz .done
     mov dword [polltmo], 100
     call poll_input
     mov dword [polltmo], 0
@@ -6670,6 +6696,13 @@ think:
 %endif
 .done:
 %if HELPER == 0
+    mov eax, [ponderflag]
+    or eax, [infflag]
+    jz .fin
+    mov eax, [stopflag]
+    or eax, [quitflag]
+    jz .waitinf
+.fin:
 %if SMP && UNIT == 0
     call smp_stop               ; EVERY way out of think passes here (or through .waitinf above): no helper thread may outlive the search
     mov r12d, [smp_last]        ; the helpers of this search (smp_vote clears smp_last): the node count of a final info line below

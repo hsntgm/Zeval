@@ -165,8 +165,8 @@ def main():
     chk("Threads option advertised (tools send option.Threads=1)", "Threads" in opts and opts["Threads"]["type"] == "spin", opts)
     chk("Move Overhead option advertised", opts.get("Move Overhead", {}).get("type") == "spin")
     chk("Clear Hash button advertised", opts.get("Clear Hash", {}).get("type") == "button")
-    chk("no unsupported feature claimed (Ponder/OwnBook/UCI_Chess960)",
-        not any(k in opts for k in ("Ponder", "OwnBook", "UCI_Chess960")))
+    chk("no unsupported feature claimed (OwnBook/UCI_Chess960)",
+        not any(k in opts for k in ("OwnBook", "UCI_Chess960")))
     # ---------------------------------------------------------------- readiness, whitespace, junk
     chk("isready -> readyok", e.ready())
     e.send("ucinewgame"); chk("ucinewgame + isready -> readyok", e.ready())
