@@ -2,9 +2,10 @@
 """Pondering: go ponder, ponderhit, stop.  No python-chess needed.     ENGINE=./zeval python3 tests/t_ponder.py   (about 1 minute)
 
 With Threads 1 and 4:
-  1. ponderhit after 0.05 s, 0.3 s and 4 s of pondering on a 60 s clock: no bestmove before it, one after it.  The clock counts from the go:
-     after 0.05 s the engine still searches (more than 100 ms), after 4 s its time is up and it answers at once (under 150 ms); in those 4 s
-     the search went on past the time it would have used and got deeper than the same search with go alone.
+  1. ponderhit after 0.05 s, 0.3 s and 6 s of pondering on a 60 s clock: no bestmove before it, one after it.  The clock counts from the go:
+     after 0.05 s the engine still searches (more than 100 ms); in 6 s the search went on past the time it would have used: more than twice
+     the nodes of the same search with go alone.  On a 4 s clock the hard limit (at most 56 % of the clock) is gone after 3 s of pondering:
+     ponderhit then gives the bestmove at once (under 150 ms).  Under the hard limit the answer may wait for the end of the iteration.
   2. ponder miss: stop answers at once; go ponder with movetime, depth, nodes, searchmoves: the limit acts from ponderhit on;
      go ponder infinite: ponderhit does not end it, stop does.
   3. a finished game (mate, stalemate), a single legal move and a mate in 1: no bestmove before ponderhit (and before stop under go infinite).
@@ -20,9 +21,14 @@ need_engine(ENGINE)
 class E:
     def __init__(s):
         s.p = subprocess.Popen(ENGINE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        s.q = queue.Queue()
-        threading.Thread(target=lambda: [s.q.put((time.time(), l.rstrip())) for l in s.p.stdout], daemon=True).start()
+        s.q = queue.Queue(); s.nodes = 0                 # nodes: of the last info line read (set before its line is queued)
+        threading.Thread(target=s.reader, daemon=True).start()
         s.send("uci"); s.wait("uciok")
+    def reader(s):
+        for l in s.p.stdout:
+            w = l.split()
+            if w[:1] == ["info"] and "nodes" in w: s.nodes = int(w[w.index("nodes") + 1])
+            s.q.put((time.time(), l.rstrip()))
     def send(s, *ls):
         for l in ls: s.p.stdin.write(l + "\n")
         s.p.stdin.flush()
@@ -66,14 +72,17 @@ for th in (1, 4):
     e = new(th)
     def silent(go, secs=2.0):
         e.send(go); ms, l = bm(e, None, secs); return l is None
-    e.send("ucinewgame", SP, f"go {CLK}"); dplain, b = e.drain(6); chk("plain clock search answers", b, f"depth {dplain}")
-    for hold in (0.05, 0.3, 4.0):
+    e.send("ucinewgame", SP, f"go {CLK}"); dplain, b = e.drain(6); nplain = e.nodes
+    chk("plain clock search answers", b, f"depth {dplain}, {nplain} nodes")
+    for hold in (0.05, 0.3, 6.0):
         e.send("ucinewgame", SP, f"go ponder {CLK}"); dp, b = e.drain(hold); ok = not b; ms, l = bm(e, "ponderhit")
         chk(f"ponderhit after {hold}s: quiet before, one bestmove after", ok and l is not None, ms_(ms))
         if hold == 0.05: chk("ponderhit early: the search goes on with the clock (more than 100 ms)", ms is not None and ms > 100, ms_(ms))
-        if hold == 4.0:
-            chk("ponderhit after the time is up: bestmove at once (under 150 ms)", ms is not None and ms < 150, ms_(ms))
-            chk("pondering goes on after the time is up: deeper than the plain search", dp > dplain, f"depth {dp} against {dplain}")
+        if hold == 6.0:                                 # the plain search stops near its soft limit, well under 6 s
+            chk("pondering goes on after the time is up: twice the nodes of the plain search", e.nodes > 2 * nplain,
+                f"{e.nodes} nodes against {nplain}, depth {dp} against {dplain}")
+    e.send("ucinewgame", SP, "go ponder wtime 4000 btime 4000 winc 0 binc 0"); _, b = e.drain(3.0); ms, l = bm(e, "ponderhit")
+    chk("ponderhit past the hard limit: bestmove at once (under 150 ms)", not b and ms is not None and ms < 150, ms_(ms))
     ok = silent(f"go ponder {CLK}", 1.5); ms, l = bm(e, "stop"); chk("ponder miss: stop answers at once", ok and ms is not None and ms < 100, ms_(ms))
     for go in ("go ponder movetime 500", "go ponder depth 4", "go ponder nodes 3000", f"go ponder infinite", f"go ponder searchmoves g1f3 {CLK}"):
         ok = silent(go, 1.2); ms, l = bm(e, "ponderhit", 2)

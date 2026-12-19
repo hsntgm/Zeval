@@ -156,7 +156,8 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 - `ponderhit`, `stop`, `quit`
 
 `go ponder` searches without a limit and prints no `bestmove` until `ponderhit` or `stop`. The clock counts from the `go`: after `ponderhit`
-the limits of the `go` act, and a search whose time ran out while it pondered answers at once.
+the limits of the `go` act. The answer comes at once past the hard limit, or when an iteration already ended with the time up; otherwise
+at the end of the current iteration.
 
 The output has the full principal variation, `seldepth`, `hashfull`, `currmove` lines during long searches, and `bestmove ... ponder ...`.
 
@@ -349,7 +350,8 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 - `ponderhit`, `stop`, `quit`
 
 `go ponder` sınırsız arar ve `ponderhit` ya da `stop` gelene kadar `bestmove` vermez. Süre `go` anından sayılır: `ponderhit`ten sonra
-`go`nun sınırları geçerli olur; ponder sırasında süresi dolmuş bir arama hemen cevap verir.
+`go`nun sınırları geçerli olur. Kesin sınır geçilmişse ya da bir iterasyon süre dolmuş olarak bitmişse cevap hemen gelir; yoksa o anki
+iterasyonun sonunda.
 
 Çıktıda tam ana varyant (principal variation), `seldepth`, `hashfull`, uzun aramalarda `currmove` satırları ve `bestmove ... ponder ...` yer alır.
 
