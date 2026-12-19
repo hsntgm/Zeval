@@ -64,7 +64,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 |---|---|
 | `t_timecontrol.py` | 14 `go` variants (clocks from 5 s down to 0 and negative, movetime, depth, infinite): every one ends with a bestmove. |
 | `t_tmclock.py` | Short games on a real clock (`--mtg K`: a repeating control of K moves): legal moves, no flag fall; prints time per move. Use it to compare time-management builds. |
-| `t_tmcurve.py` | The soft and hard limits of 1500 clock situations against a Python model of the formula (`--mtg 1`: the `TM_MTG` formula with movestogo). Needs a `-DTMCDBG` build (see the script). |
+| `t_tmcurve.py` | The soft and hard limits of 1500 clock situations against a Python model of the formula (with movestogo the `TM_MTG` formula; `--mtg 0` for a `-DTM_MTG=0` build). Needs a `-DTMCDBG` build (see the script). |
 
 ## Evaluation
 

@@ -6,10 +6,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Time management
 
-- `TM_MTG` (default 0): with movestogo the stop point at F = 1 is `TMM_K`/1024 (768, T91) of the even share of the time to the
-  control: rem = clock + inc · (m − 1) − overhead · m, target = rem · `TMM_K` / 1024 / m, softlim = 2 · target. Until now softlim was
-  clock/(m + 1), which the stop rule halves, so a move stopped at about half of the even share (14 s of a 60 s clock with
-  movestogo 1) and the time stayed unused up to the control. The hard limit (at most 56 % of the clock) is unchanged.
+- `TM_MTG` (default 1; +17.0 ± 12.3 Elo, 900 games at 40/10, SPRT [0, 4] stopped at LLR +1.55): with movestogo the stop point at F = 1 is `TMM_K`/1024 (768,
+  T91) of the even share of the time to the control: rem = clock + inc · (m − 1) − overhead · m, target = rem · `TMM_K` / 1024 / m,
+  softlim = 2 · target. Until now softlim was clock/(m + 1), which the stop rule halves, so a move stopped at about half of the even
+  share (14 s of a 60 s clock with movestogo 1) and the time stayed unused up to the control. The hard limit (at most 56 % of the
+  clock) is unchanged. Ablation: `X40_NOMTG`.
 - A build with `TMC_F1` < `TMC_F0`, or `TMC_PM`, `TMC_H`, `TMC_CAP` below 1, no longer assembles: the release build divides unsigned
   (a `-DTUNE` build divides signed), so such values gave a different share there.
 

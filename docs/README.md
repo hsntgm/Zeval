@@ -158,7 +158,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `TM_INST` | 1 | Longer when the best move changes | Default | same group |
 | `TM_EFFORT` | 1 | Shorter when one root move takes ≥ 93 % of the nodes | Default | same group |
 | `TM_INCD` | 0 | Do not deepen after an iteration that ended past half of the time | Closed | −24.0 ± 19.1 (580, 1+0.01) |
-| `TM_MTG` | 0 | With movestogo: stop point at F = 1 is `TMM_K`/1024 of the even share of the time to the control (0: half of clock/(m + 1), at most clock/8) | Candidate | replay of the stop rule on search traces, 12- and 20-move repeating controls: 0 spends 0.5–0.6 of the even share and keeps 19–27 % of a period at the control, 1 spends 0.9–1.0 |
+| `TM_MTG` | 1 | With movestogo: stop point at F = 1 is `TMM_K`/1024 of the even share of the time to the control (0: half of clock/(m + 1), at most clock/8; ablation `X40_NOMTG`) | Default | +17.0 ± 12.3 (900, 40/10, SPRT [0, 4] stopped at LLR +1.55); 0 spends 0.5–0.6 of the even share and keeps 19–27 % of a period at the control (replay on search traces) |
 
 **Lazy SMP**
 

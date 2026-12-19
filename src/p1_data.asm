@@ -660,7 +660,7 @@ section .bss  align=64
 %if TMC_F1 < TMC_F0 || TMC_PM < 1 || TMC_H < 1 || TMC_CAP < 1
 %error "TM_CURVE needs TMC_F1 >= TMC_F0 and TMC_PM, TMC_H, TMC_CAP >= 1 (the release build divides unsigned)"
 %endif
-; ---- TM_MTG (real clock with movestogo): the stop point at F = 1 is TMM_K / 1024 of the even share of the time to the next control.
+; ---- TM_MTG 1 (real clock with movestogo): the stop point at F = 1 is TMM_K / 1024 of the even share of the time to the next control.
 ; ----   m      = min(max(movestogo, 1), 50)
 ; ----   rem    = clock + inc * (m - 1) - overhead * m                       (at least 1: the time of the m moves to the control)
 ; ----   target = rem * TMM_K / 1024 / m, at least 1 ms;   softlim = 2 * target  (the stop rule stops at softlim / 2 * F, as with TM_CURVE)
@@ -668,7 +668,7 @@ section .bss  align=64
 ; ---- about 1.3 to 1.4 times its stop point (the factors and the last iteration), so TMM_K 768 spends close to the even share.
 ; ---- 0 = softlim = clock / (m + 1) + 3/4 inc, at most clock / 4: the stop at half of that, about half of the even share.
 %ifndef TM_MTG
-%define TM_MTG 0
+%define TM_MTG 1
 %endif
 %ifndef TMM_K
 %define TMM_K 768                   ; TM_MTG: stop point at F = 1 in 1/1024 of the even share (T91)

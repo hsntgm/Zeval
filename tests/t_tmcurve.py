@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Time allocation of a real clock (wtime / btime): the engine's soft and hard limit against a Python model of the formula, case by case.
 Needs a test build that prints the limits of every clock based go:
-    sh tests/build1.sh /tmp/zeval_tmc -DTMCDBG                  (the default: the game curve, TM_CURVE 1)   -> python3 tests/t_tmcurve.py /tmp/zeval_tmc
+    sh tests/build1.sh /tmp/zeval_tmc -DTMCDBG                  (the default: the game curve, TM_CURVE 1, and TM_MTG 1)  -> python3 tests/t_tmcurve.py /tmp/zeval_tmc
     sh tests/build1.sh /tmp/zeval_tmc0 -DTMCDBG -DTM_CURVE=0    (clock / 28 + 3/4 inc)                     -> python3 tests/t_tmcurve.py /tmp/zeval_tmc0 --curve 0
-    sh tests/build1.sh /tmp/zeval_tmcm -DTMCDBG -DTM_MTG=1      (movestogo: the even share, TM_MTG 1)      -> python3 tests/t_tmcurve.py /tmp/zeval_tmcm --mtg 1
-    a -DTUNE build of it takes TMM_K from the option T91:        ... --mtg 1 --mtgk 700 --uciopt T91=700
+    sh tests/build1.sh /tmp/zeval_tmcm -DTMCDBG -DTM_MTG=0      (movestogo: clock / (m + 1), TM_MTG 0)     -> python3 tests/t_tmcurve.py /tmp/zeval_tmcm --mtg 0
+    a -DTUNE build takes TMM_K from the option T91:              ... --mtgk 700 --uciopt T91=700
 The build prints "info string tmc <gameply> <clock> <inc> <softlim> <hardlim>" right after the go; the test sends "stop" at once.
 
 Cases (default 1500, seed fixed): random clocks from 1 ms to 2 hours, increments 0 .. 60 s, with and without movestogo, Move Overhead 0 .. 500,
 positions given as startpos + moves, as FEN with fullmove numbers 1 .. 300 (White and Black to move) + moves, and as FEN without the
 halfmove / fullmove fields (game ply = the moves only, whatever the position before was).  Checked: the game ply, softlim and hardlim
-(TM_CURVE builds) and softlim and hardlim exactly as the model computes them (with movestogo: the TM_MTG formula when --mtg 1), hardlim <= clock (never a move longer than the clock), softlim >= 1, hardlim >= 1.
+(TM_CURVE builds) and softlim and hardlim exactly as the model computes them (with movestogo: the TM_MTG formula, or with --mtg 0 the old one), hardlim <= clock (never a move longer than the clock), softlim >= 1, hardlim >= 1.
 The model is the specification: a change of the formula in src/p5_main.asm must come with the same change here.
 
 usage:  t_tmcurve.py ENGINE [--curve 1|0] [--mtg 0|1] [--n 1500] [--f0 132 --f1 288 --pm 60 --h 40 --cap 10] [--mtgk 768]
@@ -29,7 +29,7 @@ ap.add_argument("--f1", type=int, default=288)
 ap.add_argument("--pm", type=int, default=60)
 ap.add_argument("--h", type=int, default=40)
 ap.add_argument("--cap", type=int, default=10)
-ap.add_argument("--mtg", type=int, default=0, choices=(0, 1))
+ap.add_argument("--mtg", type=int, default=1, choices=(0, 1))
 ap.add_argument("--mtgk", type=int, default=768)
 ap.add_argument("--uciopt", action="append", default=[])
 args = ap.parse_args()

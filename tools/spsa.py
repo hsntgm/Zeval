@@ -33,7 +33,7 @@ of iteration k is seeded by --seed and k, so a resumed run is the same run).  Ve
 A few thousand games only move the parameters coarsely; real runs use tens of thousands.
 Parameters that do nothing in the default -DTUNE build (their switch is off; build with the switch on to tune them): T17 (EVALDIFF_HIST),
 T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT) and T59 (CH_LMR);
-T91 (TMM_K) needs a build with -DTM_MTG=1; T92 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
+T92 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
 T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
 T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.
