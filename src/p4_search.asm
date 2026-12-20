@@ -930,6 +930,24 @@ stg_kok:
 .t: jmp tt_pseudo
 .r: ret
 %endif
+%if QT_HIST
+; QTIDX mask, from, to, index, tmp (64-bit registers): index (in: side << 14, side = 0 / 8 shifted left by 11) += from attacked << 13 +
+; to attacked << 12 + from64 << 6 + to64, the histtab entry of QT_HIST.  from / to come in as 0x88 squares and leave as 0..63.
+%macro QTIDX 5
+    movzx %2, byte [sq64+%2]
+    movzx %3, byte [sq64+%3]
+    xor %5, %5
+    bt %1, %2
+    adc %5, %5                      ; from attacked
+    bt %1, %3
+    adc %5, %5                      ; * 2 + to attacked
+    shl %5, 12
+    add %4, %5
+    shl %2, 6
+    add %4, %2
+    add %4, %3
+%endmacro
+%endif
 score_moves:
     push rbx
     push rbp
@@ -946,6 +964,9 @@ score_moves:
     mov eax, [ply]
     mov r12d, [killers+rax*8]
     mov r13d, [killers+rax*8+4]
+%if QT_HIST
+    mov dword [qtsm], 0             ; the attack set is fetched at the first quiet move
+%endif
 %if CONTHIST
     mov r14, [chp+rax*8+8]          ; row of the previous move (ply - 1)
     mov r15, [chp+rax*8]            ; row of the move before it (ply - 2)
@@ -1156,11 +1177,31 @@ score_moves:
     movsx esi, word [r15+rsi*2]
     add esi, edi
 %endif
+%if QT_HIST
+    cmp dword [qtsm], 0
+    jne .qth
+    call qt_cur                     ; the attack set of this node (keeps every other register)
+    mov [qtcur], rax
+    mov dword [qtsm], 1
+.qth:
+    mov rbp, [qtcur]
+    mov eax, [stm]
+    shl eax, 11
+    QTIDX rbp, rcx, rdx, rax, rdi
+%ifdef QTVERIFY
+    push rsi
+    mov edi, [r8+rbx*4]
+    mov esi, [stm]
+    call qtv_idx
+    pop rsi
+%endif
+%else
     mov eax, [stm]
     shl eax, 11
     shl ecx, 7
     add eax, ecx
     add eax, edx
+%endif
     movsx eax, word [histtab+rax*2]
 %if CONTHIST
     add eax, eax                    ; 2 * history + the two continuation values: +-64000, above under-promotions (-70000) and bad captures,
@@ -1512,6 +1553,284 @@ b2_isq:
 %endif
 %endmacro
 %endif
+%if QT_HIST
+; qt_mask -> rax = the squares that the side not to move attacks (pawns, knights, bishops, rooks, queens and the king; full occupancy).
+; Clobbers rcx rdx rsi rdi r8 r9 r10 r11.
+qt_mask:
+    mov esi, [stm]
+    xor esi, 8                      ; attacking colour
+    mov r10, [bbc]
+    or r10, [bbc+8]                 ; occupancy
+    lea ecx, [rsi+1]
+    mov rdx, [bbp+rcx*8]            ; pawns
+    mov rax, rdx
+    mov r9, rdx
+    test esi, esi
+    jnz .bp
+    shl rax, 7                      ; white: towards file a
+    shl r9, 9                       ; towards file h
+    jmp .pw
+.bp:shr rax, 9                      ; black: towards file a
+    shr r9, 7                       ; towards file h
+.pw:and rax, [k_nfh]
+    and r9, [k_nfa]
+    or rax, r9
+    lea ecx, [rsi+2]
+    mov rdx, [bbp+rcx*8]            ; knights
+.kn:test rdx, rdx
+    jz .kd
+    bsf rcx, rdx
+    or rax, [knight_att+rcx*8]
+    lea r9, [rdx-1]
+    and rdx, r9
+    jmp .kn
+.kd:lea ecx, [rsi+6]
+    mov rdx, [bbp+rcx*8]            ; king
+    test rdx, rdx
+    jz .nk
+    bsf rcx, rdx
+    or rax, [king_att+rcx*8]
+.nk:lea ecx, [rsi+5]
+    mov r11, [bbp+rcx*8]            ; queens
+    lea ecx, [rsi+3]
+    mov rdx, [bbp+rcx*8]
+    or rdx, r11                     ; bishops and queens
+.bi:test rdx, rdx
+    jz .bd
+    bsf rdi, rdx
+    shl edi, 5                      ; magic record
+    mov r8, r10
+    and r8, [btab+rdi]
+    imul r8, [btab+rdi+8]
+    mov ecx, [btab+rdi+24]
+    shr r8, cl
+    mov r9, [btab+rdi+16]
+    or rax, [r9+r8*8]
+    lea r9, [rdx-1]
+    and rdx, r9
+    jmp .bi
+.bd:lea ecx, [rsi+4]
+    or r11, [bbp+rcx*8]             ; rooks and queens
+.ro:test r11, r11
+    jz .rd
+    bsf rdi, r11
+    shl edi, 5
+    mov r8, r10
+    and r8, [rtab+rdi]
+    imul r8, [rtab+rdi+8]
+    mov ecx, [rtab+rdi+24]
+    shr r8, cl
+    mov r9, [rtab+rdi+16]
+    or rax, [r9+r8*8]
+    lea r9, [r11-1]
+    and r11, r9
+    jmp .ro
+.rd:ret
+; qt_cur -> rax = qt_mask of the position on the board, whose ply is [ply]; kept per ply under the position key (qtm / qtk), so a node
+; builds it once.  Keeps every other register.
+qt_cur:
+    push rcx
+    mov ecx, [ply]
+    mov rax, [hashk]
+    cmp rax, [qtk+rcx*8]
+    jne .new
+    mov rax, [qtm+rcx*8]
+%ifdef QTVERIFY
+    call qt_v
+%endif
+    pop rcx
+    ret
+.new:
+    mov [qtk+rcx*8], rax
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    call qt_mask
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    mov ecx, [ply]                  ; (qt_mask used rcx)
+    mov [qtm+rcx*8], rax
+%ifdef QTVERIFY
+    call qt_v
+%endif
+    pop rcx
+    ret
+%ifdef QTVERIFY
+; qt_v (test build): rax = an attack set of the position on the board.  It must equal a fresh qt_mask and, in unit 0, attacked_88 on every
+; square; else exit 32.  Keeps every register.
+qt_v:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push rbx
+    push r12
+    mov r12, rax
+    call qt_mask
+    cmp rax, r12
+    jne .bad
+%if UNIT == 0
+    xor ebx, ebx
+.sq:mov edi, ebx
+    and edi, 0x38
+    add edi, ebx                    ; 0x88 square of square ebx
+    mov esi, [stm]
+    xor esi, 8
+    call attacked_88
+    bt r12, rbx
+    setc cl
+    cmp al, cl
+    jne .bad
+    inc ebx
+    cmp ebx, 64
+    jb .sq
+%endif
+    pop r12
+    pop rbx
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 32
+    syscall
+; qtv_idx (test build, unit 0): eax = the histtab index QTIDX gave the move edi of side esi (0 / 8) in the position on the board.
+; Checked against the mailbox (attacked by the other side) and the move code; else exit 34.  Keeps every register.
+qtv_idx:
+%if UNIT == 0
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push rbx
+    push r12
+    push r13
+    mov r12d, eax
+    mov r13d, esi
+    mov ebx, edi
+    mov eax, ebx
+    and eax, 127
+    mov ecx, eax
+    and ecx, 7
+    add eax, ecx
+    shr eax, 1                      ; from 0..63
+    shl eax, 6
+    mov edx, ebx
+    shr edx, 7
+    and edx, 127
+    mov ecx, edx
+    and ecx, 7
+    add edx, ecx
+    shr edx, 1                      ; to 0..63
+    add eax, edx
+    mov edx, r13d
+    shl edx, 11
+    add eax, edx
+    mov edx, r12d
+    and edx, ~(3 << 12)
+    cmp eax, edx
+    jne .bad
+    mov edi, ebx
+    and edi, 127
+    mov esi, r13d
+    xor esi, 8
+    call attacked_88
+    mov edx, r12d
+    shr edx, 13
+    and edx, 1
+    cmp eax, edx
+    jne .bad
+    mov edi, ebx
+    shr edi, 7
+    and edi, 127
+    mov esi, r13d
+    xor esi, 8
+    call attacked_88
+    mov edx, r12d
+    shr edx, 12
+    and edx, 1
+    cmp eax, edx
+    jne .bad
+    pop r13
+    pop r12
+    pop rbx
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 34
+    syscall
+%else
+    ret
+%endif
+%endif
+; hist_update(edi = move, esi = bonus)  side = stm (side that made the move); QT_HIST: the entry of the move's threat class in the
+; position on the board (qt_cur).  hist_update_m: the same with the attack set in rax (EVALDIFF_HIST: the parent's).
+hist_update:
+    call qt_cur
+%ifdef QTVERIFY
+    mov r8d, 1                      ; the board holds the position of the move: check the index
+    jmp hist_update_c
+%endif
+hist_update_m:
+%ifdef QTVERIFY
+    xor r8d, r8d
+hist_update_c:
+%endif
+    mov ecx, edi
+    and ecx, 127
+    mov edx, edi
+    shr edx, 7
+    and edx, 127
+    mov r9, rax
+    mov eax, [stm]
+    shl eax, 11
+    QTIDX r9, rcx, rdx, rax, r10
+%ifdef QTVERIFY
+    test r8d, r8d
+    jz .nv
+    push rsi
+    mov esi, [stm]
+    call qtv_idx
+    pop rsi
+.nv:
+%endif
+    movsx edx, word [histtab+rax*2]
+%else
 ; hist_update(edi = move, esi = bonus)  side = stm (side that made the move)
 hist_update:
     mov eax, edi
@@ -1525,6 +1844,7 @@ hist_update:
     shl edx, 11
     add eax, edx
     movsx edx, word [histtab+rax*2]
+%endif
     mov r8d, esi
     test r8d, r8d
     jns .p
@@ -3318,9 +3638,29 @@ search:
     LOADT edx, 17, EDH_M
     imul esi, edx
     movzx edi, word [ustack+rax+16]
+%if QT_HIST
+    mov ecx, [ply]
+    dec ecx                         ; the parent's ply: its attack set was built before its move loop, in the position the move left
+    mov rdx, [qtk+rcx*8]
+    cmp rdx, [ustack+rax]
+%ifdef QTVERIFY
+    je .edhq
+    mov eax, 231                    ; exit_group
+    mov edi, 33
+    syscall
+.edhq:
+%else
+    jne .edh0
+%endif
+    mov rax, [qtm+rcx*8]
+    xor dword [stm], 8              ; hist_update works on the side to move: the side that made the move is the other one
+    call hist_update_m
+    xor dword [stm], 8
+%else
     xor dword [stm], 8              ; hist_update works on the side to move: the side that made the move is the other one
     call hist_update
     xor dword [stm], 8
+%endif
 .edh0:
 %endif
 %if EVAL_TT
@@ -3599,6 +3939,9 @@ search:
 %if PROBCUT
     ; ---- ProbCut (PROBCUT, see p1_data.asm): a capture that wins enough by exchange and holds pcBeta = beta + PC_M at reduced depth cuts
 .gen:
+%if QT_HIST && EVALDIFF_HIST
+    call qt_cur                     ; QT_HIST: also for a child of a ProbCut move (EVALDIFF_HIST, see below)
+%endif
     cmp dword [rbp+L_PV], 0
     jne .gen2
     cmp dword [rbp+L_ROOT], 0
@@ -3750,6 +4093,9 @@ search:
 %else
     ; ---- move generation
 .gen:
+%endif
+%if QT_HIST && EVALDIFF_HIST
+    call qt_cur                     ; QT_HIST: the children's EVALDIFF_HIST update takes this node's attack set from the cache
 %endif
 %if TTFIRST
     ; ---- TTFIRST (see p1_data.asm): a TT move that tt_pseudo accepts is searched before anything is generated.  The list holds only that move
@@ -4848,6 +5194,31 @@ search:
 %if CH_LMR
     LOADT edx, 59, LMR_HTC
 %else
+%if QT_HIST
+    mov ecx, [rbp+L_MV]             ; histtab only: the move is made, the side that made it is the one not to move; the attack set of this
+    mov edx, ecx                    ; node is the one score_moves took for the move (cache of ply - 1)
+    and ecx, 127
+    shr edx, 7
+    and edx, 127
+    mov eax, [ply]
+    lea r10d, [rax-1]               ; this node's ply
+    mov r8, [qtm+r10*8]
+%ifdef QTVERIFY
+    mov r9, [qtk+r10*8]
+    mov eax, [gply]
+    shl eax, 5
+    cmp r9, [ustack+rax-32]         ; the key of this node
+    je .qtl
+    mov eax, 231                    ; exit_group
+    mov edi, 33
+    syscall
+.qtl:
+%endif
+    mov eax, [stm]
+    xor eax, 8
+    shl eax, 11
+    QTIDX r8, rcx, rdx, rax, r9
+%else
     mov ecx, [rbp+L_MV]             ; histtab only: the move is made, the side that made it is the one not to move
     mov eax, ecx
     and eax, 127
@@ -4859,6 +5230,7 @@ search:
     xor ecx, 8
     shl ecx, 11
     add eax, ecx
+%endif
     movsx eax, word [histtab+rax*2]
     LOADT edx, 7, LMR_HT
 %endif

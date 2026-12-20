@@ -35,6 +35,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `IIR_HIT`, `IIR_TTD` (off; candidate `X44_IIRTT` with `IIR_D` 3): internal iterative reduction at a node without a TT entry instead
   of without a TT move, and also when the entry is more than `IIR_TTDO` (4) plies shallower than the node. Test build `-DTTDPOISON`
   (the depth of the TT hit is read only with a bound) and `tests/t_iirtt.py` (also in `tools/ci_invariants.sh`, search part).
+- `QT_HIST` (off; candidate `X45_QTHIST`): the butterfly history is split by whether the from and the to square
+  are attacked by the side not to move. Test build `-DQTVERIFY` and `tests/t_qthist.py` (also in `tools/ci_invariants.sh`, search part).
 - **Double singular extension, upcoming repetitions, table replacement, shallower re-search after a fail high** (on by default; the
   ablations `X35_NOSEDBL` .. `X38_NOASPRD` turn one off, `X39_NOFOUR` all four): `SE_DBL` 20, two plies for a clearly singular TT move;
   `CYCLE`, a position that can be repeated with one move is worth at least a draw; `TT_KEEP`, the table keeps deep entries of older

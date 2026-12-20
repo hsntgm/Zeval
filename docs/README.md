@@ -143,6 +143,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `SEE_ORD` | 1 | Good / bad capture split by SEE | Default | SEE group |
 | `SEE_BADLAST` | 1 | Bad captures after the quiet moves | Default | SEE group |
 | `CONTHIST` | 1 | Continuation history, 1 and 2 plies back, in ordering and in `CH_PRUNE` | Default | +9.1 ± 11.9 (1600, 60 ms); ablation `X5_NOCONTHIST` |
+| `QT_HIST` | 0 | Butterfly history split by threats: `histtab[side][from attacked][to attacked][from][to]`, "attacked" = attacked by the side not to move (every piece, the king included) in the position of the move; every read and write takes the entry of the move's class (ordering, `LMR_HIST`, the cutoff, `B2_TTH`, `B2_BEST`, `EVALDIFF_HIST`). Needs `BB` 1 | Candidate | candidate `X45_QTHIST`; self-play from 8 openings at 300,000 nodes per move, the history kept over the game: the history at the `LMR_HIST` step keeps the scale of the default (mean −9634 against −9467, R + 1 at 65.5 % against 64.6 %, so `LMR_HT` stays), quiet cutoffs on quiet ranks 1–3 86.8 → 89.4 %, rank 9+ 4.0 → 2.7 %; from an empty table (260 positions, depth 13) it is 0.80 of the default, R + 1 21.5 % against 28.7 %, nodes +3.1 %; 1.2 % more instructions per node, the same nodes per second; tactics at 500,000 nodes 702 → 705 of 1146 (z 0.3); `tests/t_qthist.py` |
 | `CH_BL` | 1 | Continuation bonus linear in depth: min(`CH_BA` · d, `CH_BMAX`) | Default | part of `CONTHIST`; the ordering statistics get worse without it |
 | `CAPHIST` | 2 | Capture history [piece][to][victim] in capture ordering; 2 also moves the SEE good / bad split by the history | Default (2) | +9.4 ± 13.7 (1000, 3+0.03); value 1 alone −2.8 ± 14.0 |
 | `CAP_SEEPOS` | 1 | `CAPHIST` 2: good history may also keep a slightly losing capture in front | Default | part of `CAPHIST` 2 |
@@ -562,6 +563,7 @@ difference. Most of these are Linux builds.
 | `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
 | `MCPVERIFY` | Every decision of `QS_MCP` (needs `-DQS_MCP=1`): the promotion against the move code and the piece on the destination, the recapture against the move code, the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
 | `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
+| `QTVERIFY` | `QT_HIST` (needs `-DQT_HIST=1`): every attack set from the cache is rebuilt and compared, in unit 0 also against the mailbox on every square (exit 32); `LMR_HIST` and `EVALDIFF_HIST` find the attack set of their node in the cache (exit 33); the history index of a move against the mailbox and the move code (exit 34) | `tests/t_qthist.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` (needs `-DQS_EVQ=1`) against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
@@ -628,6 +630,7 @@ subtract two readings.
 | Draw detection, `has_cycle`, the double extension | `CYCVERIFY`, `SEVERIFY` with `SE_DBL` (`tests/t_cycle.py`, also `--selftest`) | exit codes 29, 8 .. 11 |
 | Quiet evasions in quiescence (`QS_EVQ`) | `EVQVERIFY` (`tests/t_evq.py`, also `--selftest`) | exit code 30 |
 | Late moves in quiescence (`QS_MCP`) | `MCPVERIFY` + `INCHKVERIFY` (`tests/t_qsmcp.py`, also `--selftest`) | exit codes 31, 4 / 5 |
+| Quiet history by threats (`QT_HIST`): the attack set, its cache, the history index | `QTVERIFY` (`tests/t_qthist.py`, also `--selftest`) | exit codes 32 / 33 / 34 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |

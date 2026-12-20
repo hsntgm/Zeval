@@ -433,7 +433,7 @@ section .bss  align=64
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
 ; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP and ASP_RD default to 0
 ; ----   there): the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD, QT_HIST.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -1032,6 +1032,29 @@ section .bss  align=64
 %ifndef EVALDIFF_HIST
 %define EVALDIFF_HIST 0
 %endif
+; ---- QT_HIST 1: the quiet history is split by threats: histtab[side][from attacked][to attacked][from 0..63][to 0..63] (the same 64 KB), where
+; ----   "attacked" means attacked by the side not to move (every piece, the king included) in the position the move is played from.  Bonus,
+; ----   malus, gravity and bounds are unchanged; every read and write of histtab (ordering, LMR_HIST, the cutoff, B2_TTH, B2_BEST,
+; ----   EVALDIFF_HIST) takes the entry of the move's threat class.  The attack set is built from the bitboards when a node first needs it and
+; ----   kept per ply under the position key (qtm / qtk, thread-local).  Needs the bitboard build (BB 1).
+%ifndef QT_HIST
+%define QT_HIST 0
+%endif
+%if QT_HIST && BB == 0
+%error "QT_HIST needs the bitboard build (BB 1)"
+%endif
+; ---- -DQTVERIFY (test build, QT_HIST 1): every attack set that qt_cur returns is rebuilt and compared (every unit), and in unit 0 checked square
+; ----   by square against the mailbox (exit 32); the history index of a move is checked against the mailbox where the board holds the
+; ----   position the move is played from (exit 34); LMR_HIST and EVALDIFF_HIST must find the attack set of their node in the cache (exit 33)
+; ----   (tests/t_qthist.py).
+%ifdef QTVERIFY
+%if QT_HIST == 0
+%error "QTVERIFY needs QT_HIST=1"
+%endif
+%ifdef WIN
+%error "QTVERIFY is a Linux test build"
+%endif
+%endif
 %ifndef EDH_M
 %define EDH_M 4
 %endif
@@ -1347,6 +1370,14 @@ pairrb:     dd 0, 0*1024, 1*1024, 2*1024, 3*1024, 4*1024, 5*1024, 0, 0, 6*1024, 
 %endif
 pchars:     db ".PNBRQK..pnbrqk."
 pvalue:     dd 0,100,320,330,500,900,0,0, 0,100,320,330,500,900,0,0
+%if QT_HIST
+sq64:                               ; QT_HIST: 0x88 square -> 0..63
+%assign i 0
+%rep 128
+            db ((i >> 4) << 3) | (i & 7)
+%assign i i+1
+%endrep
+%endif
 ch_pofs:    dw 0,0,64,128,192,256,320,0, 0,384,448,512,576,640,704,0   ; CONTHIST: piece code -> (piece index 0..11) * 64
 %if CONTHIST
 align 8
@@ -1605,7 +1636,14 @@ sevals:     resd MAXPLY+16          ; [MAXPLY .. MAXPLY+15]: scratch of the sear
 pvlen:      resd MAXPLY+4
 killers:    resd MAXPLY*2
 alignb 64
-histtab:    resw 2*128*128
+histtab:    resw 2*128*128          ; [side][from][to] on 0x88 squares; QT_HIST: [side][from attacked][to attacked][from][to] on 0..63
+%if QT_HIST
+alignb 64
+qtm:        resq MAXPLY             ; QT_HIST: attack set of the side not to move at each ply (qt_cur)
+qtk:        resq MAXPLY             ; ... and the position key it belongs to
+qtcur:      resq 1                  ; score_moves: the attack set of the node being scored
+qtsm:       resq 1                  ; score_moves: 1 once qtcur holds it (dword)
+%endif
 %if CAPHIST
 alignb 64
 captab:     resw 16*128*8           ; capture history [piece code * 1024 + to * 8 + victim type] (CAPHIST)
@@ -1656,6 +1694,9 @@ SHARED chbase
 SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
 %if CYCLE
 SHARED cyc_key, cyc_mv
+%endif
+%if QT_HIST
+SHARED sq64
 %endif
 %if EV_PAIRS
 SHARED pairtab, pairra, pairrb, sq88tab
