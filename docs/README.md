@@ -96,6 +96,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `TT_KEEP` | 1 | 1: `tt_store` on an entry of the same position: an exact score always replaces it, another score unless the entry is more than 3 plies deeper, whatever its age; a deeper entry takes the new best move and the age of the search. 0: an entry of an older search is always replaced, a deeper one stays unchanged. 0 with `DEV8SEARCH` | Default | with `CYCLE` over `SE_DBL` 20: +2.2 ± 11.0 (1110, 10+0.1, stopped by hand); ablation `X37_NOTTKEEP`; candidate: +7.8 ± 11.4 (2000, 25,000 nodes); acts when the table is full |
 | `ASP_RD` | 1 | 1: the root search after a fail high is one ply shallower per fail high (not for a decided score); a fail low also pulls beta to the middle of the window and goes back to the full depth. 0 with `DEV8SEARCH` | Default | over `SE_DBL` 20, `CYCLE` 1 and `TT_KEEP` 1: +5.3 ± 13.8 (660, 10+0.1, stopped by hand); ablation `X38_NOASPRD`; candidate: +6.9 ± 11.7 (2000, 25,000 nodes); nodes to depth 13 −22 %, the same nodes per second |
 | `IIR_CUT` | 0 | IIR only at PV / cut nodes and depth ≥ `IIR_MIND` | Closed | −31.4 ± 33 (200, 30 ms); a full ply shallower at equal time |
+| `IIR_HIT` | 0 | IIR at a node without a TT entry (0: without a TT move) | Candidate | candidate `X44_IIRTT` (with `IIR_TTD` and `IIR_D` 3); 260 positions, depth 13: nodes +24.6 %, CPU time +27.6 %, the same nodes per second; at all-nodes of depth ≥ 6 IIR acts at 35 % of them (the default: 75 %), at cut nodes at 50 % (41 %); tactics at 1000 ms 801 → 820 of 1146 (p = 0.07), mean depth 20.9 → 20.0; at 500,000 nodes 702 → 725 (z 2.2) |
+| `IIR_TTD` | 0 | IIR also when the TT entry is more than `IIR_TTDO` plies shallower than the node | Candidate | see `IIR_HIT`; `tests/t_iirtt.py` (`TTDPOISON`) |
 | `NMP_VER` | 0 | Verification search at depth ≥ `NMP_VERD` (14) | Closed | not measured alone; no gain seen in any group |
 | `SEE_PQ` | 2 | Drop a quiet move (not a check) whose SEE is below a margin. 1: −`SEE_QM` · d at d ≤ `SEE_MAXD`. 2: −`SEE_QA` · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit); with `SEE_QNPM` only when the side to move has a piece besides pawns. 0 with `DEV8SEARCH`. Ablation `X26_noSEEPQ` | 1: Closed; 2: Default | 2: +9.5 ± 11.0 (1210 games, 10+0.1, SPRT [0, 4] without a decision); CPU time to depth −6 .. −21 % (positions 41–60); pawn endings and tactics unchanged. 1: no gain (control `X27_SEEPQ1`) |
 | `SEE_PQD` | 1 | With `SEE_PQ` 2: the SEE test only for a quiet move that LMP and futility keep (pre-make pruning) | Speed | same tree (depth 10, 60 positions); depth 13: CPU time −11.0 % against −5.1 % without it (one session) |
@@ -216,6 +218,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `TM_STABF` / `TM_EFFF` (TM stable / effort factor, /1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
 | `TM_INSTF` (TM per best-move change, /1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
+| `IIR_TTDO` | 4 | – | `IIR_TTD`: plies |
 | `DELTA_M` | 180 | 58 | delta pruning |
 | `QS_MCN` | 2 | – | `QS_MCP`: moves of a node that the rule leaves alone |
 | `LMR_HTC` | 16000 | 59 | `CH_LMR` |
@@ -558,6 +561,7 @@ difference. Most of these are Linux builds.
 | `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
 | `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
 | `MCPVERIFY` | Every decision of `QS_MCP` (needs `-DQS_MCP=1`): the promotion against the move code and the piece on the destination, the recapture against the move code, the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
+| `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` (needs `-DQS_EVQ=1`) against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |

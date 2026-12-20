@@ -433,7 +433,7 @@ section .bss  align=64
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
 ; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP and ASP_RD default to 0
 ; ----   there): the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -1006,6 +1006,20 @@ section .bss  align=64
 %ifndef IIR_CUT
 %define IIR_CUT 0
 %endif
+%ifndef IIR_HIT
+%define IIR_HIT 0                   ; 1 = IIR at a node without a TT entry (0: without a TT move)
+%endif
+%ifndef IIR_TTD
+%define IIR_TTD 0                   ; 1 = IIR also when the TT entry is more than IIR_TTDO plies shallower than the node
+%endif
+%ifndef IIR_TTDO
+%define IIR_TTDO 4                  ; IIR_TTD: plies
+%endif
+%if IIR_TTD && (IIR_TTDO < 0 || IIR_TTDO > 250)
+%error "IIR_TTDO must be 0 .. 250"
+%endif
+; ---- -DTTDPOISON (test build): search() sets the depth slot of the TT hit (L_TTDP) to -1000 before the probe; a read of it without a bound
+; ----   (no hit, or an entry that TT_R50 rejects) changes the tree (tests/t_iirtt.py; t_flags.py part 1: the tree of the default).
 %ifndef IIR_MIND
 %define IIR_MIND 6
 %endif

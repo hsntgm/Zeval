@@ -2636,6 +2636,9 @@ evq_v:
 %define S_SEEKM  S_BASE+64          ; dd  SEEKM: 1 = the last completed iteration of this thread scored |score| >= SEEKM_T (only with SEEKM)
 %define S_NMPVP  S_BASE+48          ; dd  NMP verification: ply + 1 of the node that runs the verification search (0 = none); EVALDIFF_HIST must not run for that re-entry of the same node
 %assign NEEDTTD (EVAL_TT | NMP_TTG | TTCUT_COND | (SING > 0))
+%if (IIR_HIT || IIR_TTD) && NEEDTTD == 0
+%error "IIR_HIT and IIR_TTD read the bound and depth of the TT hit: they need EVAL_TT, NMP_TTG, TTCUT_COND or SING"
+%endif
 
 ; LMPLIM: ecx = depth -> eax = the late move count of the late quiet move pruning (LMP_SF; LMP_B = T76).  clobbers edx.
 ; Used by the pruning after the make and by the pre-make test (PREPRUNE), which must decide the same.
@@ -2882,6 +2885,9 @@ search:
     mov dword [rbp+L_TTEV], 0
 %if NEEDTTD
     mov dword [rbp+L_TTB], 0
+%ifdef TTDPOISON
+    mov dword [rbp+L_TTDP], -1000   ; (test build) the depth of the TT hit is read only with a bound in L_TTB
+%endif
 %endif
     call tt_probe
     test eax, eax
@@ -3195,8 +3201,25 @@ search:
 .notb:
 %endif
     ; internal iterative reduction
+%if IIR_HIT
+    cmp dword [rbp+L_TTB], 0        ; IIR_HIT: a node without a TT entry (an entry TT_R50 rejects counts as none)
+%else
     cmp dword [rbp+L_TTMV], 0
+%endif
+%if IIR_TTD
+    je .iirtd
+%if IIR_HIT == 0
+    cmp dword [rbp+L_TTB], 0        ; a TT move without bound and depth (an entry TT_R50 rejects): as without IIR_TTD
+    je .noiir
+%endif
+    mov eax, [rbp+L_TTDP]           ; IIR_TTD: or an entry more than IIR_TTDO plies shallower than the node
+    add eax, IIR_TTDO
+    cmp eax, [rbp+L_DEPTH]
+    jge .noiir
+.iirtd:
+%else
     jne .noiir
+%endif
 %if IIR_CUT
     LOADT eax, 19, IIR_MIND         ; not at all-nodes, depth >= 6
     cmp [rbp+L_DEPTH], eax

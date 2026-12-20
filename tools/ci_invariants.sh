@@ -80,6 +80,7 @@ if want search; then  # search and move generation invariants
   run evpre      python3 tests/t_evpre.py
   run evq        python3 tests/t_evq.py   # QS_EVQ: the quiet test against the generator, the tree of QS_EVQ=1
   run qsmcp      python3 tests/t_qsmcp.py   # QS_MCP: each decision against other data, the hint, the tree of QS_MCN 250 = the default
+  run iirtt      python3 tests/t_iirtt.py   # IIR_HIT / IIR_TTD: IIR_TTDO 250 keeps the default tree, the switches change it, TTDPOISON
   run chkx       python3 tests/t_chkx.py   # CHKX / SE_NOSP: disc_chk against the mailbox, the in-check hint, CHKX_D -1 = the tree of CHKX 0
   run cycle      python3 tests/t_cycle.py --games 600   # CYCLE / SE_DBL: has_cycle against every move made, the cuckoo table, the exclusion search
   run lmpskip    python3 tests/t_lmpskip.py --random 150 --golden 30   # LMPSKIP: predicted = dropped, every move once, the move count
