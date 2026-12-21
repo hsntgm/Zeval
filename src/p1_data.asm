@@ -8,7 +8,8 @@
 ;          table (Zobrist, mate-score aware, 2-way buckets, aging, deep entries of older searches kept by TT_KEEP, also used in
 ;          quiescence), upcoming-repetition detection (CYCLE), null-move pruning, razoring, reverse futility, futility + late-move pruning,
 ;          LMR, killers, history split by threats (QT_HIST) and continuation history, capture history, SEE ordering and pruning,
-;          quiescence with evasions + delta pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
+;          quiescence with evasions (QS_EVQ) + late-move (QS_MCP) and delta pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases
+;          of 3 .. 5 men (src/p8_tb.asm)
 ; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move (two plies when
 ;          it is clearly singular, SE_DBL)
 ; Eval   : tapered evaluation (src/eval.asm)
@@ -134,18 +135,27 @@ section .bss  align=64
 %ifndef QS_EVSEE
 %define QS_EVSEE 0
 %endif
-; ---- QS_EVQ (default 0): 1 = quiescence in check skips a quiet evasion (neither a capture, en passant nor a queen promotion) once one
-; ----   evasion avoids a decided loss, the gate of QS_EVSEE.  The first evasion is always searched and a skipped move can only lower the
-; ----   score of the node, so no mate is claimed that a skipped move would refute.  The capture evasions are all searched (with QS_EVSEE 1
-; ----   they keep its SEE test).
+; ---- QS_EVQ (default 1; 0 with DEV8SEARCH; ablation X41_NOQSEVQ): 1 = quiescence in check skips a quiet evasion (neither a capture, en
+; ----   passant nor a queen promotion) once one evasion avoids a decided loss, the gate of QS_EVSEE.  The first evasion is always searched and
+; ----   a skipped move can only lower the score of the node, so no mate is claimed that a skipped move would refute.  The capture evasions are
+; ----   all searched (with QS_EVSEE 1 they keep its SEE test).
 %ifndef QS_EVQ
+%ifdef DEV8SEARCH
 %define QS_EVQ 0
+%else
+%define QS_EVQ 1
 %endif
-; ---- QS_MCP (default 0): 1 = quiescence not in check searches a move picked after the first QS_MCN moves of the node (every pick counts,
-; ----   also one that delta pruning, SEE or legality drops) only when it is a promotion, a recapture on the square of the previous move, or a check.  The check is known
-; ----   after the make: a move that gives none is taken back; one that is searched passes the answer to the child as its in-check hint.
+%endif
+; ---- QS_MCP (default 1; 0 with DEV8SEARCH; ablation X42_NOQSMCP): 1 = quiescence not in check searches a move picked after the first QS_MCN
+; ----   moves of the node (every pick counts, also one that delta pruning, SEE or legality drops) only when it is a promotion, a recapture on
+; ----   the square of the previous move, or a check.  The check is known after the make: a move that gives none is taken back; one that is
+; ----   searched passes the answer to the child as its in-check hint.
 %ifndef QS_MCP
+%ifdef DEV8SEARCH
 %define QS_MCP 0
+%else
+%define QS_MCP 1
+%endif
 %endif
 %ifndef QS_MCN
 %define QS_MCN 2                    ; QS_MCP: moves of a node that the rule leaves alone
@@ -431,9 +441,10 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD and QT_HIST default to
-; ----   0 there): the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD
+; ----   and QT_HIST default to 0 there): the reference search of tests/golden_depth8_dev8search.json.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE,
+; ----   IIR_HIT, IIR_TTD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7

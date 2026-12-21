@@ -5,8 +5,8 @@ EVQUIET (src/p4_search.asm) calls a move of a position in check quiet when it is
 EVQVERIFY test build classifies every move that quiescence examines in check and compares with the generator: quiet must mean "not in the
 list of gen mode 1 (captures, en passant, queen promotions)", and a capture outside that list must be an under-promotion; a difference
 makes the engine exit with code 30.  Part 1 runs that build on many positions (a third of them in check at the root, and positions where a
-check by a double pawn push or a pawn on the seventh rank is near).  Part 2 checks that the test build searches the tree of QS_EVQ=1
-(same node count and best move on --same positions at --depth).
+check by a double pawn push or a pawn on the seventh rank is near).  Part 2 checks that the test build searches the tree of the default
+(QS_EVQ 1; same node count and best move on --same positions at --depth).
 usage:  python3 tests/t_evq.py [--random 300] [--nodes 100000] [--seed 5] [--same 40] [--depth 9]
         python3 tests/t_evq.py --selftest      (builds EVQUIET five ways broken; every broken build must be caught)
 Needs python-chess, nasm, ld (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
@@ -88,7 +88,7 @@ def main():
     rc = 0
     try:
         ver, on = os.path.join(tmp, "ver"), os.path.join(tmp, "on")
-        build(["-DQS_EVQ=1", "-DEVQVERIFY"], ver); build(["-DQS_EVQ=1"], on)
+        build(["-DQS_EVQ=1", "-DEVQVERIFY"], ver); build([], on)
         fens = positions(n, seed)
         print(f"part 1: {len(fens)} positions, go nodes {nodes} (EVQVERIFY)")
         done, bad, _ = V.search(ver, fens, nodes)
@@ -98,7 +98,7 @@ def main():
         A = E.go_depth(ver, gold, depth); B = E.go_depth(on, gold, depth)
         diff = [i for i, (x, y) in enumerate(zip(A, B)) if x != y]
         ok = len(A) == len(B) == len(gold) and not diff
-        print(f"part 2: depth {depth}, {len(gold)} positions, EVQVERIFY against QS_EVQ=1: nodes {sum(x[0] for x in A)} / {sum(x[0] for x in B)}, "
+        print(f"part 2: depth {depth}, {len(gold)} positions, EVQVERIFY against the default: nodes {sum(x[0] for x in A)} / {sum(x[0] for x in B)}, "
               f"{'identical' if ok else 'DIFFERENT at ' + str(diff[:5])}")
         rc |= 0 if ok else 1
     finally:

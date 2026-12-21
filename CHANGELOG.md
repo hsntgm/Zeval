@@ -28,10 +28,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.
 - `SE_NOSP` (off; candidate `X33_SENOSP`): no razoring and no reverse futility in the exclusion search of the singular extension.
 - `QS_EVSEE` (off; candidate `X34_QSEVSEE`): quiescence in check skips evasions that lose material by SEE.
-- `QS_EVQ` (off; candidate `X41_QSEVQ`): quiescence in check skips the quiet evasions once one evasion avoids a decided loss; the
-  captures are all searched. Test build `-DEVQVERIFY` and `tests/t_evq.py` (also in `tools/ci_invariants.sh`, search part).
-- `QS_MCP` (off; candidate `X42_QSMCP`): quiescence not in check searches a move picked after the first `QS_MCN` (2) only when it is
-  a promotion, a recapture or a check. Test build `-DMCPVERIFY` and `tests/t_qsmcp.py` (also in `tools/ci_invariants.sh`, search part).
+- `QS_EVQ` (on by default; ablation `X41_NOQSEVQ`): quiescence in check skips the quiet evasions once one evasion avoids a decided
+  loss; the captures are all searched. Test build `-DEVQVERIFY` and `tests/t_evq.py` (also in `tools/ci_invariants.sh`, search part).
+- `QS_MCP` (on by default; ablation `X42_NOQSMCP`): quiescence not in check searches a move picked after the first `QS_MCN` (2) only
+  when it is a promotion, a recapture or a check. Test build `-DMCPVERIFY` and `tests/t_qsmcp.py` (also in `tools/ci_invariants.sh`,
+  search part).
+- `QS_EVQ` and `QS_MCP` together, 10+0.1: +4.0 ± 11.8 (960 games, SPRT [−3, +1]) and +5.7 ± 10.2 against the default with `QT_HIST`
+  (1280 games, SPRT [0, 4]), both stopped before a decision; tactics at 1000 ms 799 → 806 of 1146, WAC 288 → 293. On by default for
+  the tactics gain with no sign of a loss in games; 0 with `DEV8SEARCH`. The golden references and the instruction count were recorded
+  again: the 60 positions at depth 8 take 1,246,411 nodes instead of 1,321,954.
 - `IIR_HIT`, `IIR_TTD` (off, closed: with `IIR_D` 3 −5.0 ± 5.8 at 10+0.1): internal iterative reduction at a node without a TT entry instead
   of without a TT move, and also when the entry is more than `IIR_TTDO` (4) plies shallower than the node. Test build `-DTTDPOISON`
   (the depth of the TT hit is read only with a bound) and `tests/t_iirtt.py` (also in `tools/ci_invariants.sh`, search part).

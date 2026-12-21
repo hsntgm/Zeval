@@ -78,8 +78,8 @@ if want search; then  # search and move generation invariants
   run ppverify_k python3 tests/t_ppverify.py "$B/zeval_ppvk"
   run ppverify_f python3 tests/t_ppverify.py "$B/zeval_ppvf"   # pp_ok without the line filters of PPFAST
   run evpre      python3 tests/t_evpre.py
-  run evq        python3 tests/t_evq.py   # QS_EVQ: the quiet test against the generator, the tree of QS_EVQ=1
-  run qsmcp      python3 tests/t_qsmcp.py   # QS_MCP: each decision against other data, the hint, the tree of QS_MCN 250 = the default
+  run evq        python3 tests/t_evq.py   # QS_EVQ: the quiet test against the generator, the tree of the default
+  run qsmcp      python3 tests/t_qsmcp.py   # QS_MCP: each decision against other data, the hint, the tree of QS_MCN 250 = QS_MCP=0
   run iirtt      python3 tests/t_iirtt.py   # IIR_HIT / IIR_TTD: IIR_TTDO 250 keeps the default tree, the switches change it, TTDPOISON
   run qthist     python3 tests/t_qthist.py   # QT_HIST: the attack set against the mailbox, its cache, the history index, 4 units
   run chkx       python3 tests/t_chkx.py   # CHKX / SE_NOSP: disc_chk against the mailbox, the in-check hint, CHKX_D -1 = the tree of CHKX 0
