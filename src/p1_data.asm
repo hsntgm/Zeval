@@ -7,8 +7,8 @@
 ; Search : iterative deepening, aspiration windows (a shallower root search after a fail high, ASP_RD), PVS, lock-free transposition
 ;          table (Zobrist, mate-score aware, 2-way buckets, aging, deep entries of older searches kept by TT_KEEP, also used in
 ;          quiescence), upcoming-repetition detection (CYCLE), null-move pruning, razoring, reverse futility, futility + late-move pruning,
-;          LMR, killers, history and continuation history, capture history, SEE ordering and pruning, quiescence with evasions + delta
-;          pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
+;          LMR, killers, history split by threats (QT_HIST) and continuation history, capture history, SEE ordering and pruning,
+;          quiescence with evasions + delta pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases of 3 .. 5 men (src/p8_tb.asm)
 ; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move (two plies when
 ;          it is clearly singular, SE_DBL)
 ; Eval   : tapered evaluation (src/eval.asm)
@@ -431,9 +431,9 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP and ASP_RD default to 0
-; ----   there): the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD, QT_HIST.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD and QT_HIST default to
+; ----   0 there): the reference search of tests/golden_depth8_dev8search.json.
+; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE, QS_EVQ, QS_MCP, IIR_HIT, IIR_TTD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -1032,13 +1032,20 @@ section .bss  align=64
 %ifndef EVALDIFF_HIST
 %define EVALDIFF_HIST 0
 %endif
-; ---- QT_HIST 1: the quiet history is split by threats: histtab[side][from attacked][to attacked][from 0..63][to 0..63] (the same 64 KB), where
-; ----   "attacked" means attacked by the side not to move (every piece, the king included) in the position the move is played from.  Bonus,
-; ----   malus, gravity and bounds are unchanged; every read and write of histtab (ordering, LMR_HIST, the cutoff, B2_TTH, B2_BEST,
-; ----   EVALDIFF_HIST) takes the entry of the move's threat class.  The attack set is built from the bitboards when a node first needs it and
-; ----   kept per ply under the position key (qtm / qtk, thread-local).  Needs the bitboard build (BB 1).
+; ---- QT_HIST (default 1; 0 with DEV8SEARCH and in the 0x88 build; ablation X45_NOQTHIST): the quiet history is split by threats:
+; ----   histtab[side][from attacked][to attacked][from 0..63][to 0..63] (the same 64 KB), where "attacked" means attacked by the side not to
+; ----   move (every piece, the king included) in the position the move is played from.  Bonus, malus, gravity and bounds are unchanged; every
+; ----   read and write of histtab (ordering, LMR_HIST, the cutoff, B2_TTH, B2_BEST, EVALDIFF_HIST) takes the entry of the move's threat class.
+; ----   The attack set is built from the bitboards when a node first needs it and kept per ply under the position key (qtm / qtk,
+; ----   thread-local).  Needs the bitboard build (BB 1).
 %ifndef QT_HIST
+%ifdef DEV8SEARCH
 %define QT_HIST 0
+%elif BB
+%define QT_HIST 1
+%else
+%define QT_HIST 0
+%endif
 %endif
 %if QT_HIST && BB == 0
 %error "QT_HIST needs the bitboard build (BB 1)"

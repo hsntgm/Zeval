@@ -4,8 +4,8 @@
 The QTVERIFY test build rebuilds every attack set that qt_cur returns and compares it, and in unit 0 checks it square by square against
 the mailbox (exit 32); it checks the history index of a move against the mailbox wherever the board holds the position the move is played
 from (exit 34), and LMR_HIST and EVALDIFF_HIST must find the attack set of their node in the cache (exit 33).
-Part 1: that build (also with EVALDIFF_HIST 1) on many positions.  Part 2: the test build searches the tree of QT_HIST=1, and QT_HIST=1
-another tree than the default.  Part 3: a build of NUNITS units with QTVERIFY at Threads=NUNITS (the helper units check their own cache).
+Part 1: that build (also with EVALDIFF_HIST 1) on many positions.  Part 2: the test build searches the tree of the default (QT_HIST 1),
+and QT_HIST=0 another tree.  Part 3: a build of NUNITS units with QTVERIFY at Threads=NUNITS (the helper units check their own cache).
 usage:  python3 tests/t_qthist.py [--random 300] [--nodes 60000] [--seed 5] [--same 40] [--depth 9] [--units 4]
         python3 tests/t_qthist.py --selftest      (builds seven broken variants; every broken build must be caught)
 Needs python-chess, nasm, ld (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
@@ -99,7 +99,7 @@ def main():
     rc = 0
     try:
         ver, vered, on, off, mu = (os.path.join(tmp, x) for x in ("ver", "vered", "on", "off", "mu"))
-        build(VER, ver); build(VER + ["-DEVALDIFF_HIST=1"], vered); build(["-DQT_HIST=1"], on); build([], off)
+        build(VER, ver); build(VER + ["-DEVALDIFF_HIST=1"], vered); build([], on); build(["-DQT_HIST=0"], off)
         fens = positions(n, seed)
         for label, e in (("QTVERIFY", ver), ("QTVERIFY, EVALDIFF_HIST 1", vered)):
             print(f"part 1: {len(fens)} positions, go nodes {nodes} ({label})")
@@ -109,8 +109,8 @@ def main():
         gold = json.load(open(os.path.join(ROOT, "tests", "golden_depth8.json")))["fens"][:same] + NEAR
         A, B, C = E.go_depth(ver, gold, depth), E.go_depth(on, gold, depth), E.go_depth(off, gold, depth)
         ok = len(A) == len(B) == len(C) == len(gold) and A == B
-        print(f"part 2: depth {depth}, {len(gold)} positions: the test build against QT_HIST=1 nodes {sum(x[0] for x in A)} / "
-              f"{sum(x[0] for x in B)}, {'identical' if ok else 'DIFFERENT'}; QT_HIST=1 against the default "
+        print(f"part 2: depth {depth}, {len(gold)} positions: the test build against the default nodes {sum(x[0] for x in A)} / "
+              f"{sum(x[0] for x in B)}, {'identical' if ok else 'DIFFERENT'}; QT_HIST=0 "
               f"{'differs' if B != C else 'SAME TREE'} ({sum(x[0] for x in C)} nodes)")
         rc |= 0 if ok and B != C else 1
         build(VER, mu, units=units)
