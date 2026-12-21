@@ -70,7 +70,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 182 (T3) |
 | Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
 | Move ordering | TT move, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), bad captures; generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
-| Quiet history | Butterfly table [side][from][to]; bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
+| Quiet history | Butterfly table [side][from attacked][to attacked][from][to] (`QT_HIST`; attacked by the side not to move); bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
 | Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
 
 ### 1.2 Search switches
