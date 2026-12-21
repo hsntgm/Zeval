@@ -32,7 +32,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   captures are all searched. Test build `-DEVQVERIFY` and `tests/t_evq.py` (also in `tools/ci_invariants.sh`, search part).
 - `QS_MCP` (off; candidate `X42_QSMCP`): quiescence not in check searches a move picked after the first `QS_MCN` (2) only when it is
   a promotion, a recapture or a check. Test build `-DMCPVERIFY` and `tests/t_qsmcp.py` (also in `tools/ci_invariants.sh`, search part).
-- `IIR_HIT`, `IIR_TTD` (off; candidate `X44_IIRTT` with `IIR_D` 3): internal iterative reduction at a node without a TT entry instead
+- `IIR_HIT`, `IIR_TTD` (off, closed: with `IIR_D` 3 −5.0 ± 5.8 at 10+0.1): internal iterative reduction at a node without a TT entry instead
   of without a TT move, and also when the entry is more than `IIR_TTDO` (4) plies shallower than the node. Test build `-DTTDPOISON`
   (the depth of the TT hit is read only with a bound) and `tests/t_iirtt.py` (also in `tools/ci_invariants.sh`, search part).
 - `QT_HIST` (off; candidate `X45_QTHIST`): the butterfly history is split by whether the from and the to square
