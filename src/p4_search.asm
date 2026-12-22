@@ -1235,7 +1235,7 @@ score_moves:
     mov r12d, [killers+rax*8]
     mov r13d, [killers+rax*8+4]
 %if QT_HIST
-    mov dword [qtsm], 0             ; the attack set is fetched at the first quiet move
+    mov dword [qtsm], 0             ; the attack set is fetched at the first quiet move (CAPT_HIST: or capture)
 %endif
 %if PAWN_HIST
     mov dword [phsm], 0             ; the pawn history bucket too
@@ -1307,6 +1307,14 @@ score_moves:
     cmp eax, 3
     jne .under
 .cap2:
+%if CAPT_HIST
+    cmp dword [qtsm], 0
+    jne .cts
+    call qt_cur                     ; the attack set of this node, for the captures (cap_index) and the quiet moves below
+    mov [qtcur], rax
+    mov dword [qtsm], 1
+.cts:
+%endif
     movzx eax, byte [board+rcx]
     mov eax, [pvalue+rax*4]     ; attacker value
     mov edx, [pvalue+rsi*4]     ; victim value
@@ -2295,7 +2303,7 @@ hist_update:
     ret
 %if CAPHIST
 ; cap_index(edi = move) -> eax = index into captab, -1 when the move is no capture (quiet, push promotion, under-promotion).  The board is the
-; position before the move.  Clobbers eax ecx edx edi only.
+; position before the move.  CAPT_HIST: [qtcur] is the attack set of that position (the caller fetches it).  Clobbers eax ecx edx edi only.
 cap_index:
     mov ecx, edi
     shr ecx, 7
@@ -2335,12 +2343,74 @@ cap_index:
     ret
 .vq:pop rdx
     shl edx, 10
+%if CAPT_HIST
+    add edx, eax
+    movzx eax, byte [sq64+rcx]
+    mov rdi, [qtcur]
+    bt rdi, rax
+    sbb eax, eax
+    and eax, 8                      ; bit 3 of the 0x88 square: 1 = the destination is attacked
+    lea eax, [rax+rcx]
+    lea eax, [rdx+rax*8]
+%ifdef CTVERIFY
+%if UNIT == 0
+    call ct_v
+%endif
+%endif
+    ret
+%else
     shl ecx, 3
     add eax, ecx
     add eax, edx
     ret
+%endif
+%ifdef CTVERIFY
+%if UNIT == 0
+; ct_v (test build, unit 0): eax = an index of cap_index.  Its threat bit must be the answer of the mailbox for its square, else exit 43.
+; Keeps every register.
+ct_v:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    mov edi, eax
+    shr edi, 3
+    and edi, 0x77                   ; to
+    mov esi, [stm]
+    xor esi, 8
+    call attacked_88
+    mov ecx, [rsp+64]
+    shr ecx, 6
+    and ecx, 1
+    cmp ecx, eax
+    jne .bad
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 43
+    syscall
+%endif
+%endif
 ; cap_update(edi = move, esi = bonus): the gravity update of hist_update with its own shift and bounds.  Keeps esi; clobbers eax ecx edx edi r8.
 cap_update:
+%if CAPT_HIST
+    call qt_cur                     ; (keeps every other register)
+    mov [qtcur], rax
+%endif
     call cap_index
     test eax, eax
     js .r
@@ -5005,6 +5075,10 @@ search:
     cmp dword [rbp+L_ISQ], 0
     jne .chq
     mov edi, [rbp+L_MV]             ; the capture history of this capture, while the board still shows the victim
+%if CAPT_HIST
+    call qt_cur
+    mov [qtcur], rax
+%endif
     call cap_index
     test eax, eax
     js .chq

@@ -1088,6 +1088,28 @@ section .bss  align=64
 %if QT_HIST && BB == 0
 %error "QT_HIST needs the bitboard build (BB 1)"
 %endif
+; ---- CAPT_HIST (default 0; needs CAPHIST and QT_HIST 1): capture history split by the threat on the destination: captab[piece][to attacked]
+; ----   [to][victim], "attacked" = attacked by the side not to move in the position of the capture (QT_HIST's attack set: a defended victim).
+; ----   The bit goes into bit 3 of the 0x88 square, which is 0 for every square of the board, so the table keeps its size.  cap_index reads
+; ----   the set from qtcur: score_moves fetches it once per scoring (shared with the quiet moves), cap_update and CAP_LMR before the call.
+%ifndef CAPT_HIST
+%define CAPT_HIST 0
+%endif
+%if CAPT_HIST && (QT_HIST == 0 || CAPHIST == 0)
+%error "CAPT_HIST needs CAPHIST (the table) and QT_HIST 1 (the attack set)"
+%undef CAPT_HIST
+%define CAPT_HIST 0
+%endif
+; ---- -DCTVERIFY (test build, CAPT_HIST 1): the threat bit of every index of cap_index is checked in unit 0 against the mailbox (the square
+; ----   of the index attacked by the side not to move), else exit 43 (tests/t_capthist.py).
+%ifdef CTVERIFY
+%if CAPT_HIST == 0
+%error "CTVERIFY needs CAPT_HIST=1"
+%endif
+%ifdef WIN
+%error "CTVERIFY is a Linux test build"
+%endif
+%endif
 ; ---- -DQTVERIFY (test build, QT_HIST 1): every attack set that qt_cur returns is rebuilt and compared (every unit), and in unit 0 checked square
 ; ----   by square against the mailbox (exit 32); the history index of a move is checked against the mailbox where the board holds the
 ; ----   position the move is played from (exit 34); LMR_HIST and EVALDIFF_HIST must find the attack set of their node in the cache (exit 33)
@@ -1844,7 +1866,7 @@ qcsm:       resq 1                  ; score_moves: 1 once qcsq holds them (dword
 %endif
 %if CAPHIST
 alignb 64
-captab:     resw 16*128*8           ; capture history [piece code * 1024 + to * 8 + victim type] (CAPHIST)
+captab:     resw 16*128*8           ; capture history [piece code * 1024 + to * 8 + victim type] (CAPHIST); CAPT_HIST: + 64 = to attacked
 %endif
 alignb 64
 pvtab:      resd (MAXPLY+2)*MAXPLY
