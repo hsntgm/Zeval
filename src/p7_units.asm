@@ -272,9 +272,9 @@ smp_start:
     test eax, eax
     jnz .n
     bts dword [smp_run], ebx
-%if CONTHIST && (CH_SHARED == 0 || CORR_CC)
+%if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
-%endif                              ; but with CORR_CC its own cctab)
+%endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
 .n: inc ebx
     jmp .l
 .d: pop rbp
@@ -564,9 +564,9 @@ smp_start:
     jnz .n
     bts dword [pool_alive], ebx
 .on:bts dword [smp_run], ebx
-%if CONTHIST && (CH_SHARED == 0 || CORR_CC)
+%if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
-%endif                              ; but with CORR_CC its own cctab)
+%endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
 .n: inc ebx
     jmp .l
 .d: pop rbp

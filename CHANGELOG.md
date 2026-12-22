@@ -65,6 +65,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor
   divides by 24 with a multiply.
   On a Ryzen: −2.0 % time at depth 12 (`tests/bench_ab.py`, 21 alternating runs, middle half of the ratios 0.978 .. 0.986).
+- `PAWN_HIST` (off; candidate `X46_PAWNHIST`): quiet history by pawn structure. One table per thread unit, [bucket][piece][to] with
+  2^`PH_BITS` (9) buckets from a hash of both pawn bitboards; its entry joins the ordering score of a quiet move (`ORD_QMAX` 80,000,
+  `ORD_QBAND` 81,000, `ORD_UNDER` −90,000 with it) and gets the bonus and malus of the butterfly history wherever that one gets a quiet
+  update. ucinewgame clears it; with `CH_SHARED` a helper is marked in `chdirty` for it. The default build is unchanged. Test build
+  `-DPHVERIFY` and `tests/t_pawnhist.py` (also in `tools/ci_invariants.sh`, search part).
 - Move ordering scores: the class values and bounds are named constants (`ORD_*`, `HIST_LIM`, the piece values `PV_*`), and the readers
   of a class take its bounds from them (`LMR_HIST`, `CH_PRUNE`, `LMR_BADCAP`, the staged picker, `ORDSTAT`). Assembler checks stop a build
   whose classes overlap, so a new term of the quiet score must raise `ORD_QMAX`. The release build and every switch, test build and

@@ -1084,6 +1084,29 @@ section .bss  align=64
 %error "QTVERIFY is a Linux test build"
 %endif
 %endif
+; ---- PAWN_HIST (default 0; needs CONTHIST and the bitboard build BB 1; candidate X46_PAWNHIST): quiet history by pawn structure.  Every unit
+; ----   keeps phtab[2^PH_BITS buckets][piece 0..11][to 0..63] (int16, 768 KB with PH_BITS 9); the bucket is the top PH_BITS bits of a hash of
+; ----   both pawn bitboards (the mixing of the EV_CORR pawn index), a bucket has the layout of a continuation row.  A quiet move is ordered by
+; ----   2 * histtab + row(ply - 1) + row(ply - 2) + phtab[bucket][piece][to]; wherever histtab gets a quiet update (the cutoff and its malus,
+; ----   B2_TTH, B2_BEST; not EVALDIFF_HIST) the entry of the same move gets the same bonus, with the gravity and the bounds of the continuation
+; ----   rows.  The ordering reads the bucket once per scoring (phcur), an update computes it again.  ucinewgame clears the table with chtab.
+%ifndef PAWN_HIST
+%define PAWN_HIST 0
+%endif
+%ifndef PH_BITS
+%define PH_BITS 9
+%endif
+%if PH_BITS < 6 || PH_BITS > 12
+%error "PH_BITS must be 6 .. 12"
+%endif
+%ifdef PHVERIFY
+%if PAWN_HIST == 0
+%error "PHVERIFY needs PAWN_HIST=1"
+%endif
+%ifdef WIN
+%error "PHVERIFY is a Linux test build"
+%endif
+%endif
 %ifndef EDH_M
 %define EDH_M 4
 %endif
@@ -1164,6 +1187,8 @@ section .bss  align=64
 %define CORR_X 0
 %undef CORR_CC
 %define CORR_CC 0
+%undef PAWN_HIST
+%define PAWN_HIST 0             ; ph_cur hashes the pawn bitboards
 %undef CORR_NT
 %define CORR_NT 1
 %undef EVPRE
@@ -1176,6 +1201,11 @@ section .bss  align=64
 %define TTFIRST 0               ; tt_pseudo works on the bitboards
 %undef STAGED
 %define STAGED 0
+%endif
+%if PAWN_HIST && CONTHIST == 0
+%error "PAWN_HIST needs CONTHIST (ch_pofs and the update of a continuation row)"
+%undef PAWN_HIST
+%define PAWN_HIST 0             ; (no second error from the code that needs it)
 %endif
 %if CORR_CC && (EV_CORR == 0 || CONTHIST == 0)
 %error "CORR_CC needs EV_CORR (the correction sum) and CONTHIST (the rows of chp)"
@@ -1223,7 +1253,11 @@ section .bss  align=64
 %define ORD_BADLO  (ORD_BAD + ORD_MVVLO - ORD_CAPH)
 %define ORD_BADHI  (ORD_BAD + ORD_MVVHI + ORD_CAPH)
 %define ORD_BADLIM (-200000)        ; SEE_BADLAST 1: a score of at most this is a bad capture
-%if CONTHIST
+%if CONTHIST && PAWN_HIST
+%define ORD_QMAX   (5 * HIST_LIM)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2) + phtab|
+%define ORD_QBAND  81000
+%define ORD_UNDER  (-90000)
+%elif CONTHIST
 %define ORD_QMAX   (4 * HIST_LIM)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2)|
 %define ORD_QBAND  65000            ; |score| < ORD_QBAND: a quiet move ordered by its history
 %define ORD_UNDER  (-70000)         ; an under-promotion
@@ -1786,6 +1820,12 @@ chdummy:    resw 768                ; the row of "no previous move" (plies -2 / 
 alignb 64
 %if CORR_CC
 cctab:      resw 768*768            ; continuation correction [earlier piece * 64 + to][last piece * 64 + to] (CORR_CC), 1/256 cp
+alignb 64
+%endif
+%if PAWN_HIST
+phtab:      resw (1 << PH_BITS) * 768   ; pawn history [bucket][piece * 64 + to] (PAWN_HIST)
+phcur:      resq 1                  ; score_moves: the bucket of the node being scored
+phsm:       resq 1                  ; score_moves: 1 once phcur holds it (dword)
 alignb 64
 %endif
 %endif

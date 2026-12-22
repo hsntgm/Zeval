@@ -879,6 +879,94 @@ ch_update:
     mov edx, -HIST_LIM
 .c2:mov [r10+r9*2], dx
 .r: ret
+%if PAWN_HIST
+; ph_cur -> rax = the pawn history bucket of the position on the board: phtab + bucket * 1536, bucket = the top PH_BITS bits of the hash of
+; both pawn bitboards that corr_ptr mixes (black's multiplied first, so that no white and black pawn cancel).  Keeps every other register.
+ph_cur:
+    push rcx
+    mov rax, [bbp+72]               ; black pawns
+    mov rcx, 0xC2B2AE3D27D4EB4F
+    imul rax, rcx
+    xor rax, [bbp+8]                ; white pawns
+    mov rcx, 0x9E3779B97F4A7C15
+    imul rax, rcx
+    shr rax, 64-PH_BITS
+    imul eax, eax, 1536
+    add rax, phtab
+%ifdef PHVERIFY
+    call ph_v
+%endif
+    pop rcx
+    ret
+; ph_update(edi = move, esi = bonus): the continuation-row update (gravity, +-HIST_LIM) of (piece on from(move), to(move)) in the bucket of
+; the position on the board (the move is not made).  Keeps esi, edi.  clobbers eax, ecx, edx, r8, r9, r10
+ph_update:
+    mov ecx, edi
+    and ecx, 127
+    movzx ecx, byte [board+rcx]
+    movzx r9d, word [ch_pofs+rcx*2]
+    mov edx, edi
+    shr edx, 7
+    and edx, 127
+    mov ecx, edx
+    and ecx, 7
+    add edx, ecx
+    shr edx, 1
+    add r9d, edx                    ; r9 = piece * 64 + sq64(to)
+    call ph_cur
+    mov r10, rax
+    jmp ch_update.one               ; (its ret returns to the caller)
+%ifdef PHVERIFY
+; ph_v (test build): rax = a bucket from ph_cur.  The same hash of pawn bitboards built from the mailbox (not from bbp) must give it; else exit
+; 39.  Keeps every register.
+ph_v:
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    xor esi, esi                    ; white pawns
+    xor edi, edi                    ; black pawns
+    xor ecx, ecx                    ; 0x88 square
+.l: test ecx, 0x88
+    jnz .n
+    movzx edx, byte [board+rcx]
+    mov r8d, ecx
+    and r8d, 7
+    add r8d, ecx
+    shr r8d, 1                      ; 0 .. 63
+    cmp edx, 1                      ; white pawn
+    jne .b
+    bts rsi, r8
+    jmp .n
+.b: cmp edx, 9                      ; black pawn
+    jne .n
+    bts rdi, r8
+.n: inc ecx
+    cmp ecx, 128
+    jb .l
+    mov rdx, 0xC2B2AE3D27D4EB4F
+    imul rdi, rdx
+    xor rdi, rsi
+    mov rdx, 0x9E3779B97F4A7C15
+    imul rdi, rdx
+    shr rdi, 64-PH_BITS
+    imul edi, edi, 1536
+    add rdi, phtab
+    cmp rdi, rax
+    jne .bad
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 39
+    syscall
+%endif
+%endif
 %endif
 ; ============================================================
 ; move ordering helpers
@@ -966,6 +1054,9 @@ score_moves:
     mov r13d, [killers+rax*8+4]
 %if QT_HIST
     mov dword [qtsm], 0             ; the attack set is fetched at the first quiet move
+%endif
+%if PAWN_HIST
+    mov dword [phsm], 0             ; the pawn history bucket too
 %endif
 %if CONTHIST
     mov r14, [chp+rax*8+8]          ; row of the previous move (ply - 1)
@@ -1161,6 +1252,19 @@ score_moves:
     mov dword [r9+rbx*4], ORD_KILL2
     jmp .next
 .hist:
+%if PAWN_HIST
+    cmp dword [phsm], 0
+    jne .phh
+    call ph_cur                     ; the bucket of this node (keeps every other register)
+    mov [phcur], rax
+    mov dword [phsm], 1
+.phh:
+%ifdef PHVERIFY
+    call ph_cur                     ; test build: the kept bucket is the one of this position
+    cmp rax, [phcur]
+    jne .phvf
+%endif
+%endif
 %if CONTHIST
     movzx esi, byte [board+rcx]     ; continuation: row(ply - 1)[piece][to] + row(ply - 2)[piece][to]
     movzx esi, word [ch_pofs+rsi*2]
@@ -1170,6 +1274,11 @@ score_moves:
     shr edi, 1
     add esi, edi
     movsx edi, word [r14+rsi*2]
+%if PAWN_HIST
+    mov rax, [phcur]                ; + phtab[bucket][piece][to]
+    movsx eax, word [rax+rsi*2]
+    add edi, eax
+%endif
     movsx esi, word [r15+rsi*2]
     add esi, edi
 %endif
@@ -1207,6 +1316,12 @@ score_moves:
 .next:
     inc ebx
     jmp .l
+%ifdef PHVERIFY
+.phvf:
+    mov eax, 231                    ; exit_group
+    mov edi, 41                     ; PHVERIFY: score_moves read another bucket than the one of its position
+    syscall
+%endif
 .done:
 %ifdef BANDVERIFY
     call band_v
@@ -3595,6 +3710,9 @@ search:
     sar eax, 1
     mov esi, eax
     mov edi, [rbp+L_TTMV]
+%if PAWN_HIST
+    call ph_update                  ; (keeps esi, edi)
+%endif
     call hist_update
     B2CB
     sar eax, 1
@@ -5782,6 +5900,9 @@ search:
 .b1:mov [rbp+L_BONUS], eax
     mov edi, [rbp+L_MV]
     mov esi, eax
+%if PAWN_HIST
+    call ph_update                  ; (keeps esi, edi)
+%endif
     call hist_update
 %if CONTHIST
 %if CH_BL
@@ -5815,6 +5936,9 @@ search:
     mov edi, [rbp+rbx*4+L_QUIETS]
     mov esi, [rbp+L_BONUS]
     neg esi
+%if PAWN_HIST
+    call ph_update
+%endif
     call hist_update
 %if CONTHIST
     mov edi, [rbp+rbx*4+L_QUIETS]
@@ -6307,6 +6431,9 @@ search:
     je .b2bc
     mov edi, [rbp+L_BESTMV]
     mov esi, [rbp+L_BONUS]
+%if PAWN_HIST
+    call ph_update
+%endif
     call hist_update
     mov edi, [rbp+L_BESTMV]
     mov esi, [rbp+L_TMP2]
@@ -6341,6 +6468,9 @@ search:
     je .b2bn
     mov esi, [rbp+L_BONUS]
     neg esi
+%if PAWN_HIST
+    call ph_update
+%endif
     call hist_update
     mov edi, [rbp+rbx*4+L_QUIETS]
     mov esi, [rbp+L_TMP2]
