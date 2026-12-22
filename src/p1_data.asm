@@ -1117,6 +1117,34 @@ section .bss  align=64
 %error "PHVERIFY is a Linux test build"
 %endif
 %endif
+; ---- ORD_CHK (default 0; needs the bitboard build BB 1): a quiet move that gives direct check is ordered ORD_CHK higher (a score added to
+; ----   2 * histtab + the continuation rows, so the check stays a quiet move for LMR_HIST and CH_PRUNE).  Direct check: the moved pawn,
+; ----   knight, bishop, rook or queen attacks the enemy king from its destination (not a discovered check, not castling).  score_moves takes
+; ----   the check squares of the node once per scoring (qc_cur: from the enemy king square with the occupancy); a node in check gets none.
+; ----   ORD_CHKSEE 1: only a check whose SEE is at least -ORD_CHKM cp (see_ge runs for the checks alone).
+%ifndef ORD_CHK
+%define ORD_CHK 0
+%endif
+%ifndef ORD_CHKSEE
+%define ORD_CHKSEE 1
+%endif
+%ifndef ORD_CHKM
+%define ORD_CHKM 36
+%endif
+%if ORD_CHK < 0 || ORD_CHK > 32000
+%error "ORD_CHK must be 0 .. 32000"
+%endif
+; ---- -DQCVERIFY (test build, ORD_CHK > 0): every check square answer of score_moves is checked in unit 0 against the mailbox (the moved
+; ----   piece on its destination, the origin empty, attacks the enemy king; none when the side to move is in check), else exit 42
+; ----   (tests/t_ordchk.py).
+%ifdef QCVERIFY
+%if ORD_CHK == 0
+%error "QCVERIFY needs ORD_CHK > 0"
+%endif
+%ifdef WIN
+%error "QCVERIFY is a Linux test build"
+%endif
+%endif
 %ifndef EDH_M
 %define EDH_M 4
 %endif
@@ -1199,6 +1227,11 @@ section .bss  align=64
 %define CORR_CC 0
 %undef PAWN_HIST
 %define PAWN_HIST 0             ; ph_cur hashes the pawn bitboards
+%if ORD_CHK
+%error "ORD_CHK needs the bitboard build (BB 1)"
+%endif
+%undef ORD_CHK
+%define ORD_CHK 0
 %undef CORR_NT
 %define CORR_NT 1
 %undef EVPRE
@@ -1266,17 +1299,17 @@ section .bss  align=64
 %define ORD_BADHI  (ORD_BAD + ORD_MVVHI + ORD_CAPH)
 %define ORD_BADLIM (-200000)        ; SEE_BADLAST 1: a score of at most this is a bad capture
 %if CONTHIST && PAWN_HIST
-%define ORD_QMAX   (5 * HIST_LIM)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2) + phtab|
-%define ORD_QBAND  81000
-%define ORD_UNDER  (-90000)
+%define ORD_QMAX   (5 * HIST_LIM + ORD_CHK)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2) + phtab (+ ORD_CHK)|
+%define ORD_QBAND  (81000 + ORD_CHK)
+%define ORD_UNDER  (-90000 - ORD_CHK)
 %elif CONTHIST
-%define ORD_QMAX   (4 * HIST_LIM)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2)|
-%define ORD_QBAND  65000            ; |score| < ORD_QBAND: a quiet move ordered by its history
-%define ORD_UNDER  (-70000)         ; an under-promotion
+%define ORD_QMAX   (4 * HIST_LIM + ORD_CHK)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2) (+ ORD_CHK)|
+%define ORD_QBAND  (65000 + ORD_CHK)          ; |score| < ORD_QBAND: a quiet move ordered by its history
+%define ORD_UNDER  (-70000 - ORD_CHK)         ; an under-promotion
 %else
-%define ORD_QMAX   HIST_LIM         ; |quiet score| = |histtab|
-%define ORD_QBAND  20000
-%define ORD_UNDER  (-50000)
+%define ORD_QMAX   (HIST_LIM + ORD_CHK)       ; |quiet score| = |histtab (+ ORD_CHK)|
+%define ORD_QBAND  (20000 + ORD_CHK)
+%define ORD_UNDER  (-50000 - ORD_CHK)
 %endif
 %if ORD_QMAX >= ORD_QBAND || ORD_UNDER >= -ORD_QBAND
 %error "move ordering: a quiet score can leave the band of LMR_HIST and CH_PRUNE, or an under-promotion can enter it"
@@ -1798,6 +1831,10 @@ qtm:        resq MAXPLY             ; QT_HIST: attack set of the side not to mov
 qtk:        resq MAXPLY             ; ... and the position key it belongs to
 qtcur:      resq 1                  ; score_moves: the attack set of the node being scored
 qtsm:       resq 1                  ; score_moves: 1 once qtcur holds it (dword)
+%endif
+%if ORD_CHK
+qcsq:       resq 8                  ; score_moves: [type] = the squares from which a piece of that type of the side to move gives direct check
+qcsm:       resq 1                  ; score_moves: 1 once qcsq holds them (dword)
 %endif
 %if CAPHIST
 alignb 64

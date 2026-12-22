@@ -68,6 +68,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor
   divides by 24 with a multiply.
   On a Ryzen: −2.0 % time at depth 12 (`tests/bench_ab.py`, 21 alternating runs, middle half of the ratios 0.978 .. 0.986).
+- `ORD_CHK` (off; candidates `X48_QCHK8`, `X49_QCHK16`, `X50_QCHK8N`): a quiet move that gives direct check is ordered `ORD_CHK`
+  higher, with `ORD_CHKSEE` (1) only when its SEE is at least −`ORD_CHKM` (36) cp. The check squares come from the enemy king square
+  with the occupancy, once per scoring (`qc_cur`); a node in check gets none. The bonus joins the quiet score, so `ORD_QMAX`,
+  `ORD_QBAND` and `ORD_UNDER` move by `ORD_CHK` and the move stays a quiet move for `LMR_HIST` and `CH_PRUNE`. The default build is
+  unchanged. Test build `-DQCVERIFY` (every check square against the mailbox) and `tests/t_ordchk.py` (also in
+  `tools/ci_invariants.sh`, search part).
 - `PAWN_HIST` (off; candidate `X46_PAWNHIST`): quiet history by pawn structure. One table per thread unit, [bucket][piece][to] with
   2^`PH_BITS` (9) buckets from a hash of both pawn bitboards; its entry joins the ordering score of a quiet move (`ORD_QMAX` 80,000,
   `ORD_QBAND` 81,000, `ORD_UNDER` −90,000 with it) and gets the bonus and malus of the butterfly history wherever that one gets a quiet

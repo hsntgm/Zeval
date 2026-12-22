@@ -968,6 +968,188 @@ ph_v:
 %endif
 %endif
 %endif
+%if ORD_CHK
+; qc_cur: qcsq[type] = the squares from which a pawn, knight, bishop, rook or queen (type 1 .. 5) of the side to move attacks the enemy king,
+; with the occupancy of the board: a quiet move to such a square gives direct check (the moving piece cannot block its own line: the king
+; of the side not to move is not in check).  All 0 when the side to move is in check.  qcsq[0], [6], [7] stay 0.  Keeps every register.
+qc_cur:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    mov esi, [stm]
+    mov eax, esi
+    shr eax, 1
+    mov edi, [ksq+rax]              ; own king (0x88)
+%if QT_HIST
+    call qt_cur                     ; rax = the attack set of the side not to move (kept per ply; score_moves needs it next anyway)
+    mov ecx, edi
+    and ecx, 7
+    add ecx, edi
+    shr ecx, 1
+    bt rax, rcx
+    jc .chk
+%else
+    xor esi, 8
+    call attacked                   ; by the side not to move?
+    test eax, eax
+    jnz .chk
+    mov esi, [stm]
+%endif
+    mov eax, esi
+    xor eax, 8
+    shr eax, 1
+    mov edi, [ksq+rax]              ; enemy king (0x88)
+    mov eax, edi
+    and eax, 7
+    add edi, eax
+    shr edi, 1                      ; 0..63
+    shl esi, 6                      ; patt_to[side to move]: where its pawn attacks the square
+    mov rax, [patt_to+rsi+rdi*8]
+    mov [qcsq+8], rax
+    mov rax, [knight_att+rdi*8]
+    mov [qcsq+16], rax
+    mov r10, [bbc]
+    or r10, [bbc+8]                 ; occupancy of both colours
+    shl edi, 5                      ; record offset of the square
+    mov rax, r10
+    and rax, [btab+rdi]
+    imul rax, [btab+rdi+8]
+    mov ecx, [btab+rdi+24]
+    shr rax, cl
+    mov rdx, [btab+rdi+16]
+    mov r8, [rdx+rax*8]
+    mov [qcsq+24], r8
+    mov rax, r10
+    and rax, [rtab+rdi]
+    imul rax, [rtab+rdi+8]
+    mov ecx, [rtab+rdi+24]
+    shr rax, cl
+    mov rdx, [rtab+rdi+16]
+    mov rax, [rdx+rax*8]
+    mov [qcsq+32], rax
+    or rax, r8
+    mov [qcsq+40], rax
+    jmp .out
+.chk:
+    xor eax, eax
+    mov [qcsq+8], rax
+    mov [qcsq+16], rax
+    mov [qcsq+24], rax
+    mov [qcsq+32], rax
+    mov [qcsq+40], rax
+.out:
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+%ifdef QCVERIFY
+%if UNIT == 0
+; qc_v (test build, unit 0): edi = -1 / 0, the answer of qcsq for the quiet move of the piece of type ebp from ecx to edx (0x88).  The mailbox
+; must give the same: 0 when the side to move is in check (attacked_88), else whether the piece standing on the destination, with the origin
+; empty, attacks the enemy king (pawn and knight offsets, rays for the sliders).  Else exit 42.  Keeps every register.
+qc_v:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push rbx
+    push rcx
+    push rdx
+    mov esi, [stm]
+    mov eax, esi
+    shr eax, 1
+    mov edi, [ksq+rax]
+    xor esi, 8
+    call attacked_88
+    pop rdx
+    pop rcx
+    xor ebx, ebx                    ; the answer of the mailbox
+    test eax, eax
+    jnz .cmp
+    mov esi, [stm]
+    mov eax, esi
+    xor eax, 8
+    shr eax, 1
+    mov r8d, [ksq+rax]              ; enemy king (0x88)
+    cmp ebp, 1
+    jne .nopw
+    lea eax, [rdx+15]               ; a white pawn attacks to + 15 and to + 17, a black one to - 15 and to - 17
+    lea r9d, [rdx+17]
+    test esi, esi
+    jz .pw
+    lea eax, [rdx-15]
+    lea r9d, [rdx-17]
+.pw:cmp eax, r8d
+    je .yes
+    cmp r9d, r8d
+    je .yes
+    jmp .cmp
+.nopw:
+    cmp ebp, 6
+    je .cmp                         ; a king move gives no direct check
+    mov r9, [ptab+rbp*8]            ; offsets of the type
+    mov r10d, [pcnt+rbp*4]
+    xor r11d, r11d
+.dir:
+    movsx eax, byte [r9+r11]
+    mov esi, edx
+.ray:
+    add esi, eax
+    test esi, 0x88
+    jnz .ndir
+    cmp esi, r8d
+    je .yes
+    cmp ebp, 2
+    je .ndir                        ; a knight: one step
+    cmp esi, ecx
+    je .ray                         ; the origin is empty after the move
+    cmp byte [board+rsi], 0
+    je .ray
+.ndir:
+    inc r11d
+    cmp r11d, r10d
+    jb .dir
+    jmp .cmp
+.yes:
+    mov ebx, -1
+.cmp:
+    cmp ebx, [rsp+8*5]              ; the pushed edi (the caller's answer, -1 / 0)
+    jne .bad
+    pop rbx
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 42                     ; QCVERIFY: a check square of score_moves differs from the mailbox
+    syscall
+%endif
+%endif
+%endif
 ; ============================================================
 ; move ordering helpers
 ; ============================================================
@@ -1057,6 +1239,9 @@ score_moves:
 %endif
 %if PAWN_HIST
     mov dword [phsm], 0             ; the pawn history bucket too
+%endif
+%if ORD_CHK
+    mov dword [qcsm], 0             ; and the check squares
 %endif
 %if CONTHIST
     mov r14, [chp+rax*8+8]          ; row of the previous move (ply - 1)
@@ -1252,6 +1437,29 @@ score_moves:
     mov dword [r9+rbx*4], ORD_KILL2
     jmp .next
 .hist:
+%if ORD_CHK
+    cmp dword [qcsm], 0             ; ecx = from, edx = to (0x88), ebp = type of the moved piece
+    jne .qch
+    call qc_cur                     ; the check squares of this node (keeps every register)
+    mov dword [qcsm], 1
+.qch:
+    mov eax, edx
+    and eax, 7
+    add eax, edx
+    shr eax, 1                      ; to, 0..63
+    mov rdi, [qcsq+rbp*8]
+    bt rdi, rax                     ; CF: the move gives direct check
+%ifdef QCVERIFY
+%if UNIT == 0
+    sbb edi, edi
+    call qc_v
+    bt edi, 0
+%endif
+%endif
+    mov dword [r9+rbx*4], 0         ; the check bonus of the move, added to its score below
+    jc .qcy
+.qcn:
+%endif
 %if PAWN_HIST
     cmp dword [phsm], 0
     jne .phh
@@ -1312,10 +1520,37 @@ score_moves:
     add eax, eax                    ; 2 * history + the two continuation values: within +-ORD_QMAX (p1_data.asm)
     add eax, esi
 %endif
+%if ORD_CHK
+    add eax, [r9+rbx*4]             ; + ORD_CHK for a direct check
+%endif
     mov [r9+rbx*4], eax
 .next:
     inc ebx
     jmp .l
+%if ORD_CHK
+.qcy:
+%if ORD_CHKSEE
+    push rcx                        ; a direct check: the bonus only when its SEE is at least -ORD_CHKM
+    push rdx
+    push r8
+    push r9
+    push r10
+    push r11
+    mov edi, [r8+rbx*4]
+    mov esi, -ORD_CHKM
+    call see_ge                     ; (keeps rbx, rbp)
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test eax, eax
+    jz .qcn
+%endif
+    mov dword [r9+rbx*4], ORD_CHK
+    jmp .qcn
+%endif
 %ifdef PHVERIFY
 .phvf:
     mov eax, 231                    ; exit_group

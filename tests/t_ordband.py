@@ -41,7 +41,7 @@ def assemble(flags, patch=None):
         shutil.rmtree(tmp, ignore_errors=True)
 
 STATIC = [   # (name, flags, patch, text the error must contain)
-    ("a quiet score larger than the band",       [], ("p1_data.asm", r"%define ORD_QMAX   \(4 \* HIST_LIM\)", "%define ORD_QMAX   (5 * HIST_LIM)"),
+    ("a quiet score larger than the band",       [], ("p1_data.asm", r"%define ORD_QMAX   \(4 \* HIST_LIM \+ ORD_CHK\)", "%define ORD_QMAX   (5 * HIST_LIM + ORD_CHK)"),
                                                   "band of LMR_HIST"),
     ("bad captures above ORD_BADLIM",            [], ("p1_data.asm", r"%define ORD_BAD    \(-0x40000\)", "%define ORD_BAD    (-0x30000)"),
                                                   "above ORD_BADLIM"),
