@@ -336,11 +336,42 @@ clear_tables:
     mov ecx, (768*768*2)/8
     xor eax, eax
     rep stosq
+%if CORR_CC
+    mov rax, [unit_tab+rbx*8]       ; its continuation correction table (with CH_SHARED a helper is marked for this table alone)
+    lea rdi, [rax + (cctab - tlb_0)]
+    mov ecx, (768*768*2)/8
+    xor eax, eax
+    rep stosq
+%endif
 .chn:inc ebx
     cmp ebx, NUNITS
     jb .ch
     mov dword [chdirty], 0
     pop rbx
+%endif
+%ifdef CCVERIFY
+    push rbx                    ; test build: every unit's continuation correction table must be 0 now, also of a unit not marked in chdirty
+    push rsi
+    xor ebx, ebx
+.cvu:mov rax, [unit_tab+rbx*8]
+    lea rsi, [rax + (cctab - tlb_0)]
+    mov ecx, (768*768*2)/8
+.cvq:cmp qword [rsi], 0
+    jne .cvbad
+    add rsi, 8
+    dec ecx
+    jnz .cvq
+    inc ebx
+    cmp ebx, NUNITS
+    jb .cvu
+    pop rsi
+    pop rbx
+    jmp .cvok
+.cvbad:
+    mov eax, 231                ; exit_group
+    mov edi, 37
+    syscall
+.cvok:
 %endif
 %if NUNITS > 1
     push rbx                    ; the helper units: their history and killers are cleared too (same layout in every unit)

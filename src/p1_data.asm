@@ -553,6 +553,17 @@ section .bss  align=64
 %else
 %define CORR_NT 1
 %endif
+; ---- CORR_CC (default 0; needs EV_CORR and CONTHIST; 0 with BB 0): continuation correction.  One table per unit, cctab[768][768] int16 (1/256 cp,
+; ----   1.2 MB), laid out as chtab: the row is (piece, to) of an earlier move of the path, the column (piece, to) of the last move; the rows come
+; ----   from chp, so a missing move (a null move, a ply before the root) leaves the pair out.  Bit 0 = the pair (move of ply - 2, move of ply - 1),
+; ----   bit 1 = (move of ply - 4, move of ply - 1).  The entries join the sum of the other tables (at most CORR_TOT cp) and learn the same error at
+; ----   the rate 2^-CORR_RSX, within +-CORR_LIMIT.  A make prefetches the entries of its child (cc_pf).  Candidates E39 .. E41.
+%ifndef CORR_CC
+%define CORR_CC 0
+%endif
+%if CORR_CC < 0 || CORR_CC > 3
+%error "CORR_CC must be 0 .. 3 (bit 0 the pair of plies 2 and 1, bit 1 the pair of plies 4 and 1)"
+%endif
 %ifdef DEV8SEARCH            ; reference search: the 16 switches of that group are 0 unless given explicitly with -D
 %ifndef CONTHIST
 %define CONTHIST 0           ; no continuation history in the reference search
@@ -1151,6 +1162,8 @@ section .bss  align=64
 %define EV_CORR 0               ; corr_ptr hashes the pawn bitboards
 %undef CORR_X
 %define CORR_X 0
+%undef CORR_CC
+%define CORR_CC 0
 %undef CORR_NT
 %define CORR_NT 1
 %undef EVPRE
@@ -1163,6 +1176,19 @@ section .bss  align=64
 %define TTFIRST 0               ; tt_pseudo works on the bitboards
 %undef STAGED
 %define STAGED 0
+%endif
+%if CORR_CC && (EV_CORR == 0 || CONTHIST == 0)
+%error "CORR_CC needs EV_CORR (the correction sum) and CONTHIST (the rows of chp)"
+%undef CORR_CC
+%define CORR_CC 0               ; (no second error from the code that needs them)
+%endif
+%ifdef CCVERIFY
+%if CORR_CC == 0 || CYCLE == 0
+%error "CCVERIFY needs CORR_CC (something to check) and CYCLE (a null move leaves move 0 in ustack)"
+%endif
+%ifdef WIN
+%error "CCVERIFY is a Linux test build"
+%endif
 %endif
 %assign SEEQDEF 0               ; SEE_PQD: after the BB 0 override of PREPRUNE
 %if SEE_PQ == 2 && SEE_PQD && PREPRUNE
@@ -1680,6 +1706,9 @@ corrtab:    resw (2 << CORR_BITS) * CORR_NT   ; correction history of this unit 
 alignb 64
 %endif
 %if CONTHIST
+%if CORR_CC & 2
+chpm:       resq 1                  ; CORR_CC bit 1: chp[-1] (chdummy), the move of ply - 4 at ply 1 (at ply 0 the last move is missing)
+%endif
 chp:        resq MAXPLY+4           ; chp[ply + 2] = row of chtab of the move made at ply on the current path (CONTHIST)
 %if B2_TTH || B2_PRM
 b2mv:       resd MAXPLY+8           ; B2: [p + 2] = the move made at ply p on the current path (0 = a null move or a ProbCut capture)
@@ -1690,6 +1719,10 @@ alignb 64
 chtab:      resw 768*768            ; continuation history [prev piece * 64 + prev to][piece * 64 + to], piece 0..11 (CONTHIST)
 chdummy:    resw 768                ; the row of "no previous move" (plies -2 / -1, after a null move): stays 0, never updated
 alignb 64
+%if CORR_CC
+cctab:      resw 768*768            ; continuation correction [earlier piece * 64 + to][last piece * 64 + to] (CORR_CC), 1/256 cp
+alignb 64
+%endif
 %endif
 tlb_end:
 

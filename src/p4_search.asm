@@ -1992,9 +1992,10 @@ cap_update:
     pop rdx
 %endif
 %endmacro
-; CORRUPD ptr, rate: the entry of the table that the routine %1 points to moves towards the error: [rsp] = (best - eval) * min(depth, 8); bonus =
-; clamp(error << (5 - %2), +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, within +-CORR_LIMIT.  clobbers eax, ecx, edx, esi, rdi
-%macro CORRUPD 2
+; CORRUPD ptr, rate[, 1]: the entry of the table that the routine %1 points to moves towards the error: [rsp] = (best - eval) * min(depth, 8); bonus =
+; clamp(error << (5 - %2), +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, within +-CORR_LIMIT.  With a third argument the routine
+; may return rdi = 0 (no entry): nothing is updated.  clobbers eax, ecx, edx, esi, rdi
+%macro CORRUPD 2-3
     mov edx, [rsp]
 %if %2 < 5
     shl edx, 5 - %2                 ; in 1/256 cp: at depth 8, 2^-rate of the error
@@ -2006,6 +2007,10 @@ cap_update:
     cmp edx, eax
     cmovl edx, eax                  ; bonus
     call %1
+%if %0 > 2
+    test rdi, rdi
+    jz %%z
+%endif
     movsx esi, word [rdi]
     mov eax, edx
     neg eax
@@ -2021,14 +2026,18 @@ cap_update:
     cmp esi, eax
     cmovl esi, eax
     mov [rdi], si
+%if %0 > 2
+%%z:
+%endif
 %endmacro
 %endif
-; EVADJ: eax = static eval -> the eval the search uses (EV_CORR: + pawn correction history, EV_R50: fifty-move fade).  clobbers rcx, rdx, rsi
+; EVADJ: eax = static eval -> the eval the search uses (EV_CORR: + the correction history of EV_CORR, CORR_X and CORR_CC; EV_R50: fifty-move
+; fade).  clobbers rcx, rdx, rsi
 %macro EVADJ 0
 %if EV_CORR
     push rdi
     call corr_ptr
-%if CORR_X
+%if CORR_X || CORR_CC
     movsx esi, word [rdi]           ; the entries add up (1/256 cp)
 %if CORR_X & 1
     call corr_ptr_m
@@ -2042,6 +2051,22 @@ cap_update:
     call corr_ptr_b
     movsx ecx, word [rdi]
     add esi, ecx
+%endif
+%if CORR_CC & 1
+    call cc_ptr2                    ; 0: a move of the pair is missing
+    test rdi, rdi
+    jz %%cc2
+    movsx ecx, word [rdi]
+    add esi, ecx
+%%cc2:
+%endif
+%if CORR_CC & 2
+    call cc_ptr4
+    test rdi, rdi
+    jz %%cc4
+    movsx ecx, word [rdi]
+    add esi, ecx
+%%cc4:
 %endif
     mov ecx, CORR_TOT * 256
     cmp esi, ecx
@@ -2140,6 +2165,140 @@ corr_ptr_b:
     imul rdi, rcx
     CORRHASH 3
     ret
+%endif
+%endif
+%if CORR_CC
+; CCREL reg: reg -= the start of the table that the rows of chp point into (a CH_SHARED helper: the main thread's chtab)
+%macro CCREL 1
+%if HELPER && CH_SHARED
+    sub %1, [chbase]
+%else
+    sub %1, chtab
+%endif
+%endmacro
+; CCPTR ofs, k: rdi = the entry of cctab for the pair (the move whose row is [chp + ply * 8 + ofs], the last move, row chp[ply + 1]); 0 when
+; either row is chdummy.  The column is the index of the last move's row: (row - start) / 1536 = ((row - start) >> 9) / 3, and
+; (3c * 43691) >> 16 = 2c (the byte offset of column c) for every c < 65536.  k: the pair for CCVERIFY.  clobbers rcx
+%macro CCPTR 2
+    mov ecx, [ply]
+    mov rdi, [chp+rcx*8+8]          ; the row of the last move
+    cmp rdi, chdummy
+    je %%z
+    mov rcx, [chp+rcx*8+(%1)]       ; the row of the earlier move
+    cmp rcx, chdummy
+    je %%z
+    CCREL rdi
+    shr edi, 9
+    imul edi, edi, 43691
+    shr edi, 16                     ; 2 * column
+    CCREL rcx                       ; row * 1536
+    lea rdi, [rcx+rdi+cctab]
+%ifdef CCVERIFY
+    jmp %%v
+%else
+    ret
+%endif
+%%z:xor edi, edi
+%ifdef CCVERIFY
+%%v:push rsi
+    mov esi, %2
+    call cc_v
+    pop rsi
+%endif
+    ret
+%endmacro
+%if CORR_CC & 1
+cc_ptr2:                            ; the pair (move of ply - 2, move of ply - 1)
+    CCPTR 0, 2
+%endif
+%if CORR_CC & 2
+cc_ptr4:                            ; the pair (move of ply - 4, move of ply - 1): chp[ply - 2], at ply 1 chpm
+    CCPTR -16, 4
+%endif
+; cc_pf(rax = the row just stored in chp[ply + 2], ecx = ply): prefetch the entries that the child's EVADJ will read (the table is 1.2 MB,
+; most reads would miss the cache).  A hint only: the search is the same without it.  Keeps rax; clobbers rcx, rdx
+cc_pf:
+    mov rdx, rax
+    CCREL rdx
+    shr edx, 9
+    imul edx, edx, 43691
+    shr edx, 16                     ; 2 * column: this move is the child's last move
+%if CORR_CC & 1
+    mov rcx, [chp+rcx*8+8]          ; the child's move of ply - 2 = this node's last move
+    cmp rcx, chdummy
+    je .p4
+    CCREL rcx
+    prefetcht0 [cctab+rcx+rdx]
+.p4:
+%endif
+%if CORR_CC & 2
+    mov ecx, [ply]
+    mov rcx, [chp+rcx*8-8]          ; the child's move of ply - 4: chp[ply - 1] (chpm at ply 0)
+    cmp rcx, chdummy
+    je .r
+    CCREL rcx
+    prefetcht0 [cctab+rcx+rdx]
+.r:
+%endif
+    ret
+%ifdef CCVERIFY
+; cc_v (test build): rdi = what CCPTR found for the pair of plies esi (2 or 4) and 1.  Rebuilt from ustack, independently of chp: 0 when the
+; node is less than esi plies from the root or either move is a null move (move 0, CYCLE); else cctab + index(move of ply - esi) * 1536 +
+; index(last move) * 2, index = piece index * 64 + to (0 .. 63), the mover from ustack +28, to from the move at +16.  A difference: exit 36.
+; Keeps every register.
+cc_v:
+    push rax
+    push rcx
+    push rdx
+    push r8
+    push r9
+    xor r9d, r9d                    ; the expected entry
+    cmp [ply], esi
+    jl .cmp
+    mov eax, [gply]
+    lea ecx, [rax-1]
+    shl ecx, 5                      ; the ustack offset of the last move
+    sub eax, esi
+    shl eax, 5                      ; ... of the move esi plies back
+    movzx edx, word [ustack+rcx+16]
+    test edx, edx
+    jz .cmp                         ; a null move
+    movzx r8d, word [ustack+rax+16]
+    test r8d, r8d
+    jz .cmp
+    shr edx, 7
+    and edx, 127
+    mov r9d, edx
+    and r9d, 7
+    add edx, r9d
+    shr edx, 1                      ; to of the last move, 0 .. 63
+    movzx r9d, byte [ustack+rcx+28]
+    movzx r9d, word [ch_pofs+r9*2]
+    add edx, r9d                    ; its index
+    shr r8d, 7
+    and r8d, 127
+    mov r9d, r8d
+    and r9d, 7
+    add r8d, r9d
+    shr r8d, 1
+    movzx r9d, byte [ustack+rax+28]
+    movzx r9d, word [ch_pofs+r9*2]
+    add r8d, r9d                    ; the index of the earlier move
+    imul r8d, r8d, 1536
+    lea r9, [cctab+r8+rdx*2]
+.cmp:
+    cmp r9, rdi
+    jne .bad
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 36
+    syscall
 %endif
 %endif
 %endif
@@ -2519,6 +2678,9 @@ qsearch:
     call ch_row
     mov ecx, [ply]
     mov [chp+rcx*8+16], rax
+%if CORR_CC
+    call cc_pf
+%endif
 %endif
 %if EVPRE
     cmp dword [rbp+Q_INCHK], 0
@@ -4835,6 +4997,9 @@ search:
     call ch_row
     mov ecx, [ply]
     mov [chp+rcx*8+16], rax
+%if CORR_CC
+    call cc_pf
+%endif
 %endif
 %if B2_TTH || B2_PRM
     mov ecx, [ply]
@@ -6168,7 +6333,7 @@ search:
     cmp esi, eax
     cmovg esi, eax
     imul edx, esi                   ; (best - eval) * min(depth, 8)
-%if CORR_X
+%if CORR_X || CORR_CC
     push rdi
     push rdx                        ; (best - eval) * min(depth, 8), for every table
     CORRUPD corr_ptr, CORR_RS
@@ -6178,6 +6343,12 @@ search:
 %if CORR_X & 2
     CORRUPD corr_ptr_w, CORR_RSX
     CORRUPD corr_ptr_b, CORR_RSX
+%endif
+%if CORR_CC & 1
+    CORRUPD cc_ptr2, CORR_RSX, 1    ; no entry when a move of the pair is missing
+%endif
+%if CORR_CC & 2
+    CORRUPD cc_ptr4, CORR_RSX, 1
 %endif
     pop rdx
     pop rdi
@@ -6995,6 +7166,9 @@ think:
 %if CONTHIST
     mov qword [chp], chdummy        ; plies -2 and -1: no previous move
     mov qword [chp+8], chdummy
+%if CORR_CC & 2
+    mov qword [chp-8], chdummy      ; CORR_CC: ply -3 (chpm)
+%endif
 %if HELPER == 0
     lock or dword [chdirty], 1 << UNIT  ; this unit writes its chtab (ucinewgame clears it); SMP helpers are marked by smp_start.  lock: in the
                                     ; UNITTEST builds all units run think at the same time (a plain or could lose bits: tests/t_units_conc)

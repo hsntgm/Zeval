@@ -183,6 +183,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `EV_R50` | 0 | Eval fades towards 0 with the fifty-move counter: eval · (1 − halfmove / `EV_R50C`) (E16) | Retest | screening only: −5.2 ± 39 (200, 20 ms) |
 | `EV_CORR` | 1 | Pawn-structure correction history added to the eval (E17): per thread unit and side to move, an entry per pawn structure learns the difference between the search result and the static eval at the end of a node; eval + the entry (at most `CORR_CAP` cp). One update at depth 8 moves the entry by 2^−`CORR_RS` of the error. Off without `BB` | Default (`CORR_RS` 3) | about +10 Elo: SPRT [0, 4] at 10+0.1 H1 in two runs (+14.4 ± 8.0, 2034 games; +12.1 ± 7.2, 2534). An earlier form (an index in which pawns cancelled, a learning rate 8 times higher) gave −13.2 ± 16.4. `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower |
 | `CORR_X` | 3 | More correction tables next to the pawn table (needs `EV_CORR`; off with `BB` 0): bit 0 the knights and bishops of both sides, bit 1 the other pieces of White and of Black (two tables); each [side to move][2^`CORR_BITS`], indexed by a hash of those pieces. The entries add up (at most `CORR_TOT` cp); every table learns the same error at the rate 2^−`CORR_RSX` | Default (3) | about +10 Elo: SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152). `E37_NOCORRX` turns them off; `E35`, `E36` (one kind of table) and `E38` no game result |
+| `CORR_CC` | 0 | Continuation correction (needs `EV_CORR` and `CONTHIST`; off with `BB` 0): one table per thread unit, [earlier move][last move] by (piece, to) of each move, laid out as the continuation history and indexed from its rows; bit 0 the pair (move of ply − 2, move of ply − 1), bit 1 (move of ply − 4, move of ply − 1). A pair with a missing move (a null move, a ply before the root) is left out. The entries join the sum of the other tables (at most `CORR_TOT` cp) and learn the same error at the rate 2^−`CORR_RSX`; a make prefetches the entries of its child | Candidate | candidates `E39_CC2` (bit 0), `E40_CC24` (both), `E41_CC24T64` (both, `CORR_TOT` 64); no game result. Self-play, 24 games at 200,000 nodes per move: the sum of the tables exceeds `CORR_TOT` 32 at 12 % of the corrections without `CORR_CC`, at 22 % with `CORR_CC` 3. On a tree without updates the reads and updates cost +3.6 % time without the prefetch, no measurable time with it (`tests/bench_ab.py`, 25 runs) |
 
 **Endgame tablebases**
 
@@ -249,8 +250,8 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
 | `CORR_RS` | 3 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
 | `CORR_CAP` | 16 | – | `EV_CORR`: largest correction in cp (1 .. 127) |
-| `CORR_RSX` | 4 | – | `CORR_X`: learning rate 2^−`CORR_RSX` of the other tables (0 .. 5) |
-| `CORR_TOT` | 32 | – | `CORR_X`: largest sum of all entries in cp |
+| `CORR_RSX` | 4 | – | `CORR_X`, `CORR_CC`: learning rate 2^−`CORR_RSX` of the tables other than the pawn table (0 .. 5) |
+| `CORR_TOT` | 32 | – | `CORR_X`, `CORR_CC`: largest sum of all entries in cp |
 
 The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
 iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
@@ -455,6 +456,9 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E36 | `CORR_X` 2 | Only the correction tables of the other pieces of White and of Black | 0 | Retest | no game result |
 | E37 | `CORR_X` 3 | All three tables | 1 | Default | about +10: SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152); ablation `E37_NOCORRX` |
 | E38 | `CORR_CAP` 24, `CORR_TOT` 48 | All three tables with larger limits (`CORR_CAP` also bounds the pawn table) | 0 | Retest | no game result |
+| E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Candidate | no game result |
+| E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1 | 0 | Candidate | no game result |
+| E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 0 | Candidate | no game result |
 
 The other numbers are not evaluation switches:
 
@@ -565,6 +569,7 @@ difference. Most of these are Linux builds.
 | `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
 | `QTVERIFY` | `QT_HIST`: every attack set from the cache is rebuilt and compared, in unit 0 also against the mailbox on every square (exit 32); `LMR_HIST` and `EVALDIFF_HIST` find the attack set of their node in the cache (exit 33); the history index of a move against the mailbox and the move code (exit 34) | `tests/t_qthist.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |
+| `CCVERIFY` | `CORR_CC`: every entry that the eval correction reads and the end of a node updates, rebuilt from the undo stack instead of the rows of the continuation history (exit 36); after every clear of the tables the table of every unit is 0 (exit 37); needs `CORR_CC` and `CYCLE` | `tests/t_ccorr.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
 | `CUTVERIFY` | cutNode is 0 / 1 and never set at a PV node (exit 7) | manual |
@@ -633,6 +638,7 @@ subtract two readings.
 | Quiet history by threats (`QT_HIST`): the attack set, its cache, the history index | `QTVERIFY` (`tests/t_qthist.py`, also `--selftest`) | exit codes 32 / 33 / 34 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
+| Continuation correction (`CORR_CC`): the rows, the column, the entry, the clear | `CCVERIFY` (`tests/t_ccorr.py`, also `--selftest`) | exit code 36 / 37; a search after `ucinewgame` that differs from a fresh one |
 | TT move before generation, staged picking, `tt_pseudo` | `TTFVERIFY`, `STAGEVERIFY`, `STGFUZZ` (`tests/t_ttfirst.py`, `tests/t_staged.py`, both with `--selftest`) | exit codes 12 / 13 (the validator), 15 / 16 (a move missing or picked twice) |
 | Passing of the in-check state (null move, evasions, quiescence) | `INCHKVERIFY` | exit codes 4 / 5 |
 | cutNode logic (`LMR_CUT`, `NMP_CUT`, `TTCUT_COND`, IIR, ProbCut) | `CUTVERIFY` | exit code 7 |
