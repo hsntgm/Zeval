@@ -457,7 +457,7 @@ section .bss  align=64
 ; ----                score < best + LMR_SHALM -> 1 ply shallower than the unreduced depth
 ; ---- Continuation history (CONTHIST 1): every unit keeps chtab[prev piece][prev to][piece][to] (12 x 64 rows of 12 x 64 int16, 1.2 MB).  chp[ply + 2]
 ; ----   = the row of the move made at ply on the current path (search, null move: chdummy, qsearch; plies -2 and -1: chdummy).  A quiet move is
-; ----   ordered by 2 * histtab + row(ply - 1)[piece][to] + row(ply - 2)[piece][to] (+-64000; under-promotions -70000); a quiet cutoff gives the
+; ----   ordered by 2 * histtab + row(ply - 1)[piece][to] + row(ply - 2)[piece][to] (within +-ORD_QMAX, see the move ordering scores); a quiet cutoff gives the
 ; ----   bonus of the history to both rows and the malus to the rows of the quiet moves searched before it (same gravity and +-16000 bounds;
 ; ----   chdummy is never updated).  LMR_HIST: CH_LMR 0 histtab against +-LMR_HT as before, CH_LMR 1 the ordering score against +-LMR_HTC.
 ; ----   ucinewgame clears the rows of the units that searched since the last clear.
@@ -1190,6 +1190,71 @@ section .bss  align=64
 %error "CCVERIFY is a Linux test build"
 %endif
 %endif
+; ---- Move ordering scores (score_moves): the classes and their bounds.  The readers of a class take its bounds from here: LMR_HIST finds the
+; ----   quiet moves and CH_PRUNE tells them from the killers by ORD_QBAND, LMR_BADCAP and ORDSTAT find the bad captures by ORD_BADLIM, ORDSTAT the
+; ----   good captures by ORD_GOODLO, the staged picker keeps the moves scored ORD_KILL1 or more in stage 2.  The checks below stop a build whose
+; ----   classes overlap (a new term in the quiet score raises ORD_QMAX).  From the top: TT move, queen promotion, good captures, killers, [bad
+; ----   captures without SEE_BADLAST], quiet moves, under-promotions, bad captures.
+%define HIST_LIM   16000            ; bound of histtab and of the continuation rows (gravity 2^14)
+%define PV_P       100              ; piece values of pvalue (MVV-LVA, SEE, delta pruning)
+%define PV_N       320
+%define PV_B       330
+%define PV_R       500
+%define PV_Q       900
+%define ORD_TT     0x40000000       ; the TT move, the unique maximum
+%define ORD_QPROMO 0x1100000        ; a queen promotion that captures nothing
+%define ORD_GOOD   0x1000000        ; base of the good captures: + MVV-LVA (victim * 16 - attacker) + captab
+%define ORD_KILL1  0x800000         ; first killer
+%define ORD_KILL2  0x7FFFFF         ; second killer
+%define ORD_MVVLO  (PV_P * 16 - PV_Q)   ; lowest MVV-LVA (queen takes pawn)
+%define ORD_MVVHI  (PV_Q * 16)          ; highest (king takes queen; pvalue of the king is 0)
+%if CAPHIST
+%define ORD_CAPH   CAP_LIM
+%else
+%define ORD_CAPH   0
+%endif
+%define ORD_GOODLO (ORD_GOOD + ORD_MVVLO - ORD_CAPH)
+%define ORD_GOODHI (ORD_GOOD + ORD_MVVHI + ORD_CAPH)
+%if SEE_BADLAST
+%define ORD_BAD    (-0x40000)       ; base of the bad captures: behind every quiet move
+%else
+%define ORD_BAD    0x200000         ; base of the bad captures: between the quiet moves and the killers
+%endif
+%define ORD_BADLO  (ORD_BAD + ORD_MVVLO - ORD_CAPH)
+%define ORD_BADHI  (ORD_BAD + ORD_MVVHI + ORD_CAPH)
+%define ORD_BADLIM (-200000)        ; SEE_BADLAST 1: a score of at most this is a bad capture
+%if CONTHIST
+%define ORD_QMAX   (4 * HIST_LIM)   ; |quiet score| = |2 * histtab + row(ply - 1) + row(ply - 2)|
+%define ORD_QBAND  65000            ; |score| < ORD_QBAND: a quiet move ordered by its history
+%define ORD_UNDER  (-70000)         ; an under-promotion
+%else
+%define ORD_QMAX   HIST_LIM         ; |quiet score| = |histtab|
+%define ORD_QBAND  20000
+%define ORD_UNDER  (-50000)
+%endif
+%if ORD_QMAX >= ORD_QBAND || ORD_UNDER >= -ORD_QBAND
+%error "move ordering: a quiet score can leave the band of LMR_HIST and CH_PRUNE, or an under-promotion can enter it"
+%endif
+%if ORD_KILL2 <= ORD_QBAND || ORD_KILL2 >= ORD_KILL1 || ORD_GOODLO <= ORD_KILL1 || ORD_GOODHI >= ORD_QPROMO || ORD_QPROMO >= ORD_TT
+%error "move ordering: quiet moves, killers, good captures, the queen promotion and the TT move overlap"
+%endif
+%if SEE_BADLAST
+%if ORD_BADHI > ORD_BADLIM || ORD_UNDER <= ORD_BADLIM
+%error "move ordering: a bad capture above ORD_BADLIM, or an under-promotion at or below it"
+%endif
+%else
+%if ORD_BADLO <= ORD_QBAND || ORD_BADHI >= ORD_KILL2
+%error "move ordering: the bad captures (SEE_BADLAST 0) overlap the quiet moves or the killers"
+%endif
+%if LMR_BADCAP
+%error "LMR_BADCAP finds the bad captures by their place behind the quiet moves: it needs SEE_BADLAST 1"
+%endif
+%endif
+%ifdef BANDVERIFY
+%ifdef WIN
+%error "BANDVERIFY is a Linux test build"
+%endif
+%endif
 %assign SEEQDEF 0               ; SEE_PQD: after the BB 0 override of PREPRUNE
 %if SEE_PQ == 2 && SEE_PQD && PREPRUNE
 %ifndef PPVERIFY
@@ -1413,7 +1478,7 @@ pairra:     dd 0, 0*12288, 1*12288, 2*12288, 3*12288, 4*12288, 5*12288, 0, 0, 6*
 pairrb:     dd 0, 0*1024, 1*1024, 2*1024, 3*1024, 4*1024, 5*1024, 0, 0, 6*1024, 7*1024, 8*1024, 9*1024, 10*1024, 11*1024, 0
 %endif
 pchars:     db ".PNBRQK..pnbrqk."
-pvalue:     dd 0,100,320,330,500,900,0,0, 0,100,320,330,500,900,0,0
+pvalue:     dd 0,PV_P,PV_N,PV_B,PV_R,PV_Q,0,0, 0,PV_P,PV_N,PV_B,PV_R,PV_Q,0,0
 %if QT_HIST
 sq64:                               ; QT_HIST: 0x88 square -> 0..63
 %assign i 0

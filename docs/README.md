@@ -69,9 +69,29 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | Reverse futility pruning | Non-PV, not in check: eval − (82 · d − 39 · improving) ≥ beta | `RFP_M` 82 (T0), `RFP_IMP` 39 (T1), up to depth `RFP_MAXD` 6 (T75) |
 | Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 182 (T3) |
 | Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
-| Move ordering | TT move, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), bad captures; generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
+| Move ordering | TT move, queen promotions, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), under-promotions, bad captures (scores: the table below); generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
 | Quiet history | Butterfly table [side][from attacked][to attacked][from][to] (`QT_HIST`; attacked by the side not to move); bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
 | Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
+
+
+**Move ordering scores** (`score_moves`; the constants and their assembler checks are in `src/p1_data.asm`, the defaults `CONTHIST` 1,
+`CAPHIST` 2, `SEE_BADLAST` 1; MVV-LVA = victim · 16 − attacker with the piece values of section 1.3, 700 .. 14,400):
+
+| Class | Score | Constant |
+|---|---|---|
+| TT move | 0x40000000 | `ORD_TT` |
+| Queen promotion without a capture | 0x1100000 | `ORD_QPROMO` |
+| Good capture (a queen promotion that captures, en passant included) | 0x1000000 + MVV-LVA + capture history (±8000) | `ORD_GOOD`; `ORD_GOODLO` .. `ORD_GOODHI` |
+| Killers | 0x800000, 0x7FFFFF | `ORD_KILL1`, `ORD_KILL2` |
+| Quiet move | 2 · butterfly history + continuation rows of plies 1 and 2, within ±64,000 (`CONTHIST` 0: butterfly history, ±16,000) | `ORD_QMAX` |
+| Under-promotion, with or without a capture | −70,000 (`CONTHIST` 0: −50,000) | `ORD_UNDER` |
+| Bad capture | −0x40000 + MVV-LVA + capture history, at most −239,744 (`SEE_BADLAST` 0: 0x200000 + ..., between the quiet moves and the killers) | `ORD_BAD`; `ORD_BADLO` .. `ORD_BADHI` |
+
+Readers of the classes: `LMR_HIST` takes a score with |score| < `ORD_QBAND` (65,000; `CONTHIST` 0: 20,000) for a quiet move ordered by its
+history, and `CH_PRUNE` a quiet score above it for a killer or the TT move; `LMR_BADCAP` and `ORDSTAT` count a score of at most `ORD_BADLIM`
+(−200,000) as a bad capture (only `SEE_BADLAST` 1 puts them there; `LMR_BADCAP` needs it), `ORDSTAT` a score from `ORD_GOODLO` as a good capture;
+the staged picker keeps the scores of `ORD_KILL1` and above in stage 2. A build whose classes overlap stops with an assembler error, so a new
+term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every score against its class in the search.
 
 ### 1.2 Search switches
 
@@ -119,7 +139,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E38`. The next free number i
 | `LMR_RES` | 1 | After a reduced fail-high: re-search 1 ply deeper or shallower depending on the margin | Default | LMR group |
 | `LMR_MINM` | 4 | First reduced move number (3 = one move earlier) | Default (4) | 3 was not part of the accepted LMR group |
 | `CH_LMR` | 0 | LMR history step on the whole ordering score instead of the butterfly history | Closed | −14.3 |
-| `LMR_BADCAP` | 0 | Reduce bad captures like quiet moves | Closed | −5.6 ± 19.7 (500, 3+0.03) |
+| `LMR_BADCAP` | 0 | Reduce bad captures like quiet moves (needs `SEE_BADLAST` 1, which sorts them behind the quiet moves) | Closed | −5.6 ± 19.7 (500, 3+0.03) |
 | `CAP_LMR` | 0 | Reduce late captures with capture history < `CAP_LMRT` | Closed | −1.4 ± 18.0 (500, 3+0.03) |
 | `LMP_SF` | 0 | Late move count 3 + d², halved when not improving | Borderline | +3.5 ± 13.1, 12.6 % fewer nodes; with wider pruning depths +2.1 ± 13.3 |
 
@@ -269,6 +289,9 @@ Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 
 | `MATE` / `MATEB` | 30000 / 29800 | mate score and the bound above which a score is a mate |
 | `TBW` / `TB_DECB` | 29799 / 29671 | only with `SYZYGY` 1: the tablebase win at ply 0 (`MATEB` − 1; the search scores a win `TBW` − ply), and the lowest decided score (`MATEB` − `MAXPLY` − 1), the bound of the transposition table and the pruning when a table can be probed |
 | `EV_KNOWNWIN` | 10000 | base score of a known win of the special endgame evaluation |
+| `HIST_LIM` | 16000 | bound of the butterfly history and of the continuation rows |
+| `PV_P` .. `PV_Q` | 100 / 320 / 330 / 500 / 900 | piece values of `pvalue` (pawn, knight, bishop, rook, queen; the king 0): MVV-LVA, SEE, delta pruning |
+| `ORD_*` | section 1.1 | move ordering scores: the classes, their bounds and the readers |
 | `EV_N` | 420 | entries of the evaluation term table `evp` |
 | `CORR_LIMIT` / `CORR_BMAX` | `CORR_CAP` · 256 / `CORR_LIMIT` / 4 | `EV_CORR` entry bound (entries in 1/256 cp) and update bound |
 | `TB_SLOWCYC` | 100000 | only with `SYZYGY` 1: a probe of the main thread that takes this many rdtsc cycles or more is followed by a time check |
@@ -569,6 +592,7 @@ difference. Most of these are Linux builds.
 | `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
 | `QTVERIFY` | `QT_HIST`: every attack set from the cache is rebuilt and compared, in unit 0 also against the mailbox on every square (exit 32); `LMR_HIST` and `EVALDIFF_HIST` find the attack set of their node in the cache (exit 33); the history index of a move against the mailbox and the move code (exit 34) | `tests/t_qthist.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |
+| `BANDVERIFY` | After every scoring of a move list, each score lies in the band of its class (TT move, killer, quiet move within ±`ORD_QMAX`, queen promotion, under-promotion, good or bad capture; the `ORD_*` constants of `src/p1_data.asm`) (exit 38) | `tests/t_ordband.py` |
 | `CCVERIFY` | `CORR_CC`: every entry that the eval correction reads and the end of a node updates, rebuilt from the undo stack instead of the rows of the continuation history (exit 36); after every clear of the tables the table of every unit is 0 (exit 37); needs `CORR_CC` and `CYCLE` | `tests/t_ccorr.py` |
 | `PICKVERIFY` | SIMD move pick against the scalar loop (exit 6) | with `PPVERIFY` |
 | `INCHKVERIFY` | In-check hint against a fresh in-check test (exit 4 / 5) | with `PPVERIFY` |
@@ -625,6 +649,7 @@ subtract two readings.
 | Change | Run | What to look at |
 |---|---|---|
 | Move ordering: history, killers, continuation or capture history, SEE ordering | `ORDSTAT` (`tests/t_ordering.py OLD --ab NEW`, or `--ref tests/ordering_ref_*.json`) | first-move cutoff rate per depth class and node type, TT move picked first, kind and rank of the cutoff move |
+| Move ordering scores: a new term of the quiet score, a new class or another value of one | `BANDVERIFY` (`tests/t_ordband.py`, also `--selftest`); the assembler checks next to the `ORD_*` constants | exit code 38; an assembler error that names the classes that overlap |
 | History bonus, malus or gravity; thresholds that read the history (`CH_PRUNE`, `LMR_HIST`) | `HSTAT` | how the history values are spread around the fixed thresholds: how many moves `CH_PRUNE` drops and how many LMR steps fire. A history change that shifts these distributions also changes pruning and LMR. |
 | Singular extension: margin, depth limits, multi-cut, negative extension | `SESTAT` + `SEVERIFY` (`tests/t_singular.py`) | singular / multi-cut / neither shares and the nodes of the exclusion searches per depth; any `SEVERIFY` exit is a bug |
 | ProbCut margin or depth | `PCVERIFY` with `-DPROBCUT=1` | would-be cuts that the full search refutes (tactical risk) and nodes saved |

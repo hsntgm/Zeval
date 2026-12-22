@@ -20,7 +20,7 @@
 ; ----   L_ORDQ (frame slot 132, ORDSTAT only) counts the quiet moves picked at the node.
 ; ---- ORDCAP (ORDSTAT): the captures at a cutoff.  The scores of the moves picked so far are L_SCORES[0 .. L_IDX - 1] (the cutoff move last;
 ; ----   with STAGED the counts L_OPOS / L_OGC of ORDFIRST);
-; ----   good capture >= 0x1000000 (not the TT move 0x40000000), bad capture <= -200000.
+; ----   good capture or queen promotion: ORD_GOODLO .. below ORD_TT; bad capture: at most ORD_BADLIM (p1_data.asm).
 ; ----   64 cutoffs by a good capture   65 ... by the first good capture picked   66 ... sum of the good captures tried before it
 ; ----   67 cutoffs by a bad capture    68 ... sum of their positions
 ; ----   69 other cutoffs (killer, quiet, under-promotion) after at least one good capture   70 ... sum of the good captures tried before them
@@ -37,9 +37,9 @@
     mov esi, [rbp+rsi*4+L_SCORES-4]
     mov ecx, [rbp+L_OPOS]
     mov edx, [rbp+L_OGC]
-    cmp esi, 0x1000000
+    cmp esi, ORD_GOODLO
     jl %%e
-    cmp esi, 0x40000000
+    cmp esi, ORD_TT
     jge %%e
     dec edx                         ; not the cutoff move itself
     jmp %%e
@@ -52,16 +52,16 @@
     cmp eax, edi
     jge %%e
     mov edi, [rbp+rax*4+L_SCORES]
-    cmp edi, 0x1000000
+    cmp edi, ORD_GOODLO
     jl %%n
-    cmp edi, 0x40000000
+    cmp edi, ORD_TT
     jge %%n
     inc edx
 %%n:inc eax
     jmp %%l
-%%e:cmp esi, 0x40000000
+%%e:cmp esi, ORD_TT
     je %%x
-    cmp esi, 0x1000000
+    cmp esi, ORD_GOODLO
     jl %%b
     inc qword [ordc+64*8]
     add [ordc+66*8], rdx
@@ -74,7 +74,7 @@
     inc qword [ordc+71*8]
     add [ordc+72*8], rdi
     jmp %%x
-%%b:cmp esi, -200000
+%%b:cmp esi, ORD_BADLIM
     jg %%q
     inc qword [ordc+67*8]
     add [ordc+68*8], rcx
@@ -825,7 +825,7 @@ ch_row:
 %endif
     ret
 
-; ch_update(edi = move, esi = bonus): the history update (gravity, +-16000) of (piece on from(move), to(move)) in the rows of ply - 1 and
+; ch_update(edi = move, esi = bonus): the history update (gravity, +-HIST_LIM) of (piece on from(move), to(move)) in the rows of ply - 1 and
 ; ply - 2 (chp[ply + 1], chp[ply]); chdummy is left alone.  Keeps esi, edi.  clobbers eax, ecx, edx, r8, r9, r10
 %if B2_TTH || B2_PRM
 ; ch_update_to(edi = move, esi = bonus): ch_update for a move that is already made (the piece on to(move)), in the rows of [ply] as ch_update
@@ -871,12 +871,12 @@ ch_update:
     mov eax, esi
     sub eax, r8d
     add edx, eax
-    cmp edx, 16000
+    cmp edx, HIST_LIM
     jle .c1
-    mov edx, 16000
-.c1:cmp edx, -16000
+    mov edx, HIST_LIM
+.c1:cmp edx, -HIST_LIM
     jge .c2
-    mov edx, -16000
+    mov edx, -HIST_LIM
 .c2:mov [r10+r9*2], dx
 .r: ret
 %endif
@@ -977,7 +977,7 @@ score_moves:
     mov edi, [r8+rbx*4]
     cmp edi, r11d
     jne .nott
-    mov dword [r9+rbx*4], 0x40000000
+    mov dword [r9+rbx*4], ORD_TT
     jmp .next
 .nott:
     mov ecx, edi
@@ -1012,14 +1012,10 @@ score_moves:
     shr eax, 14
     cmp eax, 3
     jne .under
-    mov dword [r9+rbx*4], 0x1100000
+    mov dword [r9+rbx*4], ORD_QPROMO
     jmp .next
 .under:
-%if CONTHIST
-    mov dword [r9+rbx*4], -70000
-%else
-    mov dword [r9+rbx*4], -50000
-%endif
+    mov dword [r9+rbx*4], ORD_UNDER
     jmp .next
 .cap:
     cmp ebp, 1
@@ -1127,7 +1123,7 @@ score_moves:
 %elif CAPHIST
     call caph_add
 %endif
-    add esi, 0x1000000
+    add esi, ORD_GOOD
     mov [r9+rbx*4], esi
     jmp .next
 .bad:
@@ -1149,20 +1145,20 @@ score_moves:
     call caph_add
 %endif
 %if SEE_BADLAST
-    sub esi, 0x40000            ; behind every quiet move (history stays within +-16000)
+    sub esi, -ORD_BAD           ; behind every quiet move
 %else
-    add esi, 0x200000
+    add esi, ORD_BAD
 %endif
     mov [r9+rbx*4], esi
     jmp .next
 .quiet:
     cmp edi, r12d
     jne .k2
-    mov dword [r9+rbx*4], 0x800000
+    mov dword [r9+rbx*4], ORD_KILL1
     jmp .next
 .k2:cmp edi, r13d
     jne .hist
-    mov dword [r9+rbx*4], 0x7FFFFF
+    mov dword [r9+rbx*4], ORD_KILL2
     jmp .next
 .hist:
 %if CONTHIST
@@ -1204,14 +1200,17 @@ score_moves:
 %endif
     movsx eax, word [histtab+rax*2]
 %if CONTHIST
-    add eax, eax                    ; 2 * history + the two continuation values: +-64000, above under-promotions (-70000) and bad captures,
-    add eax, esi                    ; below the killers
+    add eax, eax                    ; 2 * history + the two continuation values: within +-ORD_QMAX (p1_data.asm)
+    add eax, esi
 %endif
     mov [r9+rbx*4], eax
 .next:
     inc ebx
     jmp .l
 .done:
+%ifdef BANDVERIFY
+    call band_v
+%endif
     lea rax, [r9+r10*4]
     mov dword [rax], 0x80000000   ; pick() reads up to 3 entries past n
     mov dword [rax+4], 0x80000000
@@ -1227,6 +1226,89 @@ score_moves:
     pop rbx
     ret
 
+%ifdef BANDVERIFY
+; band_v (test build, at the end of score_moves: r8 = moves, r9 = scores, r10d = n, r11d = TT move, r12d / r13d = killers): every score lies
+; in the band of its class (p1_data.asm, move ordering scores): the TT move ORD_TT; a quiet move (empty destination, no promotion, no en
+; passant) the killer score of its killer slot, else within +-ORD_QMAX; any other move ORD_QPROMO, ORD_UNDER, ORD_GOODLO .. ORD_GOODHI or
+; ORD_BADLO .. ORD_BADHI.  Else exit 38.  Keeps every register.
+band_v:
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    xor ebx, ebx
+.l: cmp ebx, r10d
+    jge .ok
+    mov edi, [r8+rbx*4]
+    and edi, 0xFFFF                 ; (bit 16: the QSSEE mark)
+    mov esi, [r9+rbx*4]
+    cmp edi, r11d
+    jne .ntt
+    cmp esi, ORD_TT
+    jne .bad
+    jmp .n
+.ntt:
+    mov ecx, edi
+    and ecx, 127                    ; from
+    mov edx, edi
+    shr edx, 7
+    and edx, 127                    ; to
+    cmp byte [board+rdx], 0
+    jne .nq                         ; a capture
+    movzx eax, byte [board+rcx]
+    and eax, 7
+    cmp eax, 1
+    jne .q                          ; a piece other than a pawn onto an empty square
+    mov eax, edx
+    and eax, 0x70
+    jz .nq                          ; a promotion
+    cmp eax, 0x70
+    je .nq
+    mov eax, ecx
+    xor eax, edx
+    test eax, 7
+    jnz .nq                         ; en passant
+.q: cmp edi, r12d
+    jne .q2
+    cmp esi, ORD_KILL1
+    jne .bad
+    jmp .n
+.q2:cmp edi, r13d
+    jne .q3
+    cmp esi, ORD_KILL2
+    jne .bad
+    jmp .n
+.q3:cmp esi, ORD_QMAX
+    jg .bad
+    cmp esi, -ORD_QMAX
+    jl .bad
+    jmp .n
+.nq:cmp esi, ORD_QPROMO
+    je .n
+    cmp esi, ORD_UNDER
+    je .n
+    cmp esi, ORD_GOODLO
+    jl .nb
+    cmp esi, ORD_GOODHI
+    jle .n
+.nb:cmp esi, ORD_BADLO
+    jl .bad
+    cmp esi, ORD_BADHI
+    jg .bad
+.n: inc ebx
+    jmp .l
+.ok:pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    ret
+.bad:
+    mov eax, 231                    ; exit_group
+    mov edi, 38
+    syscall
+%endif
 %if SIMDPICK >= 3
 ; pick(rdi = moves, rsi = scores, edx = idx, ecx = n) -> eax = best remaining move (swapped into idx)
 ; PICK1P name, sse41: SSE2 (0) or SSE4.1 pmaxsd / pminsd (1).  ONE pass over scores[idx..n) that carries, per lane, the running maximum and the index
@@ -1853,12 +1935,12 @@ hist_update:
     sar r8d, 14
     sub esi, r8d
     add edx, esi
-    cmp edx, 16000
+    cmp edx, HIST_LIM
     jle .c1
-    mov edx, 16000
-.c1:cmp edx, -16000
+    mov edx, HIST_LIM
+.c1:cmp edx, -HIST_LIM
     jge .c2
-    mov edx, -16000
+    mov edx, -HIST_LIM
 .c2:mov [histtab+rax*2], dx
     ret
 %if CAPHIST
@@ -4261,7 +4343,7 @@ search:
 %endif
 %if TTFIRST
     ; ---- TTFIRST (see p1_data.asm): a TT move that tt_pseudo accepts is searched before anything is generated.  The list holds only that move
-    ; ---- (score 0x40000000, as score_moves would give it); .tfgen below fills in the rest when the loop runs out of moves.
+    ; ---- (score ORD_TT, as score_moves would give it); .tfgen below fills in the rest when the loop runs out of moves.
     mov dword [rbp+L_LAZY], 0
 %ifdef MCNTVERIFY
     mov dword [rbp+L_MVU], 0
@@ -4396,7 +4478,7 @@ search:
 %endif
     mov eax, [rbp+L_TTMV]
     mov [rbp+L_MOVES], eax
-    mov dword [rbp+L_SCORES], 0x40000000
+    mov dword [rbp+L_SCORES], ORD_TT
     mov dword [rbp+L_SCORES+4], 0x80000000      ; pick() reads up to 3 entries past n
     mov dword [rbp+L_SCORES+8], 0x80000000
     mov dword [rbp+L_SCORES+12], 0x80000000
@@ -4477,9 +4559,9 @@ search:
     inc dword [rbp+L_OPOS]          ; ORDSTAT: the picks of the node, and the good captures among them (see ORDFIRST)
     mov ecx, [rbp+L_IDX]
     mov ecx, [rbp+rcx*4+L_SCORES-4]
-    cmp ecx, 0x1000000
+    cmp ecx, ORD_GOODLO
     jl .og0
-    cmp ecx, 0x40000000
+    cmp ecx, ORD_TT
     jge .og0
     inc dword [rbp+L_OGC]
 .og0:
@@ -5129,7 +5211,7 @@ search:
     cmp ecx, eax
     jg .chp0
     mov eax, [rbp+L_IDX]
-    cmp dword [rbp+rax*4+L_SCORES-4], 65000
+    cmp dword [rbp+rax*4+L_SCORES-4], ORD_QBAND
     jg .chp0                        ; killer
     mov eax, [rbp+L_MV]
     shr eax, 7
@@ -5288,8 +5370,8 @@ search:
 %if LMR_BADCAP
     cmp dword [rbp+L_ISQ], 0
     jne .lmrq
-    mov ecx, [rbp+L_IDX]            ; a capture is reduced only if SEE sorted it behind the quiet moves (score <= -200000)
-    cmp dword [rbp+rcx*4+L_SCORES-4], -200000
+    mov ecx, [rbp+L_IDX]            ; a capture is reduced only if SEE sorted it behind the quiet moves (score <= ORD_BADLIM)
+    cmp dword [rbp+rcx*4+L_SCORES-4], ORD_BADLIM
     jg .nored
 .lmrq:
 %else
@@ -5352,9 +5434,9 @@ search:
     mov ecx, [rbp+L_IDX]            ; history value of the move = the score pick() left behind (killers / TT move: far above 20000, bad captures: far below)
     mov eax, [rbp+rcx*4+L_SCORES-4]
 %if CONTHIST
-    cmp eax, 65000                  ; ordering score of a quiet move: +-64000 (killers / TT move far above, bad captures far below)
+    cmp eax, ORD_QBAND              ; a quiet move ordered by its history (killers / TT move above, under-promotions and bad captures below)
     jg .lh0
-    cmp eax, -65000
+    cmp eax, -ORD_QBAND
     jl .lh0
 %if CH_LMR
     LOADT edx, 59, LMR_HTC
@@ -5400,9 +5482,9 @@ search:
     LOADT edx, 7, LMR_HT
 %endif
 %else
-    cmp eax, 20000
+    cmp eax, ORD_QBAND
     jg .lh0
-    cmp eax, -20000
+    cmp eax, -ORD_QBAND
     jl .lh0
     LOADT edx, 7, LMR_HT
 %endif
@@ -5811,7 +5893,7 @@ search:
     lea rsi, [rbp+L_SCORES]
     xor edx, edx
     mov ecx, [rbp+L_N]
-    call pick                       ; the TT move (0x40000000, the unique maximum) goes to index 0: the same permutation as at a node that picks it first
+    call pick                       ; the TT move (ORD_TT, the unique maximum) goes to index 0: the same permutation as at a node that picks it first
     mov dword [rbp+L_IDX], 1
     jmp .mloop
 %ifdef TTFVERIFY
@@ -5860,7 +5942,7 @@ search:
     cmp eax, r9d
     je .s2n                         ; the TT move: searched in stage 1
     mov r8d, [rbp+rcx*4+L_SCORES]
-    cmp r8d, 0x800000
+    cmp r8d, ORD_KILL1
     jl .s2n                         ; behind the killers (a capture that loses material): stage 4 generates and scores it again
     cmp edx, STG_MAXG
     jae .stgfull
@@ -5929,7 +6011,7 @@ search:
     jz .s3b
     mov eax, [rbp+L_K1]
     mov [rbp+L_MOVES], eax
-    mov dword [rbp+L_SCORES], 0x800000
+    mov dword [rbp+L_SCORES], ORD_KILL1
     mov dword [rbp+L_N], 1
 .s3b:
     mov edi, [rbp+L_K2]
@@ -5945,7 +6027,7 @@ search:
     je .s3c
 .s3d:
     mov [rbp+rcx*4+L_MOVES], eax
-    mov dword [rbp+rcx*4+L_SCORES], 0x7FFFFF
+    mov dword [rbp+rcx*4+L_SCORES], ORD_KILL2
     inc dword [rbp+L_N]
 .s3c:
     mov edx, [rbp+L_N]

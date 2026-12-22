@@ -65,9 +65,19 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor
   divides by 24 with a multiply.
   On a Ryzen: −2.0 % time at depth 12 (`tests/bench_ab.py`, 21 alternating runs, middle half of the ratios 0.978 .. 0.986).
+- Move ordering scores: the class values and bounds are named constants (`ORD_*`, `HIST_LIM`, the piece values `PV_*`), and the readers
+  of a class take its bounds from them (`LMR_HIST`, `CH_PRUNE`, `LMR_BADCAP`, the staged picker, `ORDSTAT`). Assembler checks stop a build
+  whose classes overlap, so a new term of the quiet score must raise `ORD_QMAX`. The release build and every switch, test build and
+  candidate assemble to the same machine code as before, except `ORDSTAT`.
+- `ORDSTAT` counted a good capture as another move when its capture history was more negative than its MVV-LVA score was positive
+  (its score fell below 0x1000000); good captures now start at `ORD_GOODLO`.
+- `LMR_BADCAP` with `SEE_BADLAST` 0 no longer assembles: it finds the bad captures behind the quiet moves, where only `SEE_BADLAST` 1
+  puts them, and never acted.
 
 ### Tests
 
+- `tests/t_ordband.py` and the test build `-DBANDVERIFY`: every ordering score in the band of its class (exit 38), and the assembler
+  checks of the bands (also in `tools/ci_invariants.sh`, search part).
 - `tests/match.py --tc 40/10[+inc]`: a repeating control; go sends movestogo and the base time is added after every 40th move of a
   side. `tools/spsa.py` takes the same form; T91 is refused without it. `tests/t_tmclock.py --mtg K` is now a repeating control
   too (it sent the same movestogo every move and never added time), and `tests/t_tmcurve.py --mtg 1 [--mtgk K --uciopt T91=K]`

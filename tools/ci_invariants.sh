@@ -83,6 +83,7 @@ if want search; then  # search and move generation invariants
   run iirtt      python3 tests/t_iirtt.py   # IIR_HIT / IIR_TTD: IIR_TTDO 250 keeps the default tree, the switches change it, TTDPOISON
   run qthist     python3 tests/t_qthist.py   # QT_HIST: the attack set against the mailbox, its cache, the history index, 4 units
   run ccorr      python3 tests/t_ccorr.py   # CORR_CC: every entry against the undo stack, the trees, 4 units (CH_SHARED too), the clear
+  run ordband    python3 tests/t_ordband.py   # move ordering scores: every class in its band, the assembler checks of the bands
   run chkx       python3 tests/t_chkx.py   # CHKX / SE_NOSP: disc_chk against the mailbox, the in-check hint, CHKX_D -1 = the tree of CHKX 0
   run cycle      python3 tests/t_cycle.py --games 600   # CYCLE / SE_DBL: has_cycle against every move made, the cuckoo table, the exclusion search
   run lmpskip    python3 tests/t_lmpskip.py --random 150 --golden 30   # LMPSKIP: predicted = dropped, every move once, the move count
