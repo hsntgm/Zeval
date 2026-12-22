@@ -5,7 +5,7 @@ The PHVERIFY test build rebuilds every bucket that ph_cur returns from pawn bitb
 reads the bucket of its own position (exit 41), and after every clear of the tables that the pawn history of every unit is 0, also of a unit
 that chdirty does not mark (exit 40).
 Part 1: that build together with BANDVERIFY (the ordering scores stay in their bands with the larger ORD_QMAX), also with PH_BITS 6 and 12,
-QT_HIST 0 and CORR_CC 3, on many positions.  Part 2: the test build searches the tree of PAWN_HIST 1; PAWN_HIST 1, PAWN_HIST 1 with PH_BITS 11
+QT_HIST 0 and CORR_CC 0, on many positions.  Part 2: the test build searches the tree of PAWN_HIST 1; PAWN_HIST 1, PAWN_HIST 1 with PH_BITS 11
 and the default search three different trees.  Part 3: builds of NUNITS units with PHVERIFY at Threads=NUNITS, also with CH_SHARED 1.  Part 4:
 ucinewgame clears phtab: a search after another search and ucinewgame equals the same search in a fresh engine.
 usage:  python3 tests/t_pawnhist.py [--random 200] [--nodes 50000] [--seed 5] [--same 40] [--depth 9] [--units 4]
@@ -82,7 +82,7 @@ def main():
     try:
         fens = Q.positions(n, seed)
         for label, flags in (("", []), (", PH_BITS 6", ["-DPH_BITS=6"]), (", PH_BITS 12", ["-DPH_BITS=12"]), (", QT_HIST 0", ["-DQT_HIST=0"]),
-                             (", CORR_CC 3", ["-DCORR_CC=3"])):
+                             (", CORR_CC 0", ["-DCORR_CC=0"])):
             e = os.path.join(tmp, "v")
             C.build(VER + flags, e)
             print(f"part 1: {len(fens)} positions, go nodes {nodes} (PHVERIFY, BANDVERIFY{label})")

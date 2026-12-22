@@ -441,8 +441,8 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD
-; ----   and QT_HIST default to 0 there): the reference search of tests/golden_depth8_dev8search.json.
+; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD,
+; ----   QT_HIST and CORR_CC default to 0 there, CORR_TOT to 32): the reference search of tests/golden_depth8_dev8search.json.
 ; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE,
 ; ----   IIR_HIT, IIR_TTD.
 ; ---- Description of the switches:
@@ -540,7 +540,11 @@ section .bss  align=64
 %define CORR_RSX 4
 %endif
 %ifndef CORR_TOT
-%define CORR_TOT 32
+%ifdef DEV8SEARCH
+%define CORR_TOT 32                  ; (the reference search keeps the bound it was recorded with)
+%else
+%define CORR_TOT 64
+%endif
 %endif
 %if CORR_X < 0 || CORR_X > 3
 %error "CORR_X must be 0 .. 3 (bit 0 minor pieces, bit 1 the other pieces of each side)"
@@ -553,13 +557,19 @@ section .bss  align=64
 %else
 %define CORR_NT 1
 %endif
-; ---- CORR_CC (default 0; needs EV_CORR and CONTHIST; 0 with BB 0): continuation correction.  One table per unit, cctab[768][768] int16 (1/256 cp,
-; ----   1.2 MB), laid out as chtab: the row is (piece, to) of an earlier move of the path, the column (piece, to) of the last move; the rows come
+; ---- CORR_CC (default 3; 0 with DEV8SEARCH, with BB 0, EV_CORR 0 or CONTHIST 0; given with -D it needs both; ablation X47_NOCC):
+; ----   continuation correction.  One table per unit, cctab[768][768] int16 (1/256 cp, 1.2 MB), laid out as chtab: the row is (piece, to)
+; ----   of an earlier move of the path, the column (piece, to) of the last move; the rows come
 ; ----   from chp, so a missing move (a null move, a ply before the root) leaves the pair out.  Bit 0 = the pair (move of ply - 2, move of ply - 1),
 ; ----   bit 1 = (move of ply - 4, move of ply - 1).  The entries join the sum of the other tables (at most CORR_TOT cp) and learn the same error at
-; ----   the rate 2^-CORR_RSX, within +-CORR_LIMIT.  A make prefetches the entries of its child (cc_pf).  Candidates E39 .. E41.
+; ----   the rate 2^-CORR_RSX, within +-CORR_LIMIT.  A make prefetches the entries of its child (cc_pf).
 %ifndef CORR_CC
+%define CORR_CC_DEF                  ; not given with -D: 0 below without EV_CORR or CONTHIST
+%ifdef DEV8SEARCH
 %define CORR_CC 0
+%else
+%define CORR_CC 3
+%endif
 %endif
 %if CORR_CC < 0 || CORR_CC > 3
 %error "CORR_CC must be 0 .. 3 (bit 0 the pair of plies 2 and 1, bit 1 the pair of plies 4 and 1)"
@@ -1208,9 +1218,11 @@ section .bss  align=64
 %define PAWN_HIST 0             ; (no second error from the code that needs it)
 %endif
 %if CORR_CC && (EV_CORR == 0 || CONTHIST == 0)
+%ifndef CORR_CC_DEF
 %error "CORR_CC needs EV_CORR (the correction sum) and CONTHIST (the rows of chp)"
+%endif
 %undef CORR_CC
-%define CORR_CC 0               ; (no second error from the code that needs them)
+%define CORR_CC 0               ; the default goes off with them (and an explicit one gives no second error)
 %endif
 %ifdef CCVERIFY
 %if CORR_CC == 0 || CYCLE == 0

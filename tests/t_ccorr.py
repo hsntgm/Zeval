@@ -5,8 +5,8 @@ The CCVERIFY test build rebuilds the entry of every pair that EVADJ reads and th
 of chp (the mover at +28, the move at +16; 0 when the node is fewer plies from the root than the pair spans or a move of the pair is a null
 move), and exits with code 36 on a difference.  After every clear of the tables (ucinewgame) it checks that the table of every unit is 0,
 also of a unit that chdirty does not mark (exit 37).
-Part 1: that build with CORR_CC 1, 3 and 3 with CORR_X 0 on many positions.  Part 2: the test build searches the tree of CORR_CC 3; CORR_CC 3,
-CORR_CC 1 and the default search three different trees.  Part 3: builds of NUNITS units with CCVERIFY at Threads=NUNITS, also with CH_SHARED 1
+Part 1: that build with CORR_CC 1, 3 and 3 with CORR_X 0 on many positions.  Part 2: the test build searches the tree of the default
+(CORR_CC 3); the default, CORR_CC 1 and CORR_CC 0 search three different trees.  Part 3: builds of NUNITS units with CCVERIFY at Threads=NUNITS, also with CH_SHARED 1
 (the helpers' rows point into the main thread's chtab, their cctab is their own).  Part 4: ucinewgame clears cctab: a search after another search and ucinewgame
 equals the same search in a fresh engine.
 usage:  python3 tests/t_ccorr.py [--random 200] [--nodes 60000] [--seed 5] [--same 40] [--depth 9] [--units 4]
@@ -156,7 +156,7 @@ def main():
     try:
         v3, v1, v3x, on3, on1, dflt, mu, mus = (os.path.join(tmp, x) for x in ("v3", "v1", "v3x", "on3", "on1", "dflt", "mu", "mus"))
         build(VER3, v3); build(["-DCORR_CC=1", "-DCCVERIFY"], v1); build(VER3 + ["-DCORR_X=0"], v3x)
-        build(["-DCORR_CC=3"], on3); build(["-DCORR_CC=1"], on1); build([], dflt)
+        build([], on3); build(["-DCORR_CC=1"], on1); build(["-DCORR_CC=0"], dflt)
         fens = Q.positions(n, seed)
         for label, e in (("CCVERIFY, CORR_CC 3", v3), ("CCVERIFY, CORR_CC 1", v1), ("CCVERIFY, CORR_CC 3, CORR_X 0", v3x)):
             print(f"part 1: {len(fens)} positions, go nodes {nodes} ({label})")
@@ -166,8 +166,8 @@ def main():
         gold = json.load(open(os.path.join(ROOT, "tests", "golden_depth8.json")))["fens"][:same] + Q.NEAR
         A, B, C, D = (E.go_depth(x, gold, depth) for x in (v3, on3, on1, dflt))
         ok = len(A) == len(B) == len(C) == len(D) == len(gold) and A == B and B != C and B != D and C != D
-        print(f"part 2: depth {depth}, {len(gold)} positions: the test build against CORR_CC 3 nodes {sum(x[0] for x in A)} / "
-              f"{sum(x[0] for x in B)}, {'identical' if A == B else 'DIFFERENT'}; CORR_CC 1 {sum(x[0] for x in C)}, default "
+        print(f"part 2: depth {depth}, {len(gold)} positions: the test build against the default nodes {sum(x[0] for x in A)} / "
+              f"{sum(x[0] for x in B)}, {'identical' if A == B else 'DIFFERENT'}; CORR_CC 1 {sum(x[0] for x in C)}, CORR_CC 0 "
               f"{sum(x[0] for x in D)}: {'three trees' if ok else 'NOT three different trees'}")
         rc |= 0 if ok else 1
         build(VER3, mu, units=units); build(VER3 + ["-DCH_SHARED=1"], mus, units=units)
@@ -178,7 +178,7 @@ def main():
                   f"exit code {code}, {'ok' if okm else 'FAILED'}")
             rc |= 0 if okm else 1
         okc = cleared(on3, gold[:10], depth - 1)
-        print(f"part 4: CORR_CC 3, {len(gold[:10]) - 1} searches after another search and ucinewgame: {'same as fresh' if okc else 'DIFFERENT'}")
+        print(f"part 4: the default, {len(gold[:10]) - 1} searches after another search and ucinewgame: {'same as fresh' if okc else 'DIFFERENT'}")
         rc |= 0 if okc else 1
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

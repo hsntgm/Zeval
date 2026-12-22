@@ -204,7 +204,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `EV_R50` | 0 | Eval fades towards 0 with the fifty-move counter: eval · (1 − halfmove / `EV_R50C`) (E16) | Retest | screening only: −5.2 ± 39 (200, 20 ms) |
 | `EV_CORR` | 1 | Pawn-structure correction history added to the eval (E17): per thread unit and side to move, an entry per pawn structure learns the difference between the search result and the static eval at the end of a node; eval + the entry (at most `CORR_CAP` cp). One update at depth 8 moves the entry by 2^−`CORR_RS` of the error. Off without `BB` | Default (`CORR_RS` 3) | about +10 Elo: SPRT [0, 4] at 10+0.1 H1 in two runs (+14.4 ± 8.0, 2034 games; +12.1 ± 7.2, 2534). An earlier form (an index in which pawns cancelled, a learning rate 8 times higher) gave −13.2 ± 16.4. `E17_NOCORR` turns it off, `E17_CORR5` learns four times slower |
 | `CORR_X` | 3 | More correction tables next to the pawn table (needs `EV_CORR`; off with `BB` 0): bit 0 the knights and bishops of both sides, bit 1 the other pieces of White and of Black (two tables); each [side to move][2^`CORR_BITS`], indexed by a hash of those pieces. The entries add up (at most `CORR_TOT` cp); every table learns the same error at the rate 2^−`CORR_RSX` | Default (3) | about +10 Elo: SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152). `E37_NOCORRX` turns them off; `E35`, `E36` (one kind of table) and `E38` no game result |
-| `CORR_CC` | 0 | Continuation correction (needs `EV_CORR` and `CONTHIST`; off with `BB` 0): one table per thread unit, [earlier move][last move] by (piece, to) of each move, laid out as the continuation history and indexed from its rows; bit 0 the pair (move of ply − 2, move of ply − 1), bit 1 (move of ply − 4, move of ply − 1). A pair with a missing move (a null move, a ply before the root) is left out. The entries join the sum of the other tables (at most `CORR_TOT` cp) and learn the same error at the rate 2^−`CORR_RSX`; a make prefetches the entries of its child | Candidate | candidates `E39_CC2` (bit 0), `E40_CC24` (both), `E41_CC24T64` (both, `CORR_TOT` 64); no game result. Self-play, 24 games at 200,000 nodes per move: the sum of the tables exceeds `CORR_TOT` 32 at 12 % of the corrections without `CORR_CC`, at 22 % with `CORR_CC` 3. On a tree without updates the reads and updates cost +3.6 % time without the prefetch, no measurable time with it (`tests/bench_ab.py`, 25 runs) |
+| `CORR_CC` | 3 | Continuation correction (needs `EV_CORR` and `CONTHIST`, off without either and with `BB` 0; 0 with `DEV8SEARCH`): one table per thread unit, [earlier move][last move] by (piece, to) of each move, laid out as the continuation history and indexed from its rows; bit 0 the pair (move of ply − 2, move of ply − 1), bit 1 (move of ply − 4, move of ply − 1). A pair with a missing move (a null move, a ply before the root) is left out. The entries join the sum of the other tables (at most `CORR_TOT` cp) and learn the same error at the rate 2^−`CORR_RSX`; a make prefetches the entries of its child | Default (3) | with `CORR_TOT` 64 (E41): +3.7 ± 3.4 (11,080 games, 10+0.1, SPRT [0, 4] stopped by hand at LLR +2.28) against the default with `CORR_CC` 0 and `CORR_TOT` 32; ablation `X47_NOCC` (both back). Self-play, 24 games at 200,000 nodes per move: the sum of the tables exceeds `CORR_TOT` 32 at 12 % of the corrections without `CORR_CC`, at 22 % with `CORR_CC` 3. On a tree without updates the reads and updates cost +3.6 % time without the prefetch, no measurable time with it (`tests/bench_ab.py`, 25 runs) |
 
 **Endgame tablebases**
 
@@ -273,7 +273,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CORR_RS` | 3 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
 | `CORR_CAP` | 16 | – | `EV_CORR`: largest correction in cp (1 .. 127) |
 | `CORR_RSX` | 4 | – | `CORR_X`, `CORR_CC`: learning rate 2^−`CORR_RSX` of the tables other than the pawn table (0 .. 5) |
-| `CORR_TOT` | 32 | – | `CORR_X`, `CORR_CC`: largest sum of all entries in cp |
+| `CORR_TOT` | 64 | – | `CORR_X`, `CORR_CC`: largest sum of all entries in cp (32 with `DEV8SEARCH`; 32 before `CORR_CC`, see E41) |
 
 The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
 iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
@@ -480,10 +480,10 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E35 | `CORR_X` 1 | Only the correction table of the knights and bishops of both sides | 0 | Retest | no game result |
 | E36 | `CORR_X` 2 | Only the correction tables of the other pieces of White and of Black | 0 | Retest | no game result |
 | E37 | `CORR_X` 3 | All three tables | 1 | Default | about +10: SPRT [−4, 2] at 10+0.1 H1 on two machines (+15.4 ± 11.2, 1086 games; +13.0 ± 10.3, 1152); ablation `E37_NOCORRX` |
-| E38 | `CORR_CAP` 24, `CORR_TOT` 48 | All three tables with larger limits (`CORR_CAP` also bounds the pawn table) | 0 | Retest | no game result |
-| E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Candidate | no game result |
-| E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1 | 0 | Candidate | no game result |
-| E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 0 | Candidate | no game result |
+| E38 | `CORR_CAP` 24 | The pawn table with a larger limit (`CORR_CAP` bounds it; the candidate also raised `CORR_TOT` to 48 while its default was 32, now 64) | 0 | Retest | no game result |
+| E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Low priority | not run: E41 went on |
+| E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1, with `CORR_TOT` 32 | 0 | Low priority | not run: E41 went on (now `-DCORR_TOT=32` against the default) |
+| E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 1 | Default | +3.7 ± 3.4 (11,080 games, 10+0.1, SPRT [0, 4] stopped by hand at LLR +2.28); ablation `X47_NOCC` |
 
 The other numbers are not evaluation switches:
 

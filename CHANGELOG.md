@@ -44,11 +44,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   attacked by the side not to move. SPRT [−3, +1] at 10+0.1, 1 thread, 64 MB: +8.6 ± 7.0 Elo in 2542 games (H1). 0 with `DEV8SEARCH`.
   The golden references and the instruction count were recorded again: the 60 positions at depth 8 take 1,321,954 nodes instead of
   1,268,747. Test build `-DQTVERIFY` and `tests/t_qthist.py` (also in `tools/ci_invariants.sh`, search part).
-- `CORR_CC` (off; candidates `E39_CC2`, `E40_CC24`, `E41_CC24T64`): continuation correction. One table per thread unit, [earlier move][last move] by
-  (piece, to), laid out as the continuation history and indexed from its rows; bit 0 the pair of plies 2 and 1, bit 1 the pair of
-  plies 4 and 1. Its entries join the correction sum (at most `CORR_TOT` cp) and learn the error of the end of a node like the
-  other tables; a pair with a null move or a ply before the root is left out. A make prefetches the entries of its child (without
-  it the reads cost +3.6 % time on the same tree). The default build is unchanged. Test build
+- `CORR_CC` 3 and `CORR_TOT` 64 (on by default; ablation `X47_NOCC`): continuation correction. One table per thread unit, [earlier
+  move][last move] by (piece, to), laid out as the continuation history and indexed from its rows; bit 0 the pair of plies 2 and
+  1, bit 1 the pair of plies 4 and 1. Its entries join the correction sum, now at most 64 cp instead of 32, and learn the error of
+  the end of a node like the other tables; a pair with a null move or a ply before the root is left out. A make prefetches the
+  entries of its child (without it the reads cost +3.6 % time on the same tree). SPRT [0, 4] at 10+0.1 (E41): +3.7 ± 3.4 Elo in
+  11,080 games, stopped by hand at LLR +2.28. `CORR_CC` 0 and `CORR_TOT` 32 with `DEV8SEARCH`; a `CORR_CC` that is not given goes
+  off without `EV_CORR` or `CONTHIST`. The golden references and the instruction count were recorded again: the 60 positions at
+  depth 8 take 1,243,833 nodes instead of 1,246,411. Test build
   `-DCCVERIFY` (every entry against one rebuilt from the undo stack; every unit's table 0 after a clear) and `tests/t_ccorr.py`
   (also in `tools/ci_invariants.sh`, search part). With `CH_SHARED` a helper is marked in `chdirty` for its own table.
 - **Double singular extension, upcoming repetitions, table replacement, shallower re-search after a fail high** (on by default; the

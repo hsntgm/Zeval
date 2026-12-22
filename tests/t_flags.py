@@ -7,8 +7,9 @@ Part 1  the test and diagnostic builds of docs/README.md section 3: each one is 
 Part 2  the switches of docs/README.md (sections 1.2, 2.2 and 2.3): the documented default is the one of the source, and the build with
         another value of the switch passes the same run.  The search constants of section 1.3 have a %ifndef guard: without it the
         source overwrites a value given with -D, and the build silently has the default.
-Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units) and differs from the default build.  EV_CFG, the
-        configuration number of the evaluation, is left out of the comparison: a candidate that changes nothing else is the default engine.
+Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units, unit 1 when unit 0 is the same) and differs from
+        the default build.  EV_CFG, the configuration number of the evaluation, is left out of the comparison: a candidate that changes
+        nothing else is the default engine.
 Part 4  the options T0 .. T91 of a -DTUNE build: for each one a release build with -DNAME=x searches the same tree as the -DTUNE build with
         Tn = x (x: another value), so a tuned value means the same in both; a time constant only has to change the release build.
 A message of the assembler, a warning included, is a failure in every part.
@@ -24,13 +25,13 @@ import t_ppverify as V
 ROOT = V.ROOT
 NEEDS = {   # flags that a build needs next to its own
     "TTFEAGER": "-DSTAGED=0 -DTTFIRST=1 -DEV_SCMG=0", "UNITBREAK": "-DUNITTEST", "UNITPVBREAK": "-DUNITTEST", "CHKXVERIFY": "-DCHKX=1",
-    "PCVERIFY": "-DPROBCUT=1", "INCHKHINT": "-DCHKX=0", "CCVERIFY": "-DCORR_CC=3", "PHVERIFY": "-DPAWN_HIST=1",
+    "PCVERIFY": "-DPROBCUT=1", "INCHKHINT": "-DCHKX=0", "PHVERIFY": "-DPAWN_HIST=1",
 }
 COMMAND = {"SEETEST": "see e2e4 0"}        # console commands that take arguments; the others are read from the table
 NO_LMPSKIP = {"ORDSTAT", "PPVERIFY", "LMPSKIPVERIFY"}        # builds without the pass of LMPSKIP: the tree of -DLMPSKIP=0
-OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY", "CCVERIFY", "PHVERIFY"}
+OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY", "PHVERIFY"}
 VALUES = {  # switches with more than two values; the others are turned over (0 <-> 1)
-    "CHKX": (0, 1), "SIMDPICK": (0, 1, 2, 3, 4), "SEE_PQ": (0, 1), "SING": (0, 1), "CORR_X": (0, 1, 2), "CORR_CC": (1, 2, 3), "HWPOPCNT": (0, 1), "CHK_EXT": (1, 2),
+    "CHKX": (0, 1), "SIMDPICK": (0, 1, 2, 3, 4), "SEE_PQ": (0, 1), "SING": (0, 1), "CORR_X": (0, 1, 2), "CORR_CC": (0, 1, 2), "HWPOPCNT": (0, 1), "CHK_EXT": (1, 2),
     "NEG_EXT": (1, 2), "CAPHIST": (0, 1), "LMR_IMPR": (0, 2), "LMR_MINM": (3,), "QS_SEEM": (0,), "SMP_ASPSTEP": (0,), "EV_OSCALE": (900,),
 }
 SKIP = {"WIN", "NUNITS", "DEV8SEARCH"}     # the target, the unit count of the build scripts, and A0_DEV8 of part 3
@@ -64,8 +65,8 @@ class Bench:
         shutil.rmtree(self.dir, ignore_errors=True)
     def tmp(self):
         self.k += 1; return os.path.join(self.dir, "t%d" % self.k)
-    def nasm(self, flags, out, fmt="elf64", src=None, units=1):
-        p = subprocess.run(["nasm", "-f", fmt, "-DUNIT=0", "-DNUNITS=%d" % units] + flags + [src or self.src, "-o", out], capture_output=True, text=True)
+    def nasm(self, flags, out, fmt="elf64", src=None, units=1, unit=0):
+        p = subprocess.run(["nasm", "-f", fmt, "-DUNIT=%d" % unit, "-DNUNITS=%d" % units] + flags + [src or self.src, "-o", out], capture_output=True, text=True)
         msg = (p.stderr + p.stdout).strip().replace(self.dir, "").splitlines()
         return "nasm: " + msg[0][:150] if msg else "nasm: exit code %d" % p.returncode if p.returncode else ""
     def run(self, flags, command=None, fens=None):
@@ -167,10 +168,10 @@ def part3(b, flags, text):
     t, k = re.subn(r"(?m)^%assign EV_CFG .*$", "%assign EV_CFG 0", text)
     if k != 1: raise SystemExit("t_flags.py: the line of EV_CFG was not found")
     b.put(p, t)
-    def obj(fl):
+    def obj(fl, unit=0):
         o = b.tmp()
         try:
-            e = b.nasm(["-DWIN"] + fl, o, "win64", p, 2)
+            e = b.nasm(["-DWIN"] + fl, o, "win64", p, 2, unit)
             if e: return e, b""
             d = open(o, "rb").read()
             return "", d[:4] + d[8:]              # bytes 4 .. 7 of the object: the time stamp
@@ -178,9 +179,15 @@ def part3(b, flags, text):
             if os.path.exists(o): os.remove(o)
     e, base = obj([])
     if e: raise SystemExit("t_flags.py: the default build does not assemble: " + e)
+    base1 = None
     def job(fl):
+        nonlocal base1
         e, o = obj(fl.split())
-        return e or ("the same engine as the default build" if o == base else "")
+        if e or o != base: return e
+        # the main thread's unit is the same: a candidate may change only the helper threads (CH_SHARED)
+        if base1 is None: base1 = obj([], 1)[1]
+        e, o = obj(fl.split(), 1)
+        return e or ("the same engine as the default build" if o == base1 else "")
     bad = b.all([(n, lambda f=f: job(f)) for n, f in cand])
     print(f"part 3: {len(cand)} candidates, failures {bad}")
     return bad
