@@ -2522,6 +2522,12 @@ cap_update:
     imul eax, [halfm]
     cdq
     LOADT ecx, 30, EV_R50C
+%ifdef TUNE
+    test ecx, ecx                   ; T30 0 would divide by zero
+    jnz %%r50d
+    mov ecx, 1
+%%r50d:
+%endif
     idiv ecx
     sub esi, eax
     mov eax, esi
@@ -3315,7 +3321,7 @@ qsearch:
 %ifdef MCPVERIFY
 ; mcp_v (test build, QS_MCP): after the make of the move esi, edi = the decision of QS_MCP (0 .. 3, see MCPV).  The expected decision from other
 ; data: a promotion when the move code holds the queen or the piece on the destination is not the one that moved, a recapture when the
-; destination of the move code is that of the move before it, a check when the mailbox finds the king of the side to move attacked; the
+; destination of the move code is that of the move before it (none after a null move), a check when the mailbox finds the king of the side to move attacked; the
 ; first of these that holds, else 0.  eax = 0 when they agree, 1 when not.  Keeps rbx, rbp, r12 .. r15.
 mcp_v:
     push rbx
@@ -3337,6 +3343,11 @@ mcp_v:
     test edx, 7
     jnz .c                          ; another piece on the destination than the one that moved
     inc r13d
+%if CONTHIST
+    mov edx, [ply]
+    cmp qword [chp+rdx*8+8], chdummy ; the row of the move before it: a null move has none, whatever its undo record holds
+    je .k
+%endif
     movzx edx, word [ustack+rax-64+16]
     test edx, edx
     jz .k
@@ -4617,6 +4628,11 @@ search:
 %if B2_TTH || B2_PRM
     mov ecx, [ply]
     mov dword [b2mv+rcx*4+8], 0     ; a ProbCut capture: no feedback to it
+%endif
+%if SE_DBL
+    mov ecx, [ply]                  ; the double extensions on the path, as at every other make
+    mov eax, [dexts+rcx*4+4]
+    mov [dexts+rcx*4+8], eax
 %endif
     mov edi, [rbp+L_MV]
     call domove

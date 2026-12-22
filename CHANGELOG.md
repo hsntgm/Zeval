@@ -33,6 +33,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `QS_MCP` (on by default; ablation `X42_NOQSMCP`): quiescence not in check searches a move picked after the first `QS_MCN` (2) only
   when it is a promotion, a recapture or a check. Test build `-DMCPVERIFY` and `tests/t_qsmcp.py` (also in `tools/ci_invariants.sh`,
   search part).
+- Fixed, none of it in the default build (unchanged): with `CYCLE` 0 a null move left the move of an older node in its undo record, and
+  `QS_MCP` took a late capture on that square for a recapture (`X36_NOCYCLE`, `X39_NOFOUR` search another tree now); with `PROBCUT` the
+  children of a ProbCut capture read a stale count of double extensions; a `-DTUNE -DEV_R50=1` build divided by zero with T30 0;
+  `ASP_W` 0 never ended a search and no longer assembles. `MCPVERIFY` now checks the null move against `chp`.
 - `QS_EVQ` and `QS_MCP` together, 10+0.1: +4.0 ± 11.8 (960 games, SPRT [−3, +1]) and +5.7 ± 10.2 against the default with `QT_HIST`
   (1280 games, SPRT [0, 4]), both stopped before a decision; tactics at 1000 ms 799 → 806 of 1146, WAC 288 → 293. On by default for
   the tactics gain with no sign of a loss in games; 0 with `DEV8SEARCH`. The golden references and the instruction count were recorded

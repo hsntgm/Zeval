@@ -255,7 +255,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `HIST_BA` / `HIST_BMAX` (quiet history bonus / maximum) | 15 / 1668 | 67 / 68 | history update |
 | `CAP_BA` / `CAP_BMAX` | 122 / 1182 | 69 / 70 | capture history bonus |
 | `LMR_TB` / `LMR_TF` (LMR table base / factor) | 763 / 2149 | 71 / 72 | LMR table (× 1/1000, × 1/10000) |
-| `ASP_W` | 16 | 73 | aspiration half-width |
+| `ASP_W` | 16 | 73 | aspiration half-width (at least 1) |
 | `PR_MAXD` / `RFP_MAXD` | 6 / 6 | 74 / 75 | depth limits of LMP / futility / `CH_PRUNE` and of RFP |
 | `LMP_B` | 5 | 76 | late move count |
 | `IIR_D` | 4 | 77 | IIR depth |
@@ -269,7 +269,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `SEE_QNPM` | 1 | – | `SEE_PQ` 2 only when the side to move has a piece besides pawns and king |
 | `QS_SEEM` | 36 | 90 | quiescence SEE limit −`QS_SEEM` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
-| `EV_R50C` | 200 | 30 | `EV_R50` |
+| `EV_R50C` | 200 | 30 | `EV_R50` (a divisor, at least 1) |
 | `CORR_BITS` | 14 | – | `EV_CORR` table size |
 | `PH_BITS` | 9 | – | `PAWN_HIST`: 2^`PH_BITS` buckets (6 .. 12; 9: 768 KB per thread unit) |
 | `ORD_CHKM` | 36 | – | `ORD_CHKSEE`: SEE margin of a check in cp |
@@ -593,7 +593,7 @@ difference. Most of these are Linux builds.
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
 | `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
-| `MCPVERIFY` | Every decision of `QS_MCP`: the promotion against the move code and the piece on the destination, the recapture against the move code, the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
+| `MCPVERIFY` | Every decision of `QS_MCP`: the promotion against the move code and the piece on the destination, the recapture against the move code (none after a null move, seen from `chp`), the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
 | `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
 | `QTVERIFY` | `QT_HIST`: every attack set from the cache is rebuilt and compared, in unit 0 also against the mailbox on every square (exit 32); `LMR_HIST` and `EVALDIFF_HIST` find the attack set of their node in the cache (exit 33); the history index of a move against the mailbox and the move code (exit 34) | `tests/t_qthist.py` |
 | `EVQVERIFY` | The quiet test of `QS_EVQ` against the generator at every move that quiescence examines in check (exit 30) | `tests/t_evq.py` |

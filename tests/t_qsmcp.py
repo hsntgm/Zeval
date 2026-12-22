@@ -3,11 +3,12 @@
 
 The MCPVERIFY test build checks every decision of the rule after the make: the promotion against the move code and the piece on the
 destination, the recapture against the move code, the check against the mailbox (attacked_88); a difference makes the engine exit with
-code 31.  With INCHKVERIFY the in-check hint that a searched late move passes to the child is checked too (exit 4 / 5).  Part 1 runs that
-build on many positions.  Part 2: the test build searches the tree of the default (QS_MCP 1).  Part 3: with QS_MCN 250 the rule never fires
-and the tree is the one of a QS_MCP=0 build (the hint changes nothing).
+code 31.  After a null move there is nothing to recapture: that is checked against chp.  With INCHKVERIFY the in-check hint that a searched
+late move passes to the child is checked too (exit 4 / 5).  Part 1 runs that build on many positions, also with CYCLE 0.  Part 2: the test
+build searches the tree of the default (QS_MCP 1).  Part 3: with QS_MCN 250 the rule never fires and the tree is the one of a QS_MCP=0
+build (the hint changes nothing).
 usage:  python3 tests/t_qsmcp.py [--random 300] [--nodes 100000] [--seed 5] [--same 40] [--depth 9]
-        python3 tests/t_qsmcp.py --selftest      (builds the rule five ways broken; every broken build must be caught)
+        python3 tests/t_qsmcp.py --selftest      (builds the rule six ways broken; every broken build must be caught)
 Needs python-chess, nasm, ld (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
 import json, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,7 +29,11 @@ def build(flags, out, patch=None):
         parts = []
         for f in V.SRC:
             s = open(os.path.join(ROOT, "src", f), encoding="utf-8", errors="surrogateescape").read()
-            if patch and f == "p4_search.asm":
+            if patch and len(patch) == 3 and f == patch[2]:      # (regex, replacement, file): anywhere in that file
+                s, k = re.subn(patch[0], patch[1], s)
+                if k != 1:
+                    raise SystemExit(f"selftest patch did not apply: {patch[0]!r}")
+            elif patch and len(patch) == 2 and f == "p4_search.asm":
                 rx, new = patch
                 i = s.index("%if QS_MCP\n    mov edx, -1")
                 j = s.index(".mck:", i)
@@ -72,6 +77,11 @@ def selftest(seed):
             done, bad, _ = V.search(e, fens, 60000)
             print(f"selftest ({name}): caught = {bool(bad)}")
             allok = allok and bool(bad)
+        e = os.path.join(tmp, "null")
+        build(VER + ["-DCYCLE=0"], e, (r"%if CYCLE \|\| QS_MCP\n", "%if CYCLE\n", "p2_core.asm"))
+        done, bad, _ = V.search(e, fens, 60000)
+        print(f"selftest (CYCLE 0, an old move left in the record of a null move): caught = {bool(bad)}")
+        allok = allok and bool(bad)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("SELFTEST", "PASSED" if allok else "FAILED")
@@ -92,10 +102,12 @@ def main():
         ver, on, off, never = (os.path.join(tmp, x) for x in ("ver", "on", "off", "never"))
         build(VER, ver); build([], on); build(["-DQS_MCP=0"], off); build(["-DQS_MCP=1", "-DQS_MCN=250"], never)
         fens = positions(n, seed)
-        print(f"part 1: {len(fens)} positions, go nodes {nodes} (MCPVERIFY, INCHKVERIFY)")
-        done, bad, _ = V.search(ver, fens, nodes)
-        print(f"  searches completed: {done}/{len(fens)}   failures: {len(bad)}")
-        rc |= 1 if bad else 0
+        nocyc = os.path.join(tmp, "nocyc"); build(VER + ["-DCYCLE=0"], nocyc)
+        for label, e in (("", ver), (", CYCLE 0", nocyc)):
+            print(f"part 1: {len(fens)} positions, go nodes {nodes} (MCPVERIFY, INCHKVERIFY{label})")
+            done, bad, _ = V.search(e, fens, nodes)
+            print(f"  searches completed: {done}/{len(fens)}   failures: {len(bad)}")
+            rc |= 1 if bad else 0
         gold = json.load(open(os.path.join(ROOT, "tests", "golden_depth8.json")))["fens"][:same] + NEAR
         for label, x, y in (("part 2: the test build against the default", ver, on), ("part 3: QS_MCP=1 with QS_MCN 250 against QS_MCP=0", never, off)):
             A = E.go_depth(x, gold, depth); B = E.go_depth(y, gold, depth)

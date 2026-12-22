@@ -2046,8 +2046,8 @@ domove_null:
     mov [r11+20], dl
     mov eax, [halfm]
     mov [r11+22], ax
-%if CYCLE
-    mov word [r11+16], 0            ; no move: has_cycle stops here
+%if CYCLE || QS_MCP
+    mov word [r11+16], 0            ; no move: has_cycle stops here, QS_MCP finds no move to recapture
 %endif
     inc dword [gply]
     mov rax, [hashk]

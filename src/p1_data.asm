@@ -509,6 +509,9 @@ section .bss  align=64
 %ifndef EV_R50C
 %define EV_R50C 200
 %endif
+%if EV_R50C < 1
+%error "EV_R50C must be at least 1 (a divisor)"
+%endif
 %ifndef EV_CORR
 %define EV_CORR 1
 %endif
@@ -959,6 +962,9 @@ section .bss  align=64
 %endif
 %ifndef ASP_W
 %define ASP_W 16            ; first aspiration half-width (T73; helper units add (unit mod 8) * SMP_ASPSTEP)
+%endif
+%if ASP_W < 1
+%error "ASP_W must be at least 1 (a window of width 0 never widens)"
 %endif
 %ifndef IIR_D
 %define IIR_D 4             ; IIR_CUT 0: internal iterative reduction from this depth on (T77)
