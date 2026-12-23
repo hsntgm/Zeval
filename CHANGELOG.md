@@ -103,14 +103,17 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
-- `EV_KZONE` (off; candidate `E42_KZONE`): king-zone piece values. Every piece gets a value by its type, its square and the zone of each
-  king (12 zones), kept in `mgsc` / `egsc` by `domove`. Table `kzone_pf`, written by the new `tools/gen_kzone.py`. +22.7 ± 9.6 in 3000
-  games at 15,000 nodes per move; +18.5 ± 10.5 at 10+0.1 after 1280 games (SPRT [0, 4] still running). The default build is unchanged.
+- `EV_KZONE` (on by default; ablation `X54_NOKZONE`): king-zone piece values. Every piece gets a value by its type, its square and the
+  zone of each king (12 zones), kept in `mgsc` / `egsc` by `domove`. Table `kzone_pf`, written by the new `tools/gen_kzone.py`. 10+0.1:
+  SPRT [0, 4] H1 with +19.7 ± 9.5 in 1552 games, a second run +15.7 ± 11.3 in 1310, together +17.9 ± 7.3. The golden positions at depth
+  8 take 1,206,491 nodes instead of 1,243,833; `-DEV_KZONE=0` is the former default byte for byte.
 
 ### Tests
 
 - New `tests/t_kzone.py`: `EV_KZONE` against `tuner/model.py`, and under `PAIRVERIFY` on every move class and every zone change of a
-  king; nine faults must be caught (also in `tools/ci_invariants.sh`, eval part). `t_smp_audit.py` knows the table; CI audits that build too.
+  king; nine faults must be caught (also in `tools/ci_invariants.sh`, eval part). `t_smp_audit.py` knows the table. New golden reference
+  `golden_depth8_nokzone.json` (`-DEV_KZONE=0`, the former default).
+- The self-test of `t_units.py` for the promotion letter had one position by chance; it now has its own.
 - `tests/t_ordband.py` and the test build `-DBANDVERIFY`: every ordering score in the band of its class (exit 38), and the assembler
   checks of the bands (also in `tools/ci_invariants.sh`, search part).
 - `tests/match.py --tc 40/10[+inc]`: a repeating control; go sends movestogo and the base time is added after every 40th move of a

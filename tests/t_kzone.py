@@ -8,7 +8,7 @@ Linux only (nasm, ld, tests/build1.sh).  Builds in a temp dir:
                 king walk (each king on each square, other pieces on the board) every change of zone and wing one king move can make
   2. model      tuner/check_eval.py: 0 mismatches against the definition in tuner/model.py (kz and np)
   3. symmetry   tests/t_mirror.py: 0 asymmetric positions
-  4. perft      with verify, kz and np, roots and king walk: every node == recompute_all, the counts are those of the default build
+  4. perft      with verify, kz and np, roots and king walk: every node == recompute_all, the counts are those of a build without the table
   5. checker    pv searches every root to --depth (pair_verify after every make and unmake: exit code 22 on a difference) and prints what kz
                 prints; every unit of pvmt searches a part of the roots
   6. self-test  nine faults put into a copy of domove, kz_rezone and init_kzone must each be caught by the model or the checker (not with
@@ -177,7 +177,7 @@ def main():
         for n, e in (("EV_PAIRS 1", kz), ("EV_PAIRS 0", np_)):
             a = run(e, cmd)
             check(a[0] == b[0] == 0 and nodes(a) == nodes(b) and len(nodes(a)) == len(ROOTS) + len(walk),
-                  f"perft 3 with verify, {n}: {len(nodes(a))} positions, exit code {a[0]}, the counts of the default build")
+                  f"perft 3 with verify, {n}: {len(nodes(a))} positions, exit code {a[0]}, the counts of the build without the table")
         a, b = run(kz, searches(ROOTS, depth)), run(pv, searches(ROOTS, depth))
         check(a[0] == b[0] == 0 and tree(a[1]) == tree(b[1]) and sum(l.startswith("bestmove") for l in b[1]) == len(ROOTS),
               f"checker: {len(ROOTS)} roots to depth {depth}, exit code {b[0]}, the tree of the plain build")

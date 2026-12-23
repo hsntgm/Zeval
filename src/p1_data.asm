@@ -305,12 +305,12 @@ section .bss  align=64
 %undef EV_PAIRS
 %define EV_PAIRS 0
 %endif
-; ---- EV_KZONE (default 0; candidate E42_KZONE): 1 = king-zone piece values: every piece is worth a value by its type, its square and the zone of
+; ---- EV_KZONE 1 (default; ablation X54_NOKZONE).  1 = king-zone piece values: every piece is worth a value by its type, its square and the zone of
 ; ---- each of the two kings, seen from that king's side and wing (src/eval.asm kzone_pf, written by tools/gen_kzone.py).  The sum is kept in mgsc /
 ; ---- egsc: domove changes the values of the pieces that moved and goes over the board when a king changes its zone (kz_rezone); recompute_all
 ; ---- builds it from scratch.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py kzone_offset).  Needs BB=1.
 %ifndef EV_KZONE
-%define EV_KZONE 0
+%define EV_KZONE 1
 %endif
 %if !BB
 %undef EV_KZONE

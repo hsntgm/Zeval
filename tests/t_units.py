@@ -15,7 +15,7 @@ copied from unit 0 (unit_import), the root result copied back (unit_export).
                  the thread-local symbols, and the thread-local symbols must be defined in the object itself.
   4. layout:     the state blocks of all units are distinct, do not overlap, and have the same size.
   5. lines:      units 1, N/2 and N-1 print the same info lines as unit 0, the whole pv included (depth, score, nodes, pv, bestmove;
-                 20 golden positions at depth 9, ucinewgame before each): golden compares only the first pv move.  A unit k prints its
+                 20 golden positions and one with a promotion, at depth 9, ucinewgame before each): golden compares only the first pv move.  A unit k prints its
                  lines from its own board; the promotion letter must not come from unit 0's.  Self-test: -DUNITPVBREAK (the moves of a
                  unit k >= 1 printed as by unit 0, reading unit 0's board) must fail it.
 
@@ -140,7 +140,7 @@ try:
           f"layout: no overlap (block >= 266 KB), helper blocks equally spaced (spacing {sorted(set(helper_gaps))} bytes, unit 0 -> 1: {gaps[0] if gaps else '-'})")
     # 5. whole info lines, pv included (golden compares the first pv move only)
     if N > 1:
-        fens = json.load(open(os.path.join(HERE, GOLD)))["fens"][:20]
+        fens = json.load(open(os.path.join(HERE, GOLD)))["fens"][:20] + ["8/8/P7/8/8/6k1/8/6K1 w - - 0 1"]        # the last one: its pv promotes a pawn from a square that is empty at the root
         units = sorted({1, N // 2, N - 1} - {0})
         ok, txt = same_lines(exe, units, fens)
         check(ok, f"lines: units {units} print the same info lines as unit 0, pv included ({txt})")

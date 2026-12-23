@@ -77,6 +77,7 @@ A classical evaluation, tapered between middlegame and endgame:
 
 - **Base:** material and piece-square tables (incremental), mobility over a pin-aware mobility area, bishop pair, tempo.
 - **Piece pairs:** every pair of pieces (pawn-pawn excluded) is worth a value that depends on the two types, their colours and their relative position, kept incrementally.
+- **King zones:** every piece is also worth a value by its square and by the zone each of the two kings stands in, kept incrementally.
 - **Pawn structure:** doubled, isolated, supported and phalanx pawns, and a value for every pair of pawns (own and enemy) by their files and ranks, kept in a pawn cache.
 - **Passed pawns:** rank, king distances, file, free and defended path.
 - **Pieces:** rooks on open and semi-open files, knight outposts.
@@ -85,7 +86,7 @@ A classical evaluation, tapered between middlegame and endgame:
 - **Endgame scale factor:** drawish material, opposite-coloured bishops, wrong bishop, typical drawn single-pawn endings, rook endings, few pawns.
 - **Special endgame knowledge:** mating patterns against a bare king (including KBNK), a KPK bitbase built into the binary, KQ-KR, KR-KB and KR-KN.
 
-Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.3 million quiet positions (the piece-pair values are fitted apart and held fixed in the tune); the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
+Every term but the king-safety term is linear in its parameters, and those values were tuned on about 4.3 million quiet positions (the piece-pair and king-zone values are fitted apart and held fixed in the tune); the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
 
 ### Building the Engine
 
@@ -271,6 +272,7 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 
 - **Temel:** materyal ve taş-kare tabloları (artımlı), açmazları hesaba katan bir hareket alanında mobilite, fil çifti, tempo.
 - **Taş çiftleri:** her taş çifti (piyon-piyon hariç), iki taşın türüne, renklerine ve göreli konumuna bağlı bir değer taşır; artımlı tutulur.
+- **Şah bölgeleri:** her taş ayrıca karesine ve iki şahın her birinin bulunduğu bölgeye bağlı bir değer taşır; artımlı tutulur.
 - **Piyon yapısı:** çift, izole, desteklenen ve yan yana (phalanx) piyonlar; ayrıca her piyon çifti (kendi ve rakip) için dikeylerine ve yatay sıralarına bağlı bir değer; piyon önbelleğinde tutulur.
 - **Geçer piyonlar:** yatay sıra, şah mesafeleri, dikey, serbest ve korunan yol.
 - **Taşlar:** açık ve yarı açık dikeylerde kaleler, at karakolları (outpost).
@@ -279,7 +281,7 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 - **Oyun sonu ölçek faktörü:** beraberliğe yakın materyal, zıt renkli filler, yanlış fil, tipik berabere tek piyonlu oyun sonları, kale oyun sonları, az piyon.
 - **Özel oyun sonu bilgisi:** yalnız şaha karşı mat kalıpları (KBNK dahil), binary'ye gömülü bir KPK bitbase'i, KQ-KR, KR-KB ve KR-KN.
 
-Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,3 milyon sessiz pozisyon üzerinde ayarlandı (taş-çifti değerleri ayrı uydurulur ve ayar sırasında sabit tutulur); şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
+Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 4,3 milyon sessiz pozisyon üzerinde ayarlandı (taş-çifti ve şah-bölgesi değerleri ayrı uydurulur ve ayar sırasında sabit tutulur); şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
 
 ### Derleme
 

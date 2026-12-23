@@ -6,7 +6,7 @@
 ;
 ; Score of a position, White's view, then negated for Black to move and the tempo added:
 ;   mg = sum of material + PST + piece-pair values (EV_PAIRS; all kept incrementally in mgsc by domove, the pairs through pair_move /
-;        pair_flush in src/p2_core.asm; with EV_KZONE also the king-zone values)  + bishop pair  + terms of the full evaluation (mg part)
+;        pair_flush in src/p2_core.asm; and the king-zone values of EV_KZONE)  + bishop pair  + terms of the full evaluation (mg part)
 ;   eg = the same with the endgame values
 ;   e  = trunc((64 * mg * ph + sf * eg * (24 - ph)) / 1536),  ph = min(phase, 24), sf = endgame scale 0..64 (64 = unscaled; with sf = 64
 ;        this is trunc((mg * ph + eg * (24 - ph)) / 24)).  The division is a multiplication by a reciprocal, exact for every int32 numerator
@@ -187,7 +187,7 @@
 ;              values: every pair of pieces except pawn-pawn is worth pairs_pf[kind][type][type][relative position] (kind 0 same colour,
 ;              1 opposite colours; below, written by tools/gen_pairs.py), expanded by init_pairs into pairtab.  The sum lives in mgsc /
 ;              egsc with material + PST, so eval only reads it (src/p2_core.asm: PREM / PADD, pair_move, pair_flush with PAIRS_LAZY).
-;   EV_KZONE   0 (E42; src/p1_data.asm; needs BB = 1; not linear: a fixed offset, tuner/model.py kzone_offset).  King-zone piece values: every
+;   EV_KZONE   1 (default; E42; src/p1_data.asm; needs BB = 1; not linear: a fixed offset, tuner/model.py kzone_offset).  King-zone piece values: every
 ;              piece is worth kzone_pf[zone][side][type][square] for each of the two kings, in the frame of that king (below, written by
 ;              tools/gen_kzone.py), expanded by init_kzone into kztab.  The sum lives in mgsc / egsc (src/p2_core.asm: domove, kz_rezone).
 ;   EV_PPAIRS  1 (default; E34).  Pawn pairs (pawn cache part; turns EV_PHASH on unless it is given): every pair of own pawns and every pair

@@ -28,6 +28,7 @@ FAILS = []
 GOLDEN = {
     "golden_depth8.json": "",
     "golden_depth8_nopairs.json": "-DEV_PAIRS=0",
+    "golden_depth8_nokzone.json": "-DEV_KZONE=0",
     "golden_depth8_noscmg.json": "-DEV_SCMG=0",
     "golden_depth8_nostaged.json": "-DEV_SCMG=0 -DSTAGED=0",
     "golden_depth8_ttfirst.json": "-DEV_SCMG=0 -DSTAGED=0 -DTTFIRST=1",

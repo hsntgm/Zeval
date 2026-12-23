@@ -450,7 +450,7 @@ they may be looked at again later, in a tuning run rather than with a test each.
 ### 2.1 Structure
 
 ```
-mg, eg  = material + PST + piece-pair values (EV_PAIRS) + king-zone values (EV_KZONE, off) (all incremental) + bishop pair + terms below   (White's view, both sides by the same code on a mirrored board)
+mg, eg  = material + PST + piece-pair values (EV_PAIRS) + king-zone values (EV_KZONE) (all incremental) + bishop pair + terms below   (White's view, both sides by the same code on a mirrored board)
 e       = trunc((m · mg · ph + sf · eg · (24 − ph)) / 1536)               ph = game phase 0 .. 24, sf = endgame scale factor 0 .. 64
 m       = sf + (64 − sf) · ph / 24                                         (EV_SCMG, the default; 64 without it)
 eval    = ±e + TEMPO                                                       (special endgames bypass this)
@@ -459,7 +459,7 @@ eval    = ±e + TEMPO                                                       (spe
 Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames, the piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`; fixed offsets) and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
 matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pair table `ppv` (`EV_PPAIRS`), the bishop pair (`BP_MG` / `BP_EG` 17 / 69) and `TEMPO` (17) are tuned values.
 
-**Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + piece pairs + bishop pair + tempo only):
+**Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + piece pairs + king zones + bishop pair + tempo only):
 
 | Term | Definition |
 |---|---|
@@ -509,7 +509,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Low priority | not run: E41 went on |
 | E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1, with `CORR_TOT` 32 | 0 | Low priority | not run: E41 went on (now `-DCORR_TOT=32` against the default) |
 | E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 1 | Default | +3.7 ± 3.4 (11,080 games, 10+0.1, SPRT [0, 4] stopped by hand at LLR +2.28); ablation `X47_NOCC` |
-| E42 | `EV_KZONE` | King-zone piece values: every piece is worth `kzone_pf[zone][side][type][square]` for each of the two kings, in the frame of that king (ranks from its own side, the board mirrored to files a – d when it stands on e – h); 12 zones: files a–b / d / c × rank 1 / 2 / 3–4 / 5–8. 18,432 integers fitted to reference evaluations (`CREDITS.md`), used at 70 %; written by `tools/gen_kzone.py`, expanded into `kztab` by `init_kzone`. Kept in `mgsc` / `egsc` by `domove`; `kz_rezone` goes over the board when a king changes its zone. A fixed offset in the tuner (`kzone_offset`); the other tables are not retuned for it. Needs `BB` 1 | 0 | Retest | fixed nodes (15,000): +22.7 ± 9.6 (3000 games); at 100 % +15.1 ± 9.8 (3000); 10+0.1: +18.5 ± 10.5 after 1280 games (SPRT [0, 4] still running, LLR +2.28). +1.7 % instructions and 2 to 4 % time per node. `check_eval`, `tests/t_kzone.py`; candidate `E42_KZONE` |
+| E42 | `EV_KZONE` | King-zone piece values: every piece is worth `kzone_pf[zone][side][type][square]` for each of the two kings, in the frame of that king (ranks from its own side, the board mirrored to files a – d when it stands on e – h); 12 zones: files a–b / d / c × rank 1 / 2 / 3–4 / 5–8. 18,432 integers fitted to reference evaluations (`CREDITS.md`), used at 70 %; written by `tools/gen_kzone.py`, expanded into `kztab` by `init_kzone`. Kept in `mgsc` / `egsc` by `domove`; `kz_rezone` goes over the board when a king changes its zone. A fixed offset in the tuner (`kzone_offset`); the other tables are not retuned for it. Needs `BB` 1 | 1 | Default | 10+0.1: SPRT [0, 4] H1 (+19.7 ± 9.5, 1552 games) and a second run (+15.7 ± 11.3, 1310 games, stopped by hand), together +17.9 ± 7.3 (2862); fixed nodes (15,000): +22.7 ± 9.6 (3000 games); at 100 % +15.1 ± 9.8 (3000). +1.7 % instructions and 2 to 4 % time per node. `check_eval`, `tests/t_kzone.py`; ablation `X54_NOKZONE` |
 
 The other numbers are not evaluation switches:
 
@@ -640,7 +640,7 @@ difference. Most of these are Linux builds.
 | `STAGEVERIFY` | At a node that went through all stages, every move of the list was picked exactly once (exit 15 / 16) | `tests/t_staged.py` |
 | `LMPSKIPVERIFY` | `LMPSKIP`: the pass only predicts the moves it would drop; at a node that ends without a cutoff the moves the pruning dropped one by one must be the predicted ones (count, xor, sum; exit 26) | `tests/t_lmpskip.py` |
 | `MCNTVERIFY` | At a node (not the root) whose full list ran out without a cutoff: move count + legal moves skipped without counting = the legal moves of the list, illegal skipped = the rest (exit 27; with or without `LMPSKIP`) | `tests/t_lmpskip.py` |
-| `PAIRVERIFY` | `PAIRS_LAZY`: after every make, unmake, null move and at the entry of eval, the position block with the pending pair sum added equals `recompute_all`, and the flag `pend` is valid (exit 22); `-DPAIRBREAK=1..8` adds one of eight deliberate faults for the self-test. With `EV_KZONE` it covers the king-zone sum too | `tests/t_pairs.py`, `tests/t_kzone.py` |
+| `PAIRVERIFY` | `PAIRS_LAZY`: after every make, unmake, null move and at the entry of eval, the position block with the pending pair sum added equals `recompute_all`, and the flag `pend` is valid (exit 22); `-DPAIRBREAK=1..8` adds one of eight deliberate faults for the self-test. It covers the king-zone sum of `EV_KZONE` too | `tests/t_pairs.py`, `tests/t_kzone.py` |
 | `FORCE_SSE2` | Forces the SSE2 copy of the move pick | manual |
 
 **Test harness builds:**
@@ -751,7 +751,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- an SPSA on the current evaluation (E34 with `EV_PAIRS` and `EV_PPAIRS`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
+- an SPSA on the current evaluation (E34 with `EV_PAIRS`, `EV_PPAIRS` and `EV_KZONE`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
   T89 (`SEE_QA`) and T76 (`LMP_B`, which decides which moves reach the deferred SEE test of `SEE_PQ` 2), then an SPRT; after it,
   the constants of the 23,000-game run (section 1.3) once more;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
