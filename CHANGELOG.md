@@ -77,17 +77,17 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - FEN input: the en-passant square is kept only when a pawn can capture there (empty square, the enemy pawn behind it, an own pawn next to
   that one). Before, an impossible square could give a capture that does not exist, hide a real one, or miss a repetition of the position.
   A pawn on rank 1 or 8 is dropped; it could crash the evaluation. Other positions are searched as before (`tests/t_memsafety.py`).
-- `CAPT_HIST` (off; candidate `X51_CAPTHIST`): capture history split by whether the side not to move attacks the destination. The bit
+- `CAPT_HIST` (off, closed: no gain in Elo, −2.8 ± 5.3 in 4780 games; candidate `X51_CAPTHIST`): capture history split by whether the side not to move attacks the destination. The bit
   uses the free bit 3 of the 0x88 square, so `captab` keeps its size; the attack set is the one of `QT_HIST`, fetched once per scoring.
   The default build is unchanged. Test build `-DCTVERIFY` (every threat bit against the mailbox) and `tests/t_capthist.py` (also in
   `tools/ci_invariants.sh`, search part).
-- `ORD_CHK` (off; candidates `X48_QCHK8`, `X49_QCHK16`, `X50_QCHK8N`): a quiet move that gives direct check is ordered `ORD_CHK`
+- `ORD_CHK` (off, closed: no gain in Elo, −1.2 ± 5.9 in 3750 games; candidates `X48_QCHK8`, `X49_QCHK16`, `X50_QCHK8N`): a quiet move that gives direct check is ordered `ORD_CHK`
   higher, with `ORD_CHKSEE` (1) only when its SEE is at least −`ORD_CHKM` (36) cp. The check squares come from the enemy king square
   with the occupancy, once per scoring (`qc_cur`); a node in check gets none. The bonus joins the quiet score, so `ORD_QMAX`,
   `ORD_QBAND` and `ORD_UNDER` move by `ORD_CHK` and the move stays a quiet move for `LMR_HIST` and `CH_PRUNE`. The default build is
   unchanged. Test build `-DQCVERIFY` (every check square against the mailbox) and `tests/t_ordchk.py` (also in
   `tools/ci_invariants.sh`, search part).
-- `PAWN_HIST` (off; candidate `X46_PAWNHIST`): quiet history by pawn structure. One table per thread unit, [bucket][piece][to] with
+- `PAWN_HIST` (off, closed: no gain in Elo, −6.7 ± 6.7 in 2796 games; candidate `X46_PAWNHIST`): quiet history by pawn structure. One table per thread unit, [bucket][piece][to] with
   2^`PH_BITS` (9) buckets from a hash of both pawn bitboards; its entry joins the ordering score of a quiet move (`ORD_QMAX` 80,000,
   `ORD_QBAND` 81,000, `ORD_UNDER` −90,000 with it) and gets the bonus and malus of the butterfly history wherever that one gets a quiet
   update. ucinewgame clears it; with `CH_SHARED` a helper is marked in `chdirty` for it. The default build is unchanged. Test build
