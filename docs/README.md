@@ -155,6 +155,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
 | `SE_DBL` / `SE_DBLN` | 20 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off). 0 with `DEV8SEARCH` and without `SING` 2 | Default | SPRT [0, 4] at 10+0.1: +13.1 ± 7.5 (2316, H1); with `CYCLE`, `TT_KEEP` and `ASP_RD`: +17.6 ± 8.9 (1658, H1); ablation `X35_NOSEDBL`, all four `X39_NOFOUR`; candidate: +21.7 ± 11.2 (2000, 25,000 nodes); +4.8 % nodes at depth 13 |
 | `CYCLE` | 1 | 1: a node below alpha 0 that can repeat an earlier position with one move is worth at least a draw: alpha = 0 (`has_cycle`, a cuckoo table of the reversible moves, 96 KiB). 0 with `DEV8SEARCH` | Default | with `TT_KEEP` over `SE_DBL` 20: +2.2 ± 11.0 (1110, 10+0.1, stopped by hand); ablation `X36_NOCYCLE`; candidate: +11.6 ± 11.1 (2000, 25,000 nodes) |
+| `REP_NULL` | 0 | 1: the repetition scan of `isdraw` stops at a null move, as `has_cycle` does. 0: a position that equals an earlier one only because a side passed counts as a repetition too | Candidate | candidate `X52_REPNULL`; no game result. 600 positions of self-play games with their move history at depth 13: the tree changes in 14 % with more than 20 pieces, 42 % with 11 to 20 and 63 % with 10 or fewer, its size stays the same (−0.3 ± 0.4 %, +1.2 ± 1.2 %, −2.8 ± 3.4 %). Of 51 changed scores at depth 11 a search to depth 17 agrees with either side equally often |
 
 **Move ordering and history**
 
@@ -593,7 +594,7 @@ difference. Most of these are Linux builds.
 | `PPVERIFY` | Pre-make legality and check test (`PREPRUNE`) against make / unmake (exit 3) | `tests/t_ppverify.py` |
 | `EVPREVERIFY` | `ev_ok` (`EVPRE`) against the make at every move of a node in check: legal / illegal must agree (en passant and castling are not decided); exit code 25 | `tests/t_evpre.py` |
 | `CHKXVERIFY` | `disc_chk` (`CHKX` 1) against the mailbox after every checking move (exit 28) | `tests/t_chkx.py` |
-| `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29) | `tests/t_cycle.py` |
+| `CYCVERIFY` | `has_cycle` (`CYCLE` 1) against making every pseudo-legal move (exit 29); the repetition scan of `isdraw` (`REP_NULL` 0 and 1) against a scan ply by ply (exit 44) | `tests/t_cycle.py` |
 | `MCPVERIFY` | Every decision of `QS_MCP`: the promotion against the move code and the piece on the destination, the recapture against the move code (none after a null move, seen from `chp`), the check against the mailbox (exit 31) | `tests/t_qsmcp.py` |
 | `TTDPOISON` | The depth of the TT hit is set to −1000 before every probe: a read of it without a bound (no hit, or an entry that `TT_R50` rejects) changes the tree; the build must search the tree of the default | `tests/t_iirtt.py` |
 | `QTVERIFY` | `QT_HIST`: every attack set from the cache is rebuilt and compared, in unit 0 also against the mailbox on every square (exit 32); `LMR_HIST` and `EVALDIFF_HIST` find the attack set of their node in the cache (exit 33); the history index of a move against the mailbox and the move code (exit 34) | `tests/t_qthist.py` |
@@ -666,7 +667,7 @@ subtract two readings.
 | `score_moves` or the move pick | `PICKVERIFY` | exit code 6 |
 | Legality before the make at a node in check (`ev_ok`, `EVPRE`) | `EVPREVERIFY` (`tests/t_evpre.py`, also `--selftest`) | exit code 25 |
 | The extra ply of a node in check (`CHKX`), `disc_chk` | `CHKXVERIFY` + `INCHKVERIFY` + `PAIRVERIFY` (`tests/t_chkx.py`, also `--selftest`) | exit codes 28, 4 / 5, 22 |
-| Draw detection, `has_cycle`, the double extension | `CYCVERIFY`, `SEVERIFY` with `SE_DBL` (`tests/t_cycle.py`, also `--selftest`) | exit codes 29, 8 .. 11 |
+| Draw detection, `has_cycle`, the double extension | `CYCVERIFY`, `SEVERIFY` with `SE_DBL` (`tests/t_cycle.py`, also `--selftest`) | exit codes 29, 44, 8 .. 11 |
 | Quiet evasions in quiescence (`QS_EVQ`) | `EVQVERIFY` (`tests/t_evq.py`, also `--selftest`) | exit code 30 |
 | Late moves in quiescence (`QS_MCP`) | `MCPVERIFY` + `INCHKVERIFY` (`tests/t_qsmcp.py`, also `--selftest`) | exit codes 31, 4 / 5 |
 | Quiet history by threats (`QT_HIST`): the attack set, its cache, the history index | `QTVERIFY` (`tests/t_qthist.py`, also `--selftest`) | exit codes 32 / 33 / 34 |

@@ -799,6 +799,11 @@ section .bss  align=64
 %define CYCLE 1
 %endif
 %endif
+; ---- REP_NULL (default 0; candidate X52_REPNULL): 1 = the repetition scan of isdraw (p3_cmd.asm) stops at a null move, as has_cycle does: a
+; ---- position that equals an earlier one only because a side passed is no repetition.  0 = the scan goes on past it.  CYCVERIFY checks both.
+%ifndef REP_NULL
+%define REP_NULL 0
+%endif
 ; ---- TT_KEEP (default 1; 0 with DEV8SEARCH; ablation X37_NOTTKEEP): 1 = tt_store on an entry of the same position: an exact score always
 ; ---- replaces it; another score replaces it unless the entry is more than 3 plies deeper, whatever its age; a deeper entry that stays takes
 ; ---- the new best move and the current age.

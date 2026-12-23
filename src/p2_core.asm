@@ -2084,8 +2084,8 @@ domove_null:
     mov [r11+20], dl
     mov eax, [halfm]
     mov [r11+22], ax
-%if CYCLE || QS_MCP
-    mov word [r11+16], 0            ; no move: has_cycle stops here, QS_MCP finds no move to recapture
+%if CYCLE || QS_MCP || REP_NULL
+    mov word [r11+16], 0            ; no move: has_cycle and isdraw (REP_NULL) stop here, QS_MCP finds no move to recapture
 %endif
     inc dword [gply]
     mov rax, [hashk]

@@ -139,11 +139,30 @@ isdraw:
     mov eax, ecx
     sub eax, esi
     shl eax, 5
+%if REP_NULL
+    cmp word [ustack+rax+32+16], 0  ; a null move (move 0) between the two positions: the older ones are not repeated either
+    je .mat
+    cmp word [ustack+rax+16], 0
+    je .mat
+%endif
     cmp [ustack+rax], r8
+%ifdef CYCVERIFY
+    je .ry
+%else
     je .yes
+%endif
     add esi, 2
     jmp .rp
+%ifdef CYCVERIFY
+.ry:mov eax, 1
+    call rep_verify
+    jmp .yes
+%endif
 .mat:
+%ifdef CYCVERIFY
+    xor eax, eax
+    call rep_verify
+%endif
     movzx eax, byte [cnt+1]
     or al, [cnt+9]
     or al, [cnt+4]
@@ -165,6 +184,50 @@ isdraw:
 %if R50MATE
 .r50:
     mov eax, 2
+    ret
+%endif
+
+%ifdef CYCVERIFY
+; rep_verify (test build): eax = the answer of the repetition scan of isdraw (0 / 1).  Goes back one ply at a time and looks for the key at the
+; even distances, with REP_NULL only as far as the last null move.  A different answer: exit code 44.  Keeps every register
+rep_verify:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    push r11
+    mov edx, [gply]
+    mov r11d, edx
+    shl r11d, 5
+    add r11, ustack
+    cmp edx, [halfm]
+    cmovg edx, [halfm]
+    mov r8, [hashk]
+    xor ecx, ecx
+    xor r9d, r9d
+.b: inc ecx
+    cmp ecx, edx
+    jg .e
+    sub r11, 32
+%if REP_NULL
+    cmp word [r11+16], 0
+    je .e
+%endif
+    test ecx, 1
+    jnz .b
+    cmp [r11], r8
+    jne .b
+    mov r9d, 1
+.e: cmp eax, r9d
+    je .ok
+    mov edi, 44
+    mov eax, 231
+    syscall
+.ok:pop r11
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
     ret
 %endif
 

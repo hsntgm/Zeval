@@ -5,9 +5,10 @@
    the engine ends with exit code 29 when a move repeats and has_cycle said no, or when it said yes within three plies of the root and no
    move repeats.  Games of random piece moves with many moves back and forth, go nodes --nodes after each.
 2. The cuckoo table has one entry for each of the 3668 reversible moves (the count init_cycle returns; read from the running engine).
-3. SE_DBL with SEVERIFY: the rules of the exclusion search (exit codes 8 .. 11) and the in-check hint (4 / 5) in the same games.
+3. The repetition scan of isdraw in the CYCVERIFY build, with REP_NULL 0 and 1, against a scan ply by ply (exit code 44).
+4. SE_DBL with SEVERIFY: the rules of the exclusion search (exit codes 8 .. 11) and the in-check hint (4 / 5) in the same games.
 usage:  python3 tests/t_cycle.py [--games 1500] [--nodes 20000] [--seed 1]
-        python3 tests/t_cycle.py --selftest      (builds has_cycle broken; every broken build must be caught)
+        python3 tests/t_cycle.py --selftest      (builds has_cycle and isdraw broken; every broken build must be caught)
 Needs python-chess, nasm, ld, nm (Linux).  Exit code 0 pass, 1 failure, 2 harness error."""
 import os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,12 +23,19 @@ BROKEN = [
     ("only one of the two places looked up", r"(?m)^    shr ecx, 16$", "    nop"),
 ]
 
-def build(flags, out, patch=None):
+BROKEN_REP = [      # isdraw with REP_NULL 1
+    ("a null move of the later ply passed over", r"(?m)^    cmp word \[ustack\+rax\+32\+16\], 0 .*\n    je \.mat$", "    nop"),
+    ("a null move of the earlier ply passed over", r"(?m)^    cmp word \[ustack\+rax\+16\], 0\n    je \.mat$", "    nop"),
+    ("the scan starts four plies back", r"mov esi, 2\n", "mov esi, 4\n"),
+    ("the last ply of the window left out", r"(?m)^    jg \.mat$", "    jge .mat"),
+]
+
+def build(flags, out, patch=None, area=("\nhas_cycle:", "\n.no:xor eax, eax")):
     tmp = tempfile.mkdtemp()
     try:
         s = "".join(open(os.path.join(V.ROOT, "src", f), encoding="utf-8", errors="surrogateescape").read() for f in V.SRC)
         if patch:
-            i = s.index("\nhas_cycle:"); j = s.index("\n.no:xor eax, eax", i)
+            i = s.index(area[0]); j = s.index(area[1], i)
             h, k = re.subn(patch[0], patch[1], s[i:j], count=1)
             if k != 1: raise SystemExit(f"selftest patch did not apply: {patch[0]!r}")
             s = s[:i] + h + s[j:]
@@ -99,7 +107,15 @@ def main():
         done, rc, why = play(e, games, nodes)
         good = rc == 0 and done == len(games); ok &= good
         print(f"has_cycle against every move made: {done}/{len(games)} searches, exit code {rc} {why}")
+        build(["-DCYCLE=1", "-DCYCVERIFY", "-DREP_NULL=1"], e)
+        done, rc, why = play(e, games, nodes)
+        good = rc == 0 and done == len(games); ok &= good
+        print(f"REP_NULL 1, the scan of isdraw ply by ply: {done}/{len(games)} searches, exit code {rc} {why}")
         if "--selftest" in a:
+            for name, rx, new in BROKEN_REP:
+                build(["-DCYCLE=1", "-DCYCVERIFY", "-DREP_NULL=1"], e, (rx, new), ("\nisdraw:", "\n.no:xor eax, eax"))
+                done, rc, _ = play(e, games, nodes)
+                print(f"selftest ({name}): caught = {rc == 44} after {done} searches"); ok &= rc == 44
             for name, rx, new in BROKEN:
                 build(["-DCYCLE=1", "-DCYCVERIFY"], e, (rx, new))
                 done, rc, _ = play(e, games, nodes)
