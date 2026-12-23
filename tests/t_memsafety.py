@@ -5,7 +5,9 @@
   1. game history longer than the undo stack (4096 plies, src/p1_data.asm MAXGAME): "position startpos moves <N plies>" followed by a search.  The history used
      to run into the shared attack tables behind it (crash from about 4100 plies).  The position reached after a long game must equal the one reached directly.
   2. perft with an absurd depth: the depth is limited to the ply arrays (the run itself is stopped by this script).
-  3. FEN with a malformed or impossible en-passant field (file outside a..h, rank outside 3 / 6 for the side to move): the field is ignored.
+  3. FEN with a malformed or impossible en-passant field (file outside a..h, rank outside 3 / 6 for the side to move): the field is ignored,
+     also when no capture is possible there (no pawn that made the double step, no pawn that can take it, a piece on the square): no capture is generated.
+     A pawn on rank 1 or 8 is dropped (the endgame rules used to read outside their distance table).
   4. 300 malformed FEN strings (fixed seed: random character changes, truncation, extra fields) followed by a short search.
 Every case runs in a fresh engine process.
 Exit code 0 = ALL PASSED, 1 = a check failed (a crash, a hang or a wrong position), 2 = the engine could not be started."""
@@ -66,6 +68,19 @@ for side in ("w", "b"):
 check("28 en-passant fields (valid and malformed) x both sides", bad == 0, f"{bad} failed")
 rc, out = run("uci\nposition fen rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3\nperft 3\nquit\n")
 check("a valid en-passant square still works (perft 3 = 21637)", rc == 0 and "Nodes searched: 21637" in out, f"rc={rc}")
+
+for name, f, moves, field in (("no pawn made the double step", "4k3/8/8/3P4/8/8/8/4K3 w - e6 0 1", 6, "-"), ("own pawn behind the square", "4k3/8/8/3PP3/8/8/8/4K3 w - e6 0 1", 7, "-"),
+                              ("a queen on the square", "4k3/8/4q3/3Pp3/8/8/8/4K3 w - e6 0 1", 7, "-"), ("no pawn can take", "4k3/8/8/4p3/8/8/8/4K3 w - e6 0 1", 5, "-"),
+                              ("no wrap from file a to h", "4k3/8/8/p6P/8/8/8/4K3 w - a6 0 1", 6, "-"), ("valid, White", "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1", 7, "e6"),
+                              ("valid, Black", "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1", 7, "e3"), ("valid, file a", "4k3/8/8/pP6/8/8/8/4K3 w - a6 0 1", 7, "a6"),
+                              ("valid, file h", "4k3/8/8/8/6pP/8/8/4K3 b - h3 0 1", 7, "h3")):
+    rc, out = run("uci\nposition fen " + f + "\nd\nperft 1\ngo depth 5\nquit\n")
+    ep = (fen_of(out) or "- - - ?").split()[3]
+    check(f"en-passant square, {name}: {moves} moves, field {field}", rc == 0 and f"Nodes searched: {moves}\n" in out.replace("\r", "") and ep == field, f"rc={rc} ep={ep}")
+for f, plain in (("4R3/8/8/8/K7/8/8/4kp2 w - - 0 1", "4R3/8/8/8/K7/8/8/4k3 w - -"), ("4KP2/8/8/k7/8/8/8/4r3 b - - 0 1", "4K3/8/8/k7/8/8/8/4r3 b - -"),
+                 ("P3k2p/8/8/8/8/8/8/p3K2P w - - 0 1", "4k3/8/8/8/8/8/8/4K3 w - -")):
+    rc, out = run("uci\nposition fen " + f + "\nd\neval\ngo depth 6\nquit\n")
+    check(f"pawns on rank 1 / 8 dropped: {f}", rc == 0 and "bestmove" in out and fen_of(out) == plain, f"rc={rc} {fen_of(out)}")
 
 # 4. malformed FEN strings
 random.seed(20240229)

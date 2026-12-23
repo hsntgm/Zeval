@@ -72,6 +72,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor
   divides by 24 with a multiply.
   On a Ryzen: −2.0 % time at depth 12 (`tests/bench_ab.py`, 21 alternating runs, middle half of the ratios 0.978 .. 0.986).
+- FEN input: the en-passant square is kept only when a pawn can capture there (empty square, the enemy pawn behind it, an own pawn next to
+  that one). Before, an impossible square could give a capture that does not exist, hide a real one, or miss a repetition of the position.
+  A pawn on rank 1 or 8 is dropped; it could crash the evaluation. Other positions are searched as before (`tests/t_memsafety.py`).
 - `CAPT_HIST` (off; candidate `X51_CAPTHIST`): capture history split by whether the side not to move attacks the destination. The bit
   uses the free bit 3 of the 0x88 square, so `captab` keeps its size; the attack set is the one of `QT_HIST`, fetched once per scoring.
   The default build is unchanged. Test build `-DCTVERIFY` (every threat bit against the mailbox) and `tests/t_capthist.py` (also in

@@ -646,6 +646,15 @@ setfen:
     jae .skip
     cmp r8d, 7
     ja .skip
+    mov eax, edi                ; a pawn on rank 1 or 8 (malformed FEN) is dropped: the endgame rules of eval.asm look at the
+    and eax, 7                  ; square in front of a pawn, which would lie outside ev_dtab
+    cmp eax, 1
+    jne .put
+    test r8d, r8d
+    jz .skip
+    cmp r8d, 7
+    je .skip
+.put:
     mov eax, r8d
     shl eax, 4
     add eax, ebx
@@ -704,8 +713,37 @@ setfen:
     sub edx, '1'
     shl edx, 4
     add edx, ecx
-    mov [epsq], edx
     inc rsi
+    ; kept only when the square is empty, the pawn that made the double step stands behind it and a pawn of the side to move can
+    ; capture it (the rule of domove): otherwise the key would differ from that of the same position reached by moves, and gen
+    ; would write a capture that does not exist
+    cmp byte [board+rdx], 0
+    jne .epd
+    mov eax, [stm]
+    lea r8d, [rdx-16]           ; the square of the pawn that made the double step
+    test eax, eax
+    jz .epw
+    lea r8d, [rdx+16]
+.epw:
+    mov ecx, eax
+    xor ecx, 8
+    or ecx, 1                   ; its code
+    cmp [board+r8], cl
+    jne .epd
+    or eax, 1                   ; the pawn of the side to move
+    lea ecx, [r8-1]
+    test cl, 0x88
+    jnz .epr
+    cmp [board+rcx], al
+    je .eps
+.epr:
+    lea ecx, [r8+1]
+    test cl, 0x88
+    jnz .epd
+    cmp [board+rcx], al
+    jne .epd
+.eps:
+    mov [epsq], edx
 .epd:
     inc rsi
     cmp byte [rsi], ' '
