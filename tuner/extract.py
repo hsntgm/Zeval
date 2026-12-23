@@ -409,7 +409,7 @@ def main():
                group=cat["group"][first], sf=cat["sf"][first], cfg=np.array([model.cfg_mask()], np.int64))
     if model.CFG.get("EV_KS2"):                                         # the EV_KS2 offset (mg, eg; White's view), outside the linear model
         out["ks2mg"] = cat["ks2mg"][first]; out["ks2eg"] = cat["ks2eg"][first]
-    if model.CFG.get("EV_PAIRS"):                                       # the EV_PAIRS offset (mg, eg; White's view), outside the linear model
+    if model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"):          # the EV_PAIRS + EV_KZONE offset (mg, eg; White's view), outside the linear model
         out["pmg"] = cat["pmg"][first]; out["peg"] = cat["peg"][first]
     if a.pawns:
         out["wpawn"] = cat["wpawn"][first]; out["bpawn"] = cat["bpawn"][first]

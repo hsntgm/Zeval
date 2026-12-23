@@ -333,6 +333,9 @@ init_lmr:
 %else
 %define PV_ALLUNITS 0
 %endif
+%if EV_KZONE
+%define KZMIRR 0x470                ; piece << 7 | square: the other colour and the vertically mirrored square
+%endif
 %if (UNIT == 0) || PV_ALLUNITS
 recompute_all:
 %if BB
@@ -408,6 +411,35 @@ recompute_all:
     je .w
     xor r8, [zobs]
 .w: mov [hashk], r8
+%if EV_KZONE
+    mov eax, [ksq]                  ; the king-zone values of every piece: r8 = the part of kztab for the white king, rdi = for the black king
+    mov r8d, [kzoff+rax*4]          ; (its square mirrored; its values count for Black)
+    add r8, kztab
+    mov eax, [ksq+4]
+    xor eax, 0x70
+    mov edi, [kzoff+rax*4]
+    add rdi, kztab
+    xor esi, esi
+    xor ecx, ecx
+.kz:test cl, 0x88
+    jnz .kn
+    movzx eax, byte [board+rcx]
+    test eax, eax
+    jz .kn
+    shl eax, 7
+    add eax, ecx
+    add esi, [r8+rax*4]
+    xor eax, KZMIRR
+    sub esi, [rdi+rax*4]
+.kn:inc ecx
+    cmp ecx, 128
+    jb .kz
+    movsx eax, si
+    sub esi, eax
+    sar esi, 16
+    add r9d, eax
+    add r10d, esi
+%endif
     mov [mgsc], r9d
     mov [egsc], r10d
     mov [phase], r11d
@@ -1645,6 +1677,46 @@ pair_flush:
     PADDNP
 %endmacro
 
+%if EV_KZONE
+; kz_rezone: the king of side r9d (0 White, 8 Black) goes from the zone with the offset eax to the zone with the offset ecx (kzoff): edx += the change of
+; the values of every piece on the board (packed, White's view).  Clobbers rax, rcx, rsi, rdi, r8 and r10
+kz_rezone:
+    lea rsi, [kztab+rax]            ; old part
+    lea rdi, [kztab+rcx]            ; new part
+    push r9
+    push r12
+    push r13
+    mov r12d, r9d
+    neg r12d
+    sbb r12d, r12d                  ; -1 for Black
+    mov r13d, r12d
+    and r13d, KZMIRR
+    xor r9d, r9d
+    mov r8, [bbc]
+    or r8, [bbc+8]
+.l: tzcnt rax, r8
+    lea rcx, [r8-1]
+    and r8, rcx
+    mov ecx, eax
+    and ecx, 0x38
+    add ecx, eax                    ; 0x88 square
+    movzx eax, byte [board+rcx]
+    shl eax, 7
+    add eax, ecx
+    xor eax, r13d
+    add r9d, [rdi+rax*4]
+    sub r9d, [rsi+rax*4]
+    test r8, r8
+    jnz .l
+    xor r9d, r12d                   ; Black: the sign changes
+    sub r9d, r12d
+    add edx, r9d
+    pop r13
+    pop r12
+    pop r9
+    ret
+%endif
+
 ; domove(edi = move) -> eax = 1 if the move was legal (own king not attacked)
 ; The move is ALWAYS applied; the caller must call undomove afterwards.
 domove:
@@ -1873,6 +1945,99 @@ domove:
     PADD
 %endif
 .nking:
+%if EV_KZONE
+    ; king-zone values: the pieces that moved, with the zones the kings had before the move
+    movzx esi, byte [r11+28]
+    mov eax, [ksq]
+    mov ecx, [ksq+4]
+    cmp esi, 6                      ; the mover is a king: ksq holds its new square already
+    cmove eax, ebx
+    cmp esi, 14
+    cmove ecx, ebx
+    xor ecx, 0x70
+    mov r8d, [kzoff+rax*4]
+    add r8, kztab
+    mov r10d, [kzoff+rcx*4]
+    add r10, kztab
+    mov edi, esi
+    shl esi, 7
+    add esi, ebx                    ; the mover leaves
+    mov edx, [r8+rsi*4]
+    xor esi, KZMIRR
+    sub edx, [r10+rsi*4]
+    neg edx
+    movzx ecx, byte [board+rbp]
+    shl ecx, 7
+    add ecx, ebp                    ; the piece on 'to' arrives (after a promotion: the new one)
+    add edx, [r8+rcx*4]
+    xor ecx, KZMIRR
+    sub edx, [r10+rcx*4]
+    movzx ecx, byte [r11+18]
+    test ecx, ecx
+    jz .kznc
+    shl ecx, 7
+    add ecx, ebp                    ; the captured piece
+    movzx eax, byte [r11+20]        ; en passant: a pawn moves to the en passant square, the captured pawn stands one rank back
+    test eax, eax
+    jz .kzcp
+    cmp eax, ebp
+    jne .kzcp
+    mov eax, edi
+    and eax, 7
+    cmp eax, 1
+    jne .kzcp
+    xor ecx, 16
+.kzcp:
+    sub edx, [r8+rcx*4]
+    xor ecx, KZMIRR
+    add edx, [r10+rcx*4]
+.kznc:
+    and edi, 7
+    cmp edi, 6
+    jne .kzd
+    mov eax, ebp
+    sub eax, ebx
+    mov ecx, 3
+    mov esi, 1
+    cmp eax, 2
+    je .kzr
+    mov ecx, -4
+    mov esi, -1
+    cmp eax, -2
+    jne .kzz
+.kzr:
+    add ecx, ebx                    ; castling: the rook leaves ecx and arrives on esi
+    add esi, ebx
+    lea eax, [r9+4]
+    shl eax, 7
+    add ecx, eax
+    add esi, eax
+    sub edx, [r8+rcx*4]
+    xor ecx, KZMIRR
+    add edx, [r10+rcx*4]
+    add edx, [r8+rsi*4]
+    xor esi, KZMIRR
+    sub edx, [r10+rsi*4]
+.kzz:
+    mov eax, ebx                    ; the king changes its zone: go over the board
+    mov ecx, ebp
+    test r9d, r9d
+    jz .kzw
+    xor eax, 0x70
+    xor ecx, 0x70
+.kzw:
+    mov eax, [kzoff+rax*4]
+    mov ecx, [kzoff+rcx*4]
+    cmp eax, ecx
+    je .kzd
+    call kz_rezone
+.kzd:
+    movsx eax, dx
+    sub edx, eax
+    sar edx, 16
+    add r13d, eax
+    add r14d, edx
+%endif
     ; castling rights
     mov eax, [castle]
     movzx ecx, byte [cmask+rbx]

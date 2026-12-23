@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Is there a signal for an evaluation candidate in the data?  An offline check before any engine code (tuner/README.md, "Adding an evaluation term").
 
-Like pp_report.py: the current evaluation (tables of src/eval.asm, the EV_KS2 and EV_PAIRS offsets) is a fixed offset, K is fixed, and the
+Like pp_report.py: the current evaluation (tables of src/eval.asm, the EV_KS2, EV_PAIRS and EV_KZONE offsets) is a fixed offset, K is fixed, and the
 columns of a candidate are fitted on the training games alone; the report is the change of the loss on the validation games (negative = better
 than the current evaluation) with a paired bootstrap over games, for all validation positions and for each source file apart.  A control
 (the nearest columns the model has already, refitted alone) is reported next to it: the gain of the candidate beyond the control is the

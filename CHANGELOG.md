@@ -101,8 +101,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `LMR_BADCAP` with `SEE_BADLAST` 0 no longer assembles: it finds the bad captures behind the quiet moves, where only `SEE_BADLAST` 1
   puts them, and never acted.
 
+### Evaluation
+
+- `EV_KZONE` (off; candidate `E42_KZONE`): king-zone piece values. Every piece gets a value by its type, its square and the zone of each
+  king (12 zones), kept in `mgsc` / `egsc` by `domove`. Table `kzone_pf`, written by the new `tools/gen_kzone.py`. +22.7 ± 9.6 in 3000
+  games at 15,000 nodes per move; +18.5 ± 10.5 at 10+0.1 after 1280 games (SPRT [0, 4] still running). The default build is unchanged.
+
 ### Tests
 
+- New `tests/t_kzone.py`: `EV_KZONE` against `tuner/model.py`, and under `PAIRVERIFY` on every move class and every zone change of a
+  king; nine faults must be caught (also in `tools/ci_invariants.sh`, eval part). `t_smp_audit.py` knows the table; CI audits that build too.
 - `tests/t_ordband.py` and the test build `-DBANDVERIFY`: every ordering score in the band of its class (exit 38), and the assembler
   checks of the bands (also in `tools/ci_invariants.sh`, search part).
 - `tests/match.py --tc 40/10[+inc]`: a repeating control; go sends movestogo and the base time is added after every 40th move of a
@@ -134,6 +142,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `check_eval.py --asm` reads the piece-pair and king-zone tables of that file too, not only the tuned tables.
 - New `tuner/cand_report.py`: offline check of evaluation candidates (closedness, candidate passers, a knight far from both kings, overloaded
   pieces, the groups of terms that are off by default) on top of the current evaluation, with a control and a bootstrap per source; the
   positive control (`group:ppairs`) and `--selftest` against the plain definitions. `extract.py --boards` stores all piece bitboards.

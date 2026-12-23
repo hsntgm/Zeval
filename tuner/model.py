@@ -95,13 +95,13 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS", "EV_PPAIRS"]                           # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS", "EV_PPAIRS", "EV_KZONE"]                           # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
 CFG = {}
 
 
 def load_cfg(asm=ASM):
     """the default switch values (%ifndef NAME / %define NAME value) of src/eval.asm and of the other source parts that define one (EV_PAIRS
-    lives in src/p1_data.asm).  The default build (magic bitboards) is assumed: p1_data.asm forces EV_PAIRS to 0 for BB = 0"""
+    and EV_KZONE live in src/p1_data.asm).  The default build (magic bitboards) is assumed: p1_data.asm forces them to 0 for BB = 0"""
     src = open(asm).read()
     d1 = os.path.join(os.path.dirname(os.path.abspath(asm)), "p1_data.asm")
     if os.path.exists(d1):
@@ -1235,7 +1235,7 @@ def asm_tables():
 
 
 # ------------------------------------------------------------------------------------------------ FEN -> features
-Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2 po", defaults=[(0, 0)])   # po = the EV_PAIRS offset (mg, eg), White view
+Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2 po", defaults=[(0, 0)])   # po = the EV_PAIRS + EV_KZONE offset (mg, eg), White view
 
 
 def fen_features(fen):
@@ -1329,6 +1329,8 @@ def fen_features(fen):
                 acc[EVP0 + i] = acc.get(EVP0 + i, 0) + v
     cols = [c for c, v in acc.items() if v]
     po = pair_offset(fen) if CFG.get("EV_PAIRS") and not special else (0, 0)       # a fixed offset like ks2; special positions bypass it
+    if CFG.get("EV_KZONE") and not special:
+        kz = kzone_offset(fen); po = (po[0] + kz[0], po[1] + kz[1])
     F = Features(cols, [acc[c] for c in cols], phase, (f[1] == "w") if len(f) > 1 else True, npieces, sf, special, passb, aux, ks2, po)
     if "sinfo" in aux and not special:                     # the data set keeps the sf of the engine with the tables of src/eval.asm
         mg, eg = eval_sums(F, asm_tables())
@@ -1446,8 +1448,50 @@ def pair_offset(fen):
     return int(s[0]), int(s[1])
 
 
+_KZ = None
+
+
+def kzone_pf(asm=ASM):
+    """kzone_pf of src/eval.asm (EV_KZONE): numpy int array [zone 0..11][side 0 own / 1 enemy][type 0..5][square 0..63][mg, eg]"""
+    global _KZ
+    if _KZ is None:
+        src = open(asm).read()
+        m = re.search(r";;KZONE-BEGIN.*?;;KZONE-END", src, re.S)
+        if not m:
+            raise SystemExit("EV_KZONE: no kzone_pf block in " + asm)
+        v = [int(x) for line in re.findall(r"^\s*dw\s+([-\d,]+)", m.group(0), re.M) for x in line.split(",")]
+        if len(v) != 12 * 2 * 6 * 64 * 2:
+            raise SystemExit(f"EV_KZONE: kzone_pf has {len(v)} values")
+        _KZ = np.array(v, dtype=np.int64).reshape(12, 2, 6, 64, 2)
+    return _KZ
+
+
+def kzone_offset(fen):
+    """EV_KZONE: (mg, eg) White's view the engine keeps in mgsc / egsc.  Written from the definition (tools/gen_kzone.py), not from the engine's lookup:
+    for each king the values of all pieces in the frame of that king, White's sum - Black's sum.  A fixed offset, not linear in the tuned parameters"""
+    pf = kzone_pf()
+    pcs = _pair_pieces(fen)
+    out = [0, 0]
+    for side in (0, 1):
+        k = [(f, r) for c, t, f, r in pcs if c == side and t == 5]
+        if len(k) != 1:
+            continue
+        kf, kr = k[0]
+        if side:
+            kr = 7 - kr
+        mir = kf > 3
+        if mir:
+            kf = 7 - kf
+        zone = (0 if kf <= 1 else 8 if kf == 2 else 4) + (kr if kr <= 1 else 2 if kr <= 3 else 3)
+        for c, t, f, r in pcs:
+            v = pf[zone][int(c != side)][t][(7 - r if side else r) * 8 + (7 - f if mir else f)]
+            sg = -1 if side else 1
+            out[0] += sg * int(v[0]); out[1] += sg * int(v[1])
+    return out[0], out[1]
+
+
 def eval_sums(F, t):
-    """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the fixed offsets (EV_KS2, EV_PAIRS), White's view"""
+    """(mg, eg) of the linear part (material + PST + bishop pair + every term) and the fixed offsets (EV_KS2, EV_PAIRS, EV_KZONE), White's view"""
     mg = F.ks2[0] + F.ks2[2] + F.po[0]; eg = F.ks2[1] + F.ks2[3] + F.po[1]
     for c, v in zip(F.cols, F.vals):
         if c == BP:
@@ -1473,7 +1517,7 @@ def int_eval(fen, t):
             F = F._replace(ks2=ks2_offset(fen, mob))
     phase, wtm, sf = F.phase, F.wtm, F.sf
     ph = min(phase, 24)
-    po = F.po                                               # the EV_PAIRS offset (already in eval_sums)
+    po = F.po                                               # the EV_PAIRS + EV_KZONE offset (already in eval_sums)
     if CFG.get("EV_LAZY"):
         mg, eg = po                                         # lazy evaluation: material + PST + pairs + bishop pair, unscaled
         for c, v in zip(F.cols, F.vals):

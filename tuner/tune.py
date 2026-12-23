@@ -33,8 +33,8 @@ from model import NF, NPAR, TEMPO_IDX
 
 class Data:
     """a set of positions: X (csr, white-minus-black counts), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64),
-    the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2) and the fixed EV_PAIRS offset po (same form; zeros without
-    EV_PAIRS: the piece-pair table is not tuned here, it is a given part of the eval).
+    the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2) and the fixed EV_PAIRS + EV_KZONE offset po (same form; zeros without
+    both: the piece-pair and the king-zone table are not tuned here, they are a given part of the eval).
     The eval is  mgw * (mg + ks2mg + pmg) + egw * (eg + ks2eg + peg) + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper,
     src/eval.asm; m = model.mg_factor: 64, or with EV_SCMG the scale factor carried over to the mg part at low phase)"""
     def __init__(self, X, ph, stm, y, cp, grp, sf=None, ks2=None, po=None):
@@ -49,8 +49,8 @@ class Data:
         self.egw = (1.0 - ph) * self.sf / 64.0
         phase = np.rint(ph * 24).astype(np.int64)
         self.mgw = ph * model.mg_factor(self.sf.astype(np.int64), phase) / 64.0
-        self.off_po = self.mgw * self.po[0] + self.egw * self.po[1]           # the EV_PAIRS part of the eval (fixed)
-        self.off = self.mgw * self.ks2[0] + self.egw * self.ks2[1] + self.off_po   # EV_KS2 + EV_PAIRS: the fixed part of the eval
+        self.off_po = self.mgw * self.po[0] + self.egw * self.po[1]           # the EV_PAIRS + EV_KZONE part of the eval (fixed)
+        self.off = self.mgw * self.ks2[0] + self.egw * self.ks2[1] + self.off_po   # EV_KS2 + EV_PAIRS + EV_KZONE: the fixed part of the eval
         self.n = X.shape[0]
 
     def subset(self, sel):
@@ -71,8 +71,8 @@ def load(path, dtype):
     if model.CFG.get("EV_KS2") and ks2 is None:
         raise SystemExit(f"{path}: extracted without the EV_KS2 offset while EV_KS2 is on - extract it again")
     po = (z["pmg"], z["peg"]) if "pmg" in z.files else None
-    if model.CFG.get("EV_PAIRS") and po is None:
-        raise SystemExit(f"{path}: extracted without the EV_PAIRS offset while EV_PAIRS is on - extract it again")
+    if (model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE")) and po is None:
+        raise SystemExit(f"{path}: extracted without the EV_PAIRS / EV_KZONE offset while one of them is on - extract it again")
     return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf, ks2, po)
 
 
@@ -277,7 +277,7 @@ def round_flat(v, t):
 
 def scale_to(d, v, target, tol=0.0):
     """pure scale change of the WHOLE linear eval (every parameter, the frozen ones too, and the tempo) so that mean|eval| over the positions of d
-    equals `target`.  Without the fixed offsets (EV_KS2, EV_PAIRS) scores() is linear in v and the factor is exact (no search); with them (fixed,
+    equals `target`.  Without the fixed offsets (EV_KS2, EV_PAIRS, EV_KZONE) scores() is linear in v and the factor is exact (no search); with them (fixed,
     not scaled) the factor comes from a one-dimensional search.  A factor within `tol` of 1 is not applied: the rounding noise of a tiny rescale (every table entry moves
     by up to 0.5) costs more than the shift.  Returns (v', factor, applied)."""
     lin = scores(d, v) - d.off
@@ -351,7 +351,7 @@ def main():
     log(f"K = {K:.4f}  (sigmoid(K * cp / 400))   mean|eval| {np.mean(np.abs(s_tr)):.1f} cp")
     if np.any(d.po[0]) or np.any(d.po[1]):
         s0_va = s_va - val.off_po
-        log(f"EV_PAIRS offset (fixed, not tuned): mean|pairs part| {np.mean(np.abs(train.off_po)):.1f} cp; start validation loss {mse(val, s_va, K):.6f} with the pair table, "
+        log(f"{' + '.join(n for n in ('EV_PAIRS', 'EV_KZONE') if model.CFG.get(n))} offset (fixed, not tuned): mean|offset| {np.mean(np.abs(train.off_po)):.1f} cp; start validation loss {mse(val, s_va, K):.6f} with the offset, "
             f"{mse(val, s0_va, K):.6f} without it (same K)")
 
     tgt_tr = tgt_va = None

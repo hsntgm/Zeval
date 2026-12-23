@@ -119,6 +119,7 @@ if want eval; then  # the evaluation
   run evbound    python3 tests/t_evbound.py
   run pairs      python3 tests/t_pairs.py --quick
   run ppairs     python3 tests/t_ppairs.py
+  run kzone      python3 tests/t_kzone.py
 fi
 if want flags; then  # every documented build flag, switch default and candidate
   run flags      python3 tests/t_flags.py

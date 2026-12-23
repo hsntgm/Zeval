@@ -195,8 +195,8 @@ def main():
         z = np.load(a.cache); rows = {k: z[k] for k in z.files}
         if "h" not in rows:
             raise SystemExit(f"{a.cache} was written by an older fit_scale.py: delete it and reduce again")
-        if ("cfg" in rows and int(rows["cfg"][0]) != CFG_MASK) or ("cfg" not in rows and model.CFG.get("EV_PAIRS")):
-            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without EV_PAIRS in its record, before the pair offset entered "
+        if ("cfg" in rows and int(rows["cfg"][0]) != CFG_MASK) or ("cfg" not in rows and (model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"))):
+            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without a record of them, before the pair offset entered "
                              "the reduction): delete it and reduce again")
     else:
         items = [(f, y, 1.0, 0) for f, y in data_positions(a.data, a.n, a.seed)] if a.data else []

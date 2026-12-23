@@ -36,7 +36,7 @@ DEFS = [a for a in args if a.startswith("-D")]                       # extra swi
 N = 4
 
 # read-only tables of unit 0 that the search code takes the address of
-READONLY = set("""lmrtab mgt egt zobp zobc zobe zobs cmask phasew pvalue atab rtab btab knight_att king_att patt_to to7 k_nfa k_nfh k_r1 k_r3 k_r6 k_r8 k_nr1 k_nr8
+READONLY = set("""kztab lmrtab mgt egt zobp zobc zobe zobs cmask phasew pvalue atab rtab btab knight_att king_att patt_to to7 k_nfa k_nfh k_r1 k_r3 k_r6 k_r8 k_nr1 k_nr8
 knightoff kingoff bishoff rookoff ptab pcnt smoves evp ev_k55 ev_k33 ev_k0f ev_k01 ev_filea ev_outr ev_hw ev_dark ev_qside ev_kside kpk_bb mateg ev_r23 ev_r5 ev_r6 ev_r7 ev_center ev_space ev_dtab""".split())
 FORBIDDEN_CALLS = ("poll_input", "gettime_ms", "ob_ch", "ob_flush", "ob_move", "ob_num", "ob_str", "smp_", "check_time_main")
 # instructions that only READ their first (memory) operand

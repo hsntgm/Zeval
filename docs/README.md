@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E41`. The next free number is `E42`.
+Evaluation candidates keep a fixed number, `E1` .. `E42`. The next free number is `E43`.
 
 ---
 
@@ -450,13 +450,13 @@ they may be looked at again later, in a tuning run rather than with a test each.
 ### 2.1 Structure
 
 ```
-mg, eg  = material + PST + piece-pair values (EV_PAIRS) (all incremental) + bishop pair + terms below   (White's view, both sides by the same code on a mirrored board)
+mg, eg  = material + PST + piece-pair values (EV_PAIRS) + king-zone values (EV_KZONE, off) (all incremental) + bishop pair + terms below   (White's view, both sides by the same code on a mirrored board)
 e       = trunc((m · mg · ph + sf · eg · (24 − ph)) / 1536)               ph = game phase 0 .. 24, sf = endgame scale factor 0 .. 64
 m       = sf + (64 − sf) · ph / 24                                         (EV_SCMG, the default; 64 without it)
 eval    = ±e + TEMPO                                                       (special endgames bypass this)
 ```
 
-Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames, the piece-pair values (`EV_PAIRS`, a fixed offset) and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
+Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames, the piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`; fixed offsets) and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
 matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pair table `ppv` (`EV_PPAIRS`), the bishop pair (`BP_MG` / `BP_EG` 17 / 69) and `TEMPO` (17) are tuned values.
 
 **Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + piece pairs + bishop pair + tempo only):
@@ -509,6 +509,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Low priority | not run: E41 went on |
 | E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1, with `CORR_TOT` 32 | 0 | Low priority | not run: E41 went on (now `-DCORR_TOT=32` against the default) |
 | E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 1 | Default | +3.7 ± 3.4 (11,080 games, 10+0.1, SPRT [0, 4] stopped by hand at LLR +2.28); ablation `X47_NOCC` |
+| E42 | `EV_KZONE` | King-zone piece values: every piece is worth `kzone_pf[zone][side][type][square]` for each of the two kings, in the frame of that king (ranks from its own side, the board mirrored to files a – d when it stands on e – h); 12 zones: files a–b / d / c × rank 1 / 2 / 3–4 / 5–8. 18,432 integers fitted to reference evaluations (`CREDITS.md`), used at 70 %; written by `tools/gen_kzone.py`, expanded into `kztab` by `init_kzone`. Kept in `mgsc` / `egsc` by `domove`; `kz_rezone` goes over the board when a king changes its zone. A fixed offset in the tuner (`kzone_offset`); the other tables are not retuned for it. Needs `BB` 1 | 0 | Retest | fixed nodes (15,000): +22.7 ± 9.6 (3000 games); at 100 % +15.1 ± 9.8 (3000); 10+0.1: +18.5 ± 10.5 after 1280 games (SPRT [0, 4] still running, LLR +2.28). +1.7 % instructions and 2 to 4 % time per node. `check_eval`, `tests/t_kzone.py`; candidate `E42_KZONE` |
 
 The other numbers are not evaluation switches:
 
@@ -570,6 +571,7 @@ These are not tuned by `tuner/tune.py`:
 | Endgame class rules (`EV_ENDG3`) | `E3_*` (10 constants) | a least-squares fit of the scale factor to tablebase verdicts of random quiet positions per material class; the fit script is not part of the repository | – |
 | King safety core (`EV_KS2`) | `KS2_*` (28 constants, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games); the fit script is not part of the repository | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
 | Piece-pair values (`EV_PAIRS`) | `pairs_pf` (17,280 `int16`: colour kind × type × type × 120 relative positions × mg / eg; at 70 % of the fit) | an offline fit to reference evaluations (`CREDITS.md`), written by `tools/gen_pairs.py`; never changed by `tuner/apply_params.py` | – |
+| King-zone piece values (`EV_KZONE`) | `kzone_pf` (18,432 `int16`: 12 king zones × own / enemy × type × square × mg / eg; at 70 % of the fit) | an offline fit to reference evaluations (`CREDITS.md`), written by `tools/gen_kzone.py`; never changed by `tuner/apply_params.py` | – |
 
 ### 2.5 Rules for evaluation work
 
@@ -638,7 +640,7 @@ difference. Most of these are Linux builds.
 | `STAGEVERIFY` | At a node that went through all stages, every move of the list was picked exactly once (exit 15 / 16) | `tests/t_staged.py` |
 | `LMPSKIPVERIFY` | `LMPSKIP`: the pass only predicts the moves it would drop; at a node that ends without a cutoff the moves the pruning dropped one by one must be the predicted ones (count, xor, sum; exit 26) | `tests/t_lmpskip.py` |
 | `MCNTVERIFY` | At a node (not the root) whose full list ran out without a cutoff: move count + legal moves skipped without counting = the legal moves of the list, illegal skipped = the rest (exit 27; with or without `LMPSKIP`) | `tests/t_lmpskip.py` |
-| `PAIRVERIFY` | `PAIRS_LAZY`: after every make, unmake, null move and at the entry of eval, the position block with the pending pair sum added equals `recompute_all`, and the flag `pend` is valid (exit 22); `-DPAIRBREAK=1..8` adds one of eight deliberate faults for the self-test | `tests/t_pairs.py` |
+| `PAIRVERIFY` | `PAIRS_LAZY`: after every make, unmake, null move and at the entry of eval, the position block with the pending pair sum added equals `recompute_all`, and the flag `pend` is valid (exit 22); `-DPAIRBREAK=1..8` adds one of eight deliberate faults for the self-test. With `EV_KZONE` it covers the king-zone sum too | `tests/t_pairs.py`, `tests/t_kzone.py` |
 | `FORCE_SSE2` | Forces the SSE2 copy of the move pick | manual |
 
 **Test harness builds:**
@@ -703,6 +705,7 @@ subtract two readings.
 | `see_ge`, piece values, x-rays | `SEETEST` (`tests/t_see.py`) | mismatches against the reference exchange search |
 | King safety core (`EV_KS2`): its terms, constants or shelter cache | `KS2VERIFY` (`tests/t_ks2.py`) | any value that differs from the reference |
 | Piece-pair values: `domove` / `undomove`, `pair_move`, `pair_flush`, the pair table | `PAIRVERIFY` (`tests/t_pairs.py`, with its `PAIRBREAK` self-test), `tests/t_perft.py` with `verify` | exit code 22; a lazy build that searches differently from `-DPAIRS_LAZY=0` |
+| King-zone values: `domove`, `kz_rezone`, `init_kzone`, `recompute_all` | `tests/t_kzone.py` (`PAIRVERIFY` with `EV_KZONE`, every move class and every zone change of a king, with a self-test of nine faults) | exit code 22; `check_eval` mismatches |
 | Pawn-pair values: `init_ppairs`, the pair loop of `ev_side`, the pawn cache | `tests/t_ppairs.py` (random values, with its `PPBREAK` self-test) | `check_eval` mismatches with or without the cache; another tree with the cache |
 | Quiescence SEE limit (`QS_SEEM`) or the `QSSEE` mark | `QSSEEVERIFY` (`tests/t_seereuse.py`, also `--selftest`) | exit code 14: a marked capture that `see_ge` would search |
 | Transposition table layout, store or probe | `TTPLAIN` / `TTRACE` (`tests/t_ttrace.py`), `TTFUZZ` (`tests/t_ttfuzz.py`) | torn entries, or an illegal TT move played or sent as ponder |

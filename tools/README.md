@@ -18,6 +18,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |
 | `gen_kpk.py` | Generates or checks the king + pawn vs king bitbase in `src/eval.asm`. | `python3` |
 | `gen_pairs.py` | Writes the piece-pair table (`pairs_pf`, `EV_PAIRS`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |
+| `gen_kzone.py` | Writes the king-zone piece table (`kzone_pf`, `EV_KZONE`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |
 | `spsa.py` | SPSA tuning of the search and evaluation constants of a `-DTUNE` build. | `python3`, `python-chess` |
 | `check_decb.py` | Checks that every comparison with `MATEB` in the sources is marked: `; DECB` (the decided bound, `TB_DECB` in the tablebase build) or `; MATEB:mate` (a true mate). | `python3` |
 | `tb_calibrate.py` | Measures the static evaluation against Syzygy tablebase verdicts, class by class. | `python3`, `python-chess`, Syzygy WDL files |
@@ -169,6 +170,15 @@ python3 tools/gen_pairs.py WEIGHTS.w SCALE --pct 70 --write src/eval.asm
 Replaces the block between `;;PAIRS-BEGIN` and `;;PAIRS-END` in `src/eval.asm` (`pairs_pf`) with the weights of a piece-pair fit
 (`WEIGHTS.w`, float64; the fit is credited in `CREDITS.md`), scaled by `SCALE` (fit units to centipawns) and `--pct`, rounded. Without
 `--write` the block is printed.
+
+### gen_kzone.py
+
+```sh
+python3 tools/gen_kzone.py WEIGHTS --pct 70 --write src/eval.asm
+```
+
+Replaces the block between `;;KZONE-BEGIN` and `;;KZONE-END` in `src/eval.asm` (`kzone_pf`) with the weights of a king-zone fit
+(float64, centipawns; the fit is credited in `CREDITS.md`), scaled by `--pct` and rounded. Without `--write` the block is printed.
 
 ### gen_kpk.py
 

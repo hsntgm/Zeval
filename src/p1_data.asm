@@ -305,6 +305,17 @@ section .bss  align=64
 %undef EV_PAIRS
 %define EV_PAIRS 0
 %endif
+; ---- EV_KZONE (default 0; candidate E42_KZONE): 1 = king-zone piece values: every piece is worth a value by its type, its square and the zone of
+; ---- each of the two kings, seen from that king's side and wing (src/eval.asm kzone_pf, written by tools/gen_kzone.py).  The sum is kept in mgsc /
+; ---- egsc: domove changes the values of the pieces that moved and goes over the board when a king changes its zone (kz_rezone); recompute_all
+; ---- builds it from scratch.  Not part of the linear model of tuner/: a fixed offset (tuner/model.py kzone_offset).  Needs BB=1.
+%ifndef EV_KZONE
+%define EV_KZONE 0
+%endif
+%if !BB
+%undef EV_KZONE
+%define EV_KZONE 0
+%endif
 ; ---- PAIRS_LAZY 1 (speed only, same tree; only with EV_PAIRS): domove leaves the pair sum of a plain move or capture out of mgsc / egsc and sets
 ; ---- the unit's flag pend; eval, the next domove (and domove_null, verify_state) add it first (pair_flush).  A position that is never evaluated and
 ; ---- never extended costs no pair update.  Castling, en passant and promotions are updated at once, as with 0.  0 = every move updates at once.
@@ -1755,6 +1766,11 @@ egt:        resw 2048
 alignb 64
 pairtab:    resd 12*12*256      ; EV_PAIRS: value of a pair (piece a, piece b), packed mg + 65536 * eg, [a*12+b][(t - s) + 119] with 0x88 squares s, t
 %endif
+%if EV_KZONE
+alignb 64
+kztab:      resd 24*16*128      ; EV_KZONE: [zone + 12 * mirrored][piece code][0x88 square] for the white king, packed mg + 65536 * eg, White's view
+kzoff:      resd 128            ; 0x88 square of the white king -> byte offset of its part of kztab
+%endif
 lmrtab:     resb 64*64
 optr:       resq 1
 obuf:       resb 16384
@@ -1938,6 +1954,9 @@ SHARED sq64
 %endif
 %if EV_PAIRS
 SHARED pairtab, pairra, pairrb, sq88tab
+%endif
+%if EV_KZONE
+SHARED kztab, kzoff
 %endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
 %if SMP == 0

@@ -120,8 +120,8 @@ def main():
     cols = ("mg", "eg", "ph", "wtm", "sfw", "sfb", "npass", "pawns", "outfl", "infil", "both", "nonpm", "unwin", "y")
     if a.cache and os.path.exists(a.cache):
         z = np.load(a.cache); R = {k: z[k] for k in z.files}
-        if ("cfg" in R and int(R["cfg"][0]) != mask) or ("cfg" not in R and model.CFG.get("EV_PAIRS")):
-            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without EV_PAIRS in its record, before the pair offset entered "
+        if ("cfg" in R and int(R["cfg"][0]) != mask) or ("cfg" not in R and (model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"))):
+            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without a record of them, before the pair offset entered "
                              "the reduction): delete it and reduce again")
         print(f"cache {a.cache}: {len(R['y'])} positions", flush=True)
     else:

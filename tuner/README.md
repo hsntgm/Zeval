@@ -366,6 +366,8 @@ A term that is a product of two features cannot be tuned directly. Express it as
 - `fit_scale.py` / `fit_init.py` take the switches from `--engine`; their `--cache` files record the switches and refuse others.
 - `pairs_report.py DATA.npz` prints the loss with and without the pair table per source. The Texel loss is not the judge of the table:
   on result data it fits best at a fraction of its strength although it wins Elo in games.
+- `EV_KZONE` (off by default) is a second fixed offset of this kind: `model.kzone_offset`, table `kzone_pf`. It is added to the pair
+  offset, so `pmg` / `peg` hold the sum; data extracted with other switches does not fit it.
 - A retune with the pair offset moves the threat terms (`thr_minor`, `thr_rook`, `threat_pawn`) a long way: the pair table already holds
   the geometry of an attacked piece, so this is the double count being undone, not over-fit. The refitted K falls too (the pairs add
   spread that the labels reward only partly): judge the scale by mean |eval|.

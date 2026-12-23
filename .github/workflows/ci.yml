@@ -96,6 +96,7 @@ jobs:
         run: |
           python tests/t_smp.py ./zeval
           python tests/t_smp_audit.py
+          python tests/t_smp_audit.py -DEV_KZONE=1
 
       - name: Tactics suite wiring, SPRT arithmetic, script lint
         run: |

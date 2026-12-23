@@ -4,6 +4,7 @@
    - split into own self-play (game= groups) and external positions
    - paired game-cluster bootstrap of the loss change caused by the pair table
    - alpha scan: eval = linear part + alpha * pair part (does result data want the pair table stronger / weaker?)
+With EV_KZONE on, the data holds the sum of both fixed tables: "pairs" then means the pair table and the king-zone table together.
 usage: python3 tuner/pairs_report.py DATA.npz [--val 0.05] [--seed 1] [--boot 400]"""
 import sys, os, argparse
 import numpy as np
@@ -19,6 +20,7 @@ d = tune.load(a.data, np.float64)
 v0, t = model.initial_flat()
 train, val = tune.split(d, a.val, a.seed)
 own = lambda x: x.grp >= (1 << 62)
+if model.CFG.get("EV_KZONE"): print("EV_KZONE is on: 'pairs' below = the piece-pair table + the king-zone table")
 print(f"positions {d.n}: train {train.n} val {val.n}; own {int(own(d).sum())} ext {int((~own(d)).sum())}; pair part mean|po| {np.mean(np.abs(d.off_po)):.1f} cp")
 
 

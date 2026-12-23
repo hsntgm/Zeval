@@ -95,6 +95,8 @@ def main():
     c = engine_cfg(eng)
     if c is not None:
         model.set_cfg(c)
+    if model.CFG.get("EV_PAIRS"): model.pairs_pf(a.asm)               # the fixed tables of --asm too (read once, kept by model.py)
+    if model.CFG.get("EV_KZONE"): model.kzone_pf(a.asm)
     fens = positions(a.n, a.seed) + endgame_positions(a.endgame, a.seed)
     for path in a.fens:
         fens += [" ".join(l.split()[:4]) + " 0 1" for l in open(path) if len(l.split()) >= 4]
