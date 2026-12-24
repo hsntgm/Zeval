@@ -20,21 +20,24 @@ evaluation becomes part of the engine only after it is written into `src/eval.as
 - [Constants outside the linear model](#constants-outside-the-linear-model)
 - [Adding an evaluation term](#adding-an-evaluation-term)
 - [Troubleshooting](#troubleshooting)
-- [Piece-pair values (`EV_PAIRS`)](#piece-pair-values-ev_pairs)
+- [Piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`)](#piece-pair-and-king-zone-values-ev_pairs-ev_kzone)
 - [Pawn-pair values (`EV_PPAIRS`)](#pawn-pair-values-ev_ppairs)
 - [Candidate check (`cand_report.py`)](#candidate-check-cand_reportpy)
 
 ## How it works
 
-The evaluation is linear in its parameters. For every position it is a tapered sum of:
+Most of the evaluation is linear in its parameters. For every position it is a tapered sum of:
 
 - piece-square values with material merged in (6 piece types x 64 squares),
 - the bishop pair,
-- the terms of the full evaluation (mobility, pawn structure, passed pawns, king safety, threats, ... : the `evp` table of
-  `src/eval.asm`),
+- the terms of the full evaluation (mobility, pawn structure, passed pawns, threats, ... : the table `evp` of `src/eval.asm`, and
+  the pawn-pair values in its table `ppv`),
 - and tempo.
 
-Each parameter has a middlegame and an endgame value, 1611 numbers in all. `model.py` is an independent Python
+Three parts are not tuned here and enter as a fixed offset per position: the king safety core (`EV_KS2`), the piece-pair values
+(`EV_PAIRS`) and the king-zone values (`EV_KZONE`).
+
+Every parameter but tempo has a middlegame and an endgame value: 2 x 1747 + 1 = 3495 numbers. `model.py` is an independent Python
 implementation of the same evaluation. It turns each position once into sparse feature counts (White minus Black), so the
 tuner never has to run the engine.
 
@@ -42,14 +45,15 @@ The tuner fits
 
 ```
 p    = sigmoid(K * eval / 400)            (White's view)
-loss = mean (result - p)^2                (result 1 / 0.5 / 0)
+loss = mean (result - p)^2                (result 1 / 0.5 / 0, or any fraction)
 ```
 
-`K` is fitted once on the starting parameters and then kept fixed, so the centipawn scale of the engine stays the same.
-The loss is minimised with Adam or L-BFGS. Several safeguards are there for small, self-generated data sets:
+`K` is fitted once on the starting parameters and then kept fixed. That keeps the scale of the evaluation near the old one, not
+exactly on it: `--norm-scale asm` (step 3) does the rest. The loss is minimised with Adam (the default), L-BFGS or a second-order
+method (`--optimizer newton`, the one used below). Several safeguards are there for small, self-generated data sets:
 
 - the positions of one game are never split between training and validation,
-- training stops early on the validation loss,
+- Adam and L-BFGS stop early on the validation loss (not with 50 free parameters or fewer: those runs go on to the end),
 - an L2 prior pulls every parameter towards its starting value,
 - the loss is also evaluated with the rounded integer values the engine will actually use.
 
@@ -60,12 +64,12 @@ match (step 5).
 
 - Python 3.8 or newer with `numpy`, `scipy` and `python-chess`: `pip install numpy scipy chess`
 - A Zeval build (see the main README). For `selftest.py --build`, Linux with `nasm` and `ld`.
-- Memory: about 260 MB per million positions in a feature set.
+- Memory: a feature set takes about 300 MB per million positions on disk; `tune.py` needs about 3 GB of RAM per million.
 
 Run every command from the root of the checkout. On Windows, use `python` and backslashes (`tuner\tune.py`), and
 `zeval.exe` or `dist\zeval.exe` as the engine. `check_eval.py`, `micro_tests.py` and `selftest.py` find the engine like
-the tests do: `ENGINE`, then `zeval` in the root, then `dist/`. The other scripts take `--engine`. Every script lists
-all of its options with `--help`.
+the tests do: `ENGINE`, then `zeval` in the current folder, in the root, then in `dist/`. The others take `--engine` where they
+need one. Every script lists all of its options with `--help`.
 
 Generated files go into `tuner/data/`, which git ignores.
 
@@ -86,7 +90,7 @@ Generated files go into `tuner/data/`, which git ignores.
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
 | `fit_scale.py`, `fit_special.py`, `fit_init.py`, `fit_ks2.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative, king safety core). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
-| `pairs_report.py` | Does the piece-pair table (`EV_PAIRS`) predict the results: loss with and without it, per source, game bootstrap, alpha scan. |
+| `pairs_report.py` | Do the piece-pair and king-zone tables (`EV_PAIRS`, `EV_KZONE`, together) predict the results: loss with and without them, own games and external sets apart, game bootstrap, alpha scan. |
 | `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); layout 2 is the term `EV_PPAIRS`; `--selftest` needs no data. |
 | `cand_report.py` | Offline check of evaluation candidates on top of the current evaluation: closedness, candidate passers, a knight far from both kings, overloaded pieces, and the groups of terms that are off by default (section "Candidate check"); `--selftest` needs no data. |
 
@@ -96,7 +100,7 @@ Run these once on a new checkout and again after any change to the evaluation or
 
 ```sh
 python3 tuner/check_eval.py              # "0 mismatches"                         (a few seconds)
-python3 tuner/micro_tests.py             # "35 of 35 passed"                      (about 2 minutes)
+python3 tuner/micro_tests.py             # "36 of 36 passed"                      (about 2 minutes)
 python3 tuner/selftest.py --build        # "SELFTEST PASSED"; omit --build on Windows (about 4 minutes)
 ```
 
@@ -104,7 +108,7 @@ If `check_eval.py` reports mismatches, the model and the engine disagree, and no
 
 ## Step 1: training data
 
-The tuner needs positions labelled with a game result. There are three sources, and they can be mixed.
+The tuner needs positions labelled with a game result (or another number from 0 to 1). There are three sources, and they can be mixed.
 
 ### A. Self-play games
 
@@ -173,14 +177,16 @@ python3 tuner/extract.py tuner/data/mix.npz tuner/data/own.epd external.epd     
 - Game data is filtered to quiet positions: the side to move is not in check, the move played was neither a capture nor
   a check, and the score is not a mate score.
 - Positions with fewer than `--min-pieces` (6) pieces and positions handled by a special endgame evaluation are left out.
-  Duplicates are merged and their labels averaged.
+  Duplicates are merged and their labels averaged (the merged position counts once).
 - `--per-game N` keeps at most N random positions per game, which gives less correlated data.
 - `--drop-adjudicated` keeps only games that reached a real end.
 - The last line reports the positions, duplicates merged and games. The `stats` line counts what was dropped. Many
   `bad` lines mean a label format that was not recognised.
 
-A feature set belongs to the evaluation it was extracted with. Re-extract after any change to the terms or the
-switches of the evaluation.
+- Lines without a `game=` tag count as a game of their own, so positions of one game can land on both sides of the validation split.
+
+A feature set belongs to the evaluation it was extracted with. Extract again after any change to the terms, the switches, the
+constants or the fixed tables of the evaluation (what `tune.py` checks: section "Evaluation switches").
 
 ## Step 3: tune
 
@@ -189,21 +195,25 @@ Tune in two stages.
 **Stage 1: bishop pair and tempo only (low risk).**
 
 ```sh
-python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_stage1.json --free bp,tempo --bootstrap 50
+python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_stage1.json --free bp,tempo --optimizer newton --bootstrap 50
 ```
 
 - The line `sanity: correlation(...)` must be clearly positive, typically +0.4 to +0.6. A negative value means
   the labels are from the wrong side: use `--stm-wdl` in step 2.
 - `--bootstrap 50` refits on 50 resamples of the games and prints mean +- sd for every value. A change smaller than
   about 2 sd is noise: get more data before you apply it.
-- Note the printed `K` value and pass it as `--k` in the next stage.
+- Without `--optimizer newton` this stage runs all 3000 epochs of Adam: on 1.3 million positions it had not finished after 19 minutes,
+  against 8 seconds (both without the bootstrap).
 
 **Stage 2: all parameters.**
 
 ```sh
 python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
-        --k <K from stage 1> --prior-sweep 20,60,200,600,2000,6000 --norm-scale asm --optimizer newton
+        --prior-sweep 20,60,200,600,2000,6000 --norm-scale asm --optimizer newton
 ```
+
+- Leave `--k` out: K is fitted on the start evaluation. A `K` that is too large makes the free values shrink the evaluation, and
+  with `--k` the refit of `--lam` does not happen.
 
 - **`--prior-sweep`** tries several prior strengths. Each prior is a number of pseudo-observations pulling a parameter
   towards its starting value. For every prior, the tuner prints the validation loss and a bootstrap interval over the
@@ -214,18 +224,22 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
 - **`--norm-scale asm`** rescales the result so that the average |eval| over the training positions stays that of the
   current tables. The search compares the evaluation with absolute centipawn margins (futility, razoring, null move,
   ...). A tuned evaluation that is a few percent larger or smaller loses Elo for that reason alone, and the SPRT would
-  measure the scale shift instead of the tuning. Leave it out only if you plan to retune the search margins afterwards.
+  measure the scale shift instead of the tuning. Leave it out only if you plan to retune the search margins afterwards. The factor
+  is applied before the values are rounded; the line `mean|eval| of the rounded ENGINE tables` shows what is left of it.
 - **`--free`** selects which parameters move; all others keep their values. You can give:
   - `all`, `pst`, one piece table (`p`, `n`, `b`, `r`, `q`, `k`), `bp`, `tempo` or `full`;
   - a term group: `mob`, `mob_pins`, `pawns`, `passed`, `rooks`, `king`, `pieces`, `threats`, `kdanger`, `passed2`,
-    `pawns2`, `shelter`, `pieces2`, `imbalance`, `space`, `klines`;
+    `pawns2`, `shelter`, `pieces2`, `imbalance`, `space`, `klines`, `ppairs`;
   - one term by its name in `model.TERMS`;
   - several of these, comma separated.
 
-  A newly added term is usually tuned alone first, with everything else fixed.
+  `full` is every term of the full evaluation, `all` is `pst,bp,full,tempo`. Terms that the build does not use have no features and
+  keep their values: in the default build `mob` (`mob_pins` replaces it), `king` and `kdanger` (`EV_KS2` replaces them), `pawns2`,
+  `shelter`, `pieces2`, `imbalance` and `space`. A newly added term is usually tuned alone first, with everything else fixed.
 - **Other options:**
   - `--optimizer newton` reaches the minimum in 5 to 10 passes over the data (1.04 million positions, prior 100, two cores: 33 s; Adam
     297 s and L-BFGS 975 s, both still above it). It has no early stopping, so it needs a prior.
+  - `--from-zero` starts the free parameters at 0; it needs `--k`.
   - `--lam 0.3` blends the engine's own search score into the target; K is fitted to the blend. It needs game data from source A.
   - `--seed` chooses the validation split.
 
@@ -252,20 +266,23 @@ the source as `tuner/eval.asm.orig` unless the source is exactly the file the la
 `tuner/eval.asm.orig.written`): a second patch on top of the first keeps the original, and a source that changed since (edited,
 updated by git) becomes the new original.
 
-The evaluation changed, so `tests/t_golden.py` will now report differences. That is expected. Re-record the reference
-only when the tuned values become the default:
+The evaluation changed, so `tests/t_golden.py` will now report differences. That is expected. Only when the tuned values become the
+default:
 
-```sh
-python3 tests/t_golden.py --make dist/zeval tests/golden_depth8.json
-```
+- record every `tests/golden_depth8*.json` again, each with the build whose flags `tests/t_golden.py` lists for it (all of them read
+  the piece-square tables): `python3 tests/t_golden.py --make ENGINE tests/golden_depth8.json`, and so on; then check them with
+  `python3 tests/t_syzygy_off.py --golden` (every one but the two `0x88` files);
+- `sh tools/ir_node.sh --record` (the instruction count of `tests/ir_node.ref`);
+- set `K_TUNE` in `tuner/model.py` to the K of the tune.
 
 ## Step 5: test in games
 
 ```sh
 python3 tuner/apply_params.py --revert && sh build/build.sh       # dist/zeval = the baseline again
-python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --elo0 -3 --elo1 3
+python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --games 20000 --elo0 0 --elo1 4
 ```
 
+- `--games` is the upper limit. The default is 400, far too few for the SPRT to decide.
 - Run the match twice, each time with a new seed (leave `--seed` out), with one thread per engine and a time control of
   at least 10+0.1.
 - A lower loss is no prediction of the match. On the evaluation after E34, a refit of all tables on 1.04 million positions of one external
@@ -280,7 +297,8 @@ python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --elo0 -3 
 | Line | What to look for |
 |---|---|
 | `sanity: correlation(...)` | Clearly positive. Negative means the labels are from the wrong side. |
-| `start / tuned, float / tuned, rounded (ENGINE)` | Training and validation loss. The validation loss of the rounded values must go down. If the training loss falls and the validation loss does not, there is too little data or the prior is too small. |
+| `start / tuned, float / tuned, rounded (ENGINE)` | Training and validation loss. The validation loss of the rounded values must go down. If the training loss falls and the validation loss does not, there is too little data or the prior is too small. A rounded loss well above the float one is lost to rounding: values of a few cp with large counts (`pp_king_us_w`, `pp_king_us2_w`) carry most of it. |
+| `EV_PAIRS + EV_KZONE offset` | The fixed tables in this feature set, and the start loss with and without them. A missing name means the set was extracted without that table. |
 | `validation loss change of the ROUNDED tables` | A 95 % interval over the validation games. An interval that contains 0 means the change is noise. |
 | `eval scale` / `mean\|eval\|` | How much the overall scale of the evaluation moved. Judge scale by this line, not by `K`: K also rises when the evaluation simply predicts better. |
 | `largest changes` | An absurd jump (a pawn square +60, say) means the prior is too small. |
@@ -288,36 +306,48 @@ python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --elo0 -3 
 
 ## Evaluation switches
 
-Many terms sit behind build switches in `src/eval.asm`; their bits are listed in `FLAG_BITS` in `model.py`. The tuner
+Many terms sit behind build switches in `src/eval.asm` (`EV_PAIRS` and `EV_KZONE`: `src/p1_data.asm`); their bits are listed in
+`FLAG_BITS` in `model.py`. The tuner
 must use the switches of the build the values are meant for:
 
 - `check_eval.py` reads them from the engine (`evalcfg`), so there is nothing to set.
-- `extract.py --switches EV_X=1,EV_Y=1` sets them for a data set. The default is the defaults in `src/eval.asm`. The
-  feature set stores them and `tune.py` uses them.
+- `extract.py --switches EV_X=1,EV_Y=1` sets them for a data set. The default is the defaults of the source. The
+  feature set stores them and `tune.py` uses them; it prints a note when they differ from the defaults of the source, and goes on.
 - Build the engine with the same flags: `NASMFLAGS="-DEV_X=1 -DEV_Y=1" sh build/build.sh`.
 
 The `evp` table always holds the values of every term (the pawn-pair values of `EV_PPAIRS` are in their own table `ppv`, in the source
 always, assembled only with the switch). A switched-off term simply has no features and keeps its values.
 
-Parts of the evaluation that are not linear are left out of the features:
+The parts of the evaluation that are not linear, or not tuned here:
 
 - **Lazy evaluation and initiative (`EV_LAZY`, `EV_INIT`, `EV_GRAIN`).** Generate data and tune with them off.
-  `EV_TUNEMODE=1` turns off every non-linear approximation in one switch.
-- **The endgame scale factor.** It depends on the position only, so it enters the model as a fixed weight per position.
+  They are off by default. `EV_TUNEMODE=1` forces them off, but `EV_KS2` too: that is another evaluation, so do not make data for the
+  default build with it.
+- **The endgame scale factor.** It enters the model as a fixed weight per position. The strong side is the one that eg favours, so
+  the stored factor is that of the tables at the extraction (`EV_KZONE` alone changed it in 0.6 % of the positions).
+- **The piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`, on by default).** Fixed offsets per position, like the next one
+  (section "Piece-pair and king-zone values").
 - **The king safety core (`EV_KS2`, on by default).** Its score is not linear in the tables, so it enters the model as a fixed
   offset per position (`ks2.py`, mg and eg): `extract.py` stores it in the feature set and `tune.py` adds it to the linear
   evaluation. Its constants (`KS2_*`) are not tuned here (`fit_ks2.py` fits them). The stored offset uses the mobility values of `src/eval.asm` (an input of
   the danger) and does not follow them during a tune; `model.int_eval` (and so `check_eval.py`) recomputes it exactly for other
-  tables. A feature set extracted before `EV_KS2` was on must be extracted again; `tune.py` refuses it.
-- **Changed constants.** The offsets and the scale factor belong to the constants and the fixed tables of `src/eval.asm` at the
-  time of the extraction. The feature set holds a hash of them (not of the tuned tables); `tune.py` refuses a set of another source
-  (`TUNE_STALE_OK=1` loads it anyway). A set without the hash loads as before.
+  tables.
 - **Special endgame evaluations (`EV_ENDG`).** These positions are excluded.
+
+**Old feature sets.** The offsets and the scale factor belong to the source at the time of the extraction.
+
+- The feature set holds a hash of `src/eval.asm` without the tuned tables, of `model.py` without `K_TUNE` and of `ks2.py`. `tune.py` refuses a set with
+  another hash (`TUNE_STALE_OK=1` loads it anyway). After an applied tune the set still loads, with
+  the scale factors of the tables before it.
+- A set without the hash (extracted before it existed) loads without this check.
+- A set extracted with other switches loads with those switches. One from before `EV_KZONE` was the default is therefore tuned for an
+  evaluation without it: look for the note, and extract the set again.
 
 ## Constants outside the linear model
 
-Some constants are not linear parameters. `tune.py` cannot fit them, so they have their own fitting scripts. Each one
-uses the tuner's loss and `K`, keeps the tables fixed, and writes the fitted constants as JSON for `src/eval.asm`:
+Some constants are not linear parameters. `tune.py` cannot fit them, so they have their own fitting scripts. Each one uses the
+tuner's loss, keeps the tables fixed (`fit_ks2.py --with` moves them too) and writes the fitted constants as JSON. K is
+`model.K_TUNE` unless `--k` is given; `fit_ks2.py` fits it on its data.
 
 ```sh
 python3 tuner/fit_scale.py   --engine dist/zeval --data a.epd b.epd --n 400000 --tb <syzygy dir> --out scale.json   # SC_*:  endgame scale rules (--val: held-out share)
@@ -330,8 +360,11 @@ python3 tuner/extract.py     k.npz a.epd b.epd --ks2-inputs && python3 tuner/fit
   `IN_PAWNS`), and single steps stop on the ridge between them.
 - `fit_ks2.py` uses the exact gradient, rounds the constants, measures their loss on the held-out games and prints the `NASMFLAGS` of a
   test build. `--with pst,bp,full` fits the tables next to them; `--k-phase` is for labels made from another evaluation.
-- `--tb` needs Syzygy WDL tables.
-- `--cache FILE` stores the reduced data, so a refit takes seconds.
+- No script writes these constants into the source. Test them in a build with flags (`NASMFLAGS="-DEV_INIT=1 -DIN_BIAS=.."`; `EV_INIT`
+  is off by default, the other terms are on), and change the `%define` lines of `src/eval.asm` when they become the default.
+- `fit_scale.py` reads only the labels 1, 0.5 and 0; lines with another fraction are skipped.
+- `--tb` (`fit_scale.py`, `fit_special.py`) needs Syzygy WDL tables.
+- `--cache FILE` (`fit_scale.py`, `fit_init.py`) stores the reduced data, so a refit takes seconds.
 - A good order is: fit the constants, retune the tables, then refit the constants on the new tables.
 
 The search margins and other build constants are tuned with SPSA on a `-DTUNE` build (`tools/spsa.py`), not with this
@@ -346,7 +379,8 @@ tuner.
    attack maps of both sides. The black side uses the mirrored board, so nothing is written twice.
 2. In `tuner/model.py`, add the term to `TERMS` at the same position with the same number of entries, that is before `ppairs`, the
    last entry, which lives in its own table `ppv` (`EVP_TAB` = `EV_N` of the source). Count it in `side_terms` (or `side_terms_b`)
-   by the same definition.
+   by the same definition. A term with a switch of its own also needs a bit in `EV_CFG` (`src/eval.asm`) and its name at the same
+   place in `FLAG_BITS`.
 3. Rebuild. `check_eval.py` must report 0 mismatches and `tests/t_eval.py` must pass before any tuning.
 4. Re-extract the data, tune the new term alone (`--free <term>`), then retune everything, apply, and run an SPRT.
 
@@ -361,28 +395,36 @@ A term that is a product of two features cannot be tuned directly. Express it as
 | `validation split is empty` | Too little data. Use more games, or `--val 0.2`. |
 | `WARNING: the eval hardly correlates` | The labels are from the wrong side (`--stm-wdl`) or the input is broken. |
 | `apply_params.py` refuses | The tuned values do not beat the current tables on validation. Use more data or a larger prior. |
-| An old `.npz` or `params.json` fails to load or apply | It was made for another set of terms (`EV_N`). Re-extract and retune. |
-| Out of memory | About 260 MB per million positions. Use `--limit` / `--per-game` in `extract.py`, or a subset. |
+| An old `.npz` or `params.json` fails to load or apply | It was made for another set of terms (`EV_N`). Extract again and retune. |
+| `... changed since the extraction ... extract it again` | The constants, the fixed tables or the model are not those of the feature set. |
+| `extracted with other switches` although no switch was meant | The defaults of the source changed since. Extract again. |
+| Out of memory | `tune.py` needs about 3 GB per million positions. Use `--limit` / `--per-game` in `extract.py`, or a subset. |
 
-## Piece-pair values (`EV_PAIRS`)
+## Piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`)
 
-`EV_PAIRS` is on in the default build, so the tuner's default switches include the pair offset (`-DEV_PAIRS=0` /
-`--switches EV_PAIRS=0` leaves it out; the tables of `src/eval.asm` are tuned for it on). The table `pairs_pf` is not tuned: like the
-`EV_KS2` offset it is a fixed offset in `mgsc` / `egsc`, and the tuner tunes the other parameters on an eval that contains it.
-`model.pair_offset` computes it (`pair_offset_ref` is the plain-loop definition), so `eval_sums`, `int_eval`, `fit_scale.py`,
-`fit_init.py` and `check_eval.py` see the same eval as the engine; `apply_params.py` never touches `pairs_pf`.
+| | `EV_PAIRS` | `EV_KZONE` |
+|---|---|---|
+| Value | every pair of pieces except pawn-pawn, by the types, the colours and the relative position | every piece for each of the two kings, by the zone of that king, the type and the square |
+| Table in `src/eval.asm` | `pairs_pf` | `kzone_pf` |
+| Written by | `tools/gen_pairs.py` | `tools/gen_kzone.py` |
+| In the model | `model.pair_offset` (`pair_offset_ref`: the plain-loop definition) | `model.kzone_offset` |
+| Test | `tests/t_pairs.py` | `tests/t_kzone.py` |
+| Tables of `src/eval.asm` tuned with it | yes (E33, E34) | not yet |
 
-- `extract.py` stores the offset as `pmg` / `peg`; `tune.load` refuses a pair-switch file without it (extract it again).
+Both are on in the default build. They were fitted apart (`docs/README.md`, section 2.4), and no script of this folder changes them:
+they are fixed offsets in `mgsc` / `egsc`, and the tuner tunes the other parameters on an evaluation that contains them. `eval_sums`,
+`int_eval`, `fit_scale.py`, `fit_init.py` and `check_eval.py` see the same evaluation as the engine; `apply_params.py` never touches
+the two tables. `-DEV_KZONE=0` and `--switches EV_KZONE=0` leave one out (`EV_PAIRS` the same way); the build and
+the feature set must have the same switches.
+
+- `extract.py` stores the sum of both offsets as `pmg` / `peg`.
   `--cache-dir DIR` caches the features per chunk of 20000 lines, so an interrupted extraction resumes.
-- `tune.Data.off` = the `EV_KS2` offset + the pair offset, so `scores()` and `--norm-scale asm` include the pairs. K is fitted on
+- `tune.Data.off` = the `EV_KS2` offset + this sum, so `scores()` and `--norm-scale asm` include all three. K is fitted on
   the start eval unless `--k` is given; `fit_scale.py`, `fit_init.py`, `fit_special.py` and `eg_report.py` default to `model.K_TUNE`
   (the K of the last retune; update it after the next one).
 - `fit_scale.py` / `fit_init.py` take the switches from `--engine`; their `--cache` files record the switches and refuse others.
-- `pairs_report.py DATA.npz` prints the loss with and without the pair table per source. The Texel loss is not the judge of the table:
-  on result data it fits best at a fraction of its strength although it wins Elo in games.
-- `EV_KZONE` (on by default) is a second fixed offset of this kind: `model.kzone_offset`, table `kzone_pf`. It is added to the pair
-  offset, so `pmg` / `peg` hold the sum. The tables of `src/eval.asm` are not retuned for it yet; an `.npz` extracted before it was
-  the default lacks its part: extract it again for a retune.
+- `pairs_report.py DATA.npz` prints the loss with and without the stored sum, for own games and external sets. The Texel loss is not
+  the judge of such a table: on result data the pair table fits best at a fraction of its strength although it wins Elo in games.
 - A retune with the pair offset moves the threat terms (`thr_minor`, `thr_rook`, `threat_pawn`) a long way: the pair table already holds
   the geometry of an attacked piece, so this is the double count being undone, not over-fit. The refitted K falls too (the pairs add
   spread that the labels reward only partly): judge the scale by mean |eval|.
@@ -412,12 +454,12 @@ python3 tuner/tune.py tuner/data/mix45pp.npz --out tuner/data/pE34.json --free p
 python3 tuner/apply_params.py tuner/data/pE34.json                                     # in place; then build, check_eval.py, tests/t_ppairs.py
 ```
 
-No `--k`: K is fitted on the start evaluation (a K that is too large makes the free values shrink the evaluation). The tables are
-tuned for `EV_PPAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them without the pairs.
+This is the record of that tune; a new one uses `--optimizer newton`. The tables are tuned for `EV_PPAIRS=1`; the ablation `X30_NOPPAIRS` evaluates them without the pairs.
 
 ## Candidate check (`cand_report.py`)
 
-Like `pp_report.py`, for terms that are not in the evaluation yet or are off by default: the current evaluation is a fixed offset, `K` is fixed,
+Like `pp_report.py`, for terms that are not in the evaluation yet or are off by default: the current evaluation (with `EV_KS2`, `EV_PAIRS` and
+`EV_KZONE`) is a fixed offset, `K` is fixed,
 the columns of a candidate are fitted on the training games alone, and the report is the change of the loss on the validation games (negative =
 better) with a paired bootstrap over games, for all positions and for each source file. Next to the candidate it fits a control, the nearest
 columns the model has already (piece counts, the passed-pawn and pawn-structure terms, the threat terms), and the number to read is the gain

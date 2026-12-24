@@ -15,7 +15,7 @@ reference) instead of re-running the code under test, so a bug that the code sha
 
 usage: python3 tuner/micro_tests.py [--engine ./zeval] [--n 1500] [--only PREFIX]
 exit code 0 = every test passed (INFO lines are not failures)."""
-import argparse, json, os, random, subprocess, sys, tempfile, traceback
+import argparse, json, os, random, re, subprocess, sys, tempfile, traceback
 import numpy as np
 import scipy.sparse as sp
 import chess
@@ -520,13 +520,32 @@ def _():
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "eval.asm")
         open(p, "w").write(apply_params.patch(src, tab, "; (another tune)")); ok(extract.fixed_stamp(p) == s0, "new tables changed the stamp")
+        code = open(model.__file__).read(); new = re.sub(r"(?m)^K_TUNE = [\d.]+", "K_TUNE = 9.9", code)
+        ok(new != code and extract.stamp_code(new) == extract.stamp_code(code) != code, "K_TUNE is part of the stamp")
         i = src.index("%define KS2_MGS"); open(p, "w").write(src[:i] + "%define KS2_MGS 99 ;" + src[i:]); ok(extract.fixed_stamp(p) != s0, "a KS2 constant did not change the stamp")
         e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
         out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out, np.float64)
         z = dict(np.load(out)); z["stamp"] = np.array(["0" * 40]); np.savez(out, **z)
         try: tune.load(out, np.float64)
         except SystemExit: return
-        raise AssertionError("tune.load accepted a feature set of another source")
+        else: raise AssertionError("tune.load accepted a feature set of another source")
+
+
+@test("X8", "tune.load: a feature set with other switches loads with them, and a note names each one that differs from the source")
+def _():
+    import contextlib, io
+    cfg = model.cfg_mask(); src = model.load_cfg()
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
+            out = os.path.join(td, "a.npz"); v = 1 - src["EV_KZONE"]
+            for sw, want in ((",".join(f"{k}={x}" for k, x in src.items()), None), (",".join(f"{k}={v if k == 'EV_KZONE' else x}" for k, x in src.items()), f"EV_KZONE={v} (default {1 - v})")):
+                run_extract(out, [e], "--switches", sw); model.load_cfg(); buf = io.StringIO()
+                with contextlib.redirect_stdout(buf): tune.load(out, np.float64)
+                t = buf.getvalue()
+                if want is None: ok("NOTE" not in t, "a note without a difference: " + t)
+                else: ok(want in t and t.count("(default") == 1 and model.CFG["EV_KZONE"] == v, "note: " + t)
+    finally: model.set_cfg(cfg)
 
 
 @test("T9", "tune.run_newton: the exact minimum (gradient zero, not above a long L-BFGS run), penalty and frozen parameters respected")

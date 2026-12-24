@@ -4,7 +4,7 @@
 Method (Texel-style tuning of a linear eval):
   * the eval is linear in its parameters, the per-position feature counts are extracted ONCE (extract.py), the eval is never run again
   * prediction  p = sigmoid(K * eval / 400)  (White's view),  loss = mean (result - p)^2
-  * K is fitted ONCE on the starting parameters (so the eval scale of the engine is kept), then fixed
+  * K is fitted ONCE on the starting parameters (so the eval scale stays near that of the engine; --norm-scale does the rest), then fixed
   * gradient over the whole data set every epoch, Adam, early stopping on a held-out set
 Additions for a small, self-generated data set:
   * --prior P : L2 pull of every parameter towards its starting value, strength = P pseudo-observations (a parameter that the data
@@ -65,8 +65,9 @@ def load(path, dtype):
     X = sp.csr_matrix((z["data"].astype(dtype), z["indices"].astype(np.int32), z["indptr"]), shape=(n, NF))
     ph = np.minimum(z["phase"], 24).astype(np.float64) / 24.0
     if "cfg" in z.files and int(z["cfg"][0]) != model.cfg_mask():
-        model.set_cfg(int(z["cfg"][0]))
-        print(f"{path}: extracted with the evaluation switches {model.cfg_text()}")
+        was = dict(model.CFG); model.set_cfg(int(z["cfg"][0]))
+        print(f"NOTE: {path}: extracted with other switches than the defaults of the source: " +
+              ", ".join(f"{n}={model.CFG[n]} (default {was.get(n, 0)})" for n in model.FLAG_BITS if model.CFG[n] != was.get(n, 0)) + "; the tune is for such a build")
     if "stamp" in z.files:
         import extract
         if str(z["stamp"][0]) != extract.fixed_stamp():

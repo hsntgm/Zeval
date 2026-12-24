@@ -308,8 +308,13 @@ def fixed_stamp(asm=model.ASM):
     src = re.sub(r"\s*;.*", "", src)                                     # comments (apply_params.py adds one)
     h = hashlib.sha1(src.encode()); here = os.path.dirname(os.path.abspath(__file__))
     for f in ("model.py", "ks2.py"):
-        h.update(open(os.path.join(here, f), encoding="utf-8").read().encode())
+        h.update(stamp_code(open(os.path.join(here, f), encoding="utf-8").read()).encode())
     return h.hexdigest()
+
+
+def stamp_code(text):
+    """the model code without the line of K_TUNE: it follows every tune and no stored value depends on it"""
+    return re.sub(r"(?m)^K_TUNE = .*\n", "", text)
 
 
 def code_stamp():

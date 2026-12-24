@@ -160,7 +160,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `extract.py` stores a hash of the constants and fixed tables behind the offsets, and `tune.py` refuses a feature set of another
   `src/eval.asm` (`TUNE_STALE_OK=1` loads it). Until now such a set was used without a word.
 - `tune.py --lam` fits K to the blended target instead of the game results alone.
-- `tune.py` no longer calls a lower validation loss an improvement of the engine. `micro_tests.py`: X6, X7, T9, T10 and C1 are new.
+- `tune.py` no longer calls a lower validation loss an improvement of the engine. `micro_tests.py`: X6 .. X8, T9, T10 and C1 are new.
+- `tune.py` names the switches of a feature set that differ from the defaults of the source, instead of printing the whole list. The hash
+  of a feature set leaves out `K_TUNE`; a set that already holds a hash has to be extracted again.
 
 ## 1.3 (2026-12-15)
 

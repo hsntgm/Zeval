@@ -583,7 +583,8 @@ These are not tuned by `tuner/tune.py`:
 - **Disabled code stays.** A rejected switch stays in the source with its tuned values, so that its candidate is the tested
   build.
 - **Making a switch the default.** Change its default in the header, rebuild, run `tests/t_eval.py` and
-  `tuner/check_eval.py`, and re-record `tests/golden_depth8.json`. Its candidate then becomes an ablation (`-DNAME=0`).
+  `tuner/check_eval.py`, and re-record every `tests/golden_depth8*.json` whose build has the switch (flags: `tests/t_golden.py`) and
+  `tests/ir_node.ref` (`tools/ir_node.sh --record`). Its candidate then becomes an ablation (`-DNAME=0`).
 
 ---
 
