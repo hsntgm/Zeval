@@ -17,7 +17,7 @@ from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
-from extract import cache_key, need_files, open_text, out_file, parse_label  # noqa: E402
+from extract import cache_key, fen_fault, need_files, open_text, out_file, parse_label  # noqa: E402
 from labelled import cfg  # noqa: E402
 
 NAMES = ("IN_PASSED", "IN_PAWNS", "IN_OUTFL", "IN_BOTH", "IN_INFIL", "IN_NONPM", "IN_UNWIN", "IN_BIAS", "IN_MGADD")
@@ -62,7 +62,7 @@ def sample(files, n, seed, min_pieces):
                 if len(t) < 4 or sum(ch.isalpha() for ch in t[0]) < min_pieces:
                     continue
                 lab = parse_label(" ".join(t[4:]))
-                if lab is None:
+                if lab is None or fen_fault(line, False):
                     continue
                 seen += 1
                 item = (" ".join(t[:4]) + " 0 1", lab)

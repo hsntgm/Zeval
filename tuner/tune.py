@@ -449,6 +449,8 @@ def main():
             log(f"  suggestion: the largest prior that is not distinguishable from the best one is {max(indist):g} (less over-fit)")
     vl, P, v, ep = min(results, key=lambda r: r[0])
     log(f"\nchosen: prior {P:g}")
+    if len(results) > 1 and P == max(r[1] for r in results):
+        log("NOTE: this is the largest prior of the sweep: a larger one may be better still, repeat with e.g. " + ",".join(f"{P * k:g}" for k in (1, 3, 10)))
 
     mae_asm_train = float(np.mean(np.abs(scores(train, v_asm))))
     cur_abs = float(np.mean(np.abs(scores(train, v))))

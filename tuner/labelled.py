@@ -5,11 +5,11 @@ One position per line, plain text or .gz:   FEN LABEL [game=NAME] [result=1|0.5|
   game     positions of one game stay on one side of the validation split; without it a line is a game of its own
   result   the game result, when the label is something else
   set=val  a validation position.  A file without this token gets a split by a hash of the game names"""
-import gzip, re, shutil, subprocess, zlib
+import re, shutil, subprocess, zlib
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from extract import need_files, parse_label
+from extract import fen_fault, need_files, open_text, parse_label
 
 Labelled = namedtuple("Labelled", "fens board ph stm y result val game")        # y = label, result = game result (nan: unknown), game = number of the game
 CODE = {c: i for i, c in enumerate("PNBRQKpnbrqk")}
@@ -34,14 +34,14 @@ def boards(fens):
 def load(path, val=0.05):
     need_files(path)
     fens, y, res, tag, val_set, bad = [], [], [], [], [], 0
-    with (gzip.open if path.endswith(".gz") else open)(path, "rt") as f:
+    with open_text(path) as f:
         for n, line in enumerate(f):
             t = line.split(None, 4); tok = dict(TOKEN.findall(t[4])) if len(t) > 4 else {}
             lab = parse_label(TOKEN.sub("", t[4])) if len(t) > 4 else None
-            if lab is None or not 0 <= lab <= 1: bad += bool(t); continue
+            if lab is None or fen_fault(line, False): bad += bool(t); continue
             fens.append(" ".join(t[:4]) + " 0 1"); y.append(lab); tag.append(tok.get("game", f"#{n}")); val_set.append(tok.get("set") == "val")
             res.append(float(tok["result"]) if "result" in tok else lab if lab in (0, 0.5, 1) else np.nan)
-    if bad: print(f"{path}: {bad} lines without a label", flush=True)
+    if bad: print(f"{path}: {bad} lines without a label or with a broken position", flush=True)
     if not fens: raise SystemExit(f"{path}: no labelled position")
     b, ph = boards(fens); u, game = np.unique(tag, return_inverse=True); v = np.array(val_set)
     if not v.any(): v = np.array([zlib.crc32(g.encode()) % 10000 < val * 10000 for g in u])[game]

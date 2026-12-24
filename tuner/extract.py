@@ -6,11 +6,11 @@ usage: python3 tuner/extract.py OUT.npz FILE [FILE ...] [--sources LIST.csv] [op
 Input files, plain or .gz:
   *.jsonl  games of tests/match.py --save-games / gen_data.py, one per line; label = the game result.  Kept: the side to move is not in check, the
            move played is no capture and gives no check, |score| < --max-cp.  The first recorded ply and games with an engine failure are left out
-  other    one position per line, FEN + label:   FEN [0.62]    FEN c9 "1-0";    FEN 1/2-1/2
-           White's view unless --stm-wdl.  game=NAME puts the positions of one game into one group; without it every line is its own group
+  other    one position per line, FEN + label:   FEN [0.62]    FEN c9 "1-0";    FEN 1/2-1/2    FEN | 35 | 1.0    FEN c2 0.5;
+           (parse_label).  White's view unless --stm-wdl.  game=NAME puts the positions of one game into one group; without it every line is its own group
   --sources: lines "path,stm_wdl(0/1),limit"; limit = the first N lines of the file (games for .jsonl), as --limit; 0 = all
-Both kinds: at least --min-pieces pieces (kings included), no position of a special evaluation.  The same position (placement, side, castling, en
-passant) is kept once, with the mean of its labels.
+Both kinds: at least --min-pieces pieces (kings included), no position of a special evaluation.  Broken positions are left out (fen_fault).
+The same position (placement, side, castling, en passant) is kept once, with the mean of its labels.
 
 Stored per position: the feature counts (White - Black), phase, side to move, label, search score (nan without one), group, scale factor and the
 fixed offsets of EV_KS2 and of EV_PAIRS + EV_KZONE.  Per file: the switches and a hash of the source behind the stored values."""
@@ -22,27 +22,77 @@ sys.path.insert(0, HERE)
 import model
 
 RES = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}
+_NAME = re.compile(r'\b(?:id\s+"[^"]*"|game=\S+)')                                   # names: they can look like a result
 _Q = re.compile(r'"(1-0|0-1|1/2-1/2)"')
 _R = re.compile(r"(?<![\w./-])(1-0|0-1|1/2-1/2)(?![\w./-])")
 _B = re.compile(r"\[\s*(1(?:\.0+)?|0(?:\.\d+)?)\s*\]")
 _N = re.compile(r"(?<![\w./-])(1\.0+|0\.\d+)(?![\w./-])")
+_V = re.compile(r'"?(1(?:\.0+)?|0(?:\.\d+)?)"?')                                      # the whole value of a field that holds a result
+_F = re.compile(r'\b(result|wdl|pgn|c[029])(?:=|\s+)("[^"]*"|[^\s;,]+)')               # fields that hold a result
+_X = re.compile(r'\b[A-Za-z]\w*(?:=|\s+)(?:"[^"]*"|[-+]?\d[^\s;,]*)')                   # any other field: a score, a depth, a counter
 
 
 def parse_label(rest):
-    """label from the text after the 4th FEN field (or None).  Quoted / bare result, [x] or a bare decimal (0.5, 1.0, 0.62)."""
+    """label from the text after the 4th FEN field, or None.  In this order: a result (1-0, "1/2-1/2"), [x], the last field of  | score | x,  a
+    field result= wdl= pgn= c9 c2 c0 with a number from 0 to 1, one bare decimal (0.5, 1.0, 0.62).  A number in another field (ce, sf11=, c1) is
+    no label, and neither is one of several different bare decimals"""
+    rest = _NAME.sub(" ", rest)
     m = _Q.search(rest) or _R.search(rest)
     if m:
         return RES[m.group(1)]
     m = _B.search(rest)
     if m:
         return float(m.group(1))
-    m = _N.search(rest)
-    return float(m.group(1)) if m else None
+    if "|" in rest:
+        m = _V.fullmatch(rest.rsplit("|", 1)[1].strip().rstrip(";"))
+        return float(m.group(1)) if m else None
+    got = {k: _V.fullmatch(v) for k, v in _F.findall(rest)}
+    for k in ("result", "wdl", "pgn", "c9", "c2", "c0"):
+        if got.get(k): return float(got[k].group(1))
+    v = set(map(float, _N.findall(_X.sub(" ", rest))))
+    return v.pop() if len(v) == 1 else None
+
+
+_ROW = re.compile("[1-8]?(?:[PNBRQKpnbrqk][1-8]?)*")                                      # no two digits side by side
+
+
+def fen_fault(fen, attacks=True):
+    """what is wrong with a position, or None: board, side to move, one king each, pawns on rank 1 or 8, castling rights without their king and rook
+    (or in Chess960 letters); with attacks also a king that can be taken (python-chess)"""
+    f = fen.split()
+    if len(f) < 4: return "fewer than four fields"
+    rows = []
+    for r in f[0].split("/"):
+        s = "".join("." * int(c) if c.isdigit() else c for c in r) if _ROW.fullmatch(r) else ""
+        if len(s) != 8: return "board"
+        rows.append(s)
+    if len(rows) != 8: return "board"
+    if f[1] not in ("w", "b"): return "side to move"
+    if f[0].count("K") != 1 or f[0].count("k") != 1: return "kings"
+    if "p" in (rows[0] + rows[7]).lower(): return "pawn on rank 1 or 8"
+    if f[2] != "-":
+        if len(set(f[2])) != len(f[2]) or f[2].strip("KQkq"): return "castling rights"
+        for c in f[2]:
+            r, k, q = rows[7 if c.isupper() else 0], "K" if c.isupper() else "k", 7 if c in "Kk" else 0
+            if r[4] != k or r[q] != ("R" if c.isupper() else "r"): return "castling rights"
+    if attacks:
+        import chess
+        if chess.Board(f"{f[0]} {f[1]} - - 0 1").was_into_check(): return "king can be taken"
+    return None
+
+
+PACKED = {b"PK\x03\x04": "a zip", b"7z\xbc\xaf": "a 7z", b"BZh": "a bzip2", b"\xfd7zXZ": "an xz", b"\x28\xb5\x2f\xfd": "a zstd"}
 
 
 def open_text(path):
-    """a text file, plain or .gz"""
-    return gzip.open(path, "rt", errors="replace") if path.endswith(".gz") else open(path, errors="replace")
+    """a text file, plain or gzip, UTF-8 or UTF-16 (with a byte order mark).  Another archive stops the run"""
+    with open(path, "rb") as f: head = f.read(6)
+    for magic, name in PACKED.items():
+        if head.startswith(magic): raise SystemExit(f"{path} is {name} archive: unpack it first")
+    op = gzip.open if head.startswith(b"\x1f\x8b") else open
+    if op is gzip.open:
+        with op(path, "rb") as f: head = f.read(2)
+    return op(path, "rt", encoding="utf-16" if head[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", errors="replace")
 
 
 def out_file(path, ext=""):
@@ -218,12 +268,14 @@ def npieces(fen):
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0); ex = {}
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
         except ValueError:
-            continue
+            g = None
+        if not isinstance(g, dict) or not isinstance(g.get("plies"), list) or g.get("result_white") not in (0, 0.5, 1):
+            st["bad"] = st.get("bad", 0) + 1; ex.setdefault("no game of tests/match.py", line); continue
         st["games"] += 1
         if g.get("adj") == "fail":
             st["failed"] += 1; continue
@@ -253,21 +305,25 @@ def work_games(args):
                 if noisy: st["noisy_resolved"] = st.get("noisy_resolved", 0) + 1
             if acc.add(fen, res, float(pl[i][1]), base_group + gi): st["kept"] += 1
             else: st["special"] += 1
+    if ex: st["example"] = ex
     return acc.arrays(), st
 
 
 def work_epd(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(bad=0, small=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(bad=0, small=0, kept=0, special=0); ex = {}
     for li, line in enumerate(lines):
         f = line.split(None, 4)
         if len(f) < 4:
-            st["bad"] += 1; continue
+            st["bad"] += 1; ex.setdefault("no label", line); continue
         fen = " ".join(f[:4])
         y = parse_label(f[4] if len(f) > 4 else "")             # text after the 4th field
         if y is None:
-            st["bad"] += 1; continue
+            st["bad"] += 1; ex.setdefault("no label", line); continue
+        fault = fen_fault(fen)
+        if fault:
+            st["bad_fen"] = st.get("bad_fen", 0) + 1; ex.setdefault(fault, line); continue
         try:
             wtm = f[1] == "w"
             if o["stm"] and not wtm: y = 1.0 - y
@@ -291,6 +347,7 @@ def work_epd(args):
             else: st["special"] += 1
         except (ValueError, KeyError, IndexError):
             st["bad"] += 1
+    if ex: st["example"] = ex
     return acc.arrays(), st
 
 
@@ -413,7 +470,7 @@ def main():
     srcs = [(p, a.stm_wdl, a.limit) for p in a.inputs]
     if a.sources:
         need_files(a.sources)
-        for ln in open(a.sources):
+        for ln in open_text(a.sources):
             ln = ln.strip()
             if not ln or ln.startswith("#"): continue
             c = [x.strip() for x in ln.split(",")]
@@ -436,13 +493,17 @@ def main():
             if a.cache_dir and not is_games:
                 os.makedirs(a.cache_dir, exist_ok=True)
                 jobs = [(ch, b, o, a.cache_dir, stamp) for ch, b, o in jobs]; fn = work_epd_cached
-            n = 0
+            n = lost = 0; ex = {}
             for arr, st in pool.imap(fn, jobs):
+                ex = {**st.pop("example", {}), **ex}; lost += st.get("bad", 0) + st.get("bad_fen", 0)
                 if a.pawns:
                     arr["src"] = np.full(len(arr["y"]), si, np.uint16)      # the source of each position, for per-source reports
                 parts.append(arr); n += len(arr["y"])
                 for k, v in st.items(): tot[k] = tot.get(k, 0) + v
             print(f"{path}: {n} positions  [{time.time() - t0:.0f}s]", flush=True)
+            if lost:
+                print(f"{'WARNING' if lost > 0.01 * sum(len(j[0]) for j in jobs) else 'note'}: {path}: {lost} lines left out"
+                      + "".join(f"\n   {k}: {v[:110]!a}" for k, v in ex.items()), flush=True)
     if not parts or not any(len(p["y"]) for p in parts):
         raise SystemExit("no usable position in the input files (nothing written)")
     cat = {k: np.concatenate([p.pop(k) for p in parts]) for k in list(parts[0])}     # pop: no array is held twice

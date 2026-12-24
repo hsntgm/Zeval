@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import model
 import _eng
-from extract import need_files
+from extract import need_files, open_text
 
 FIXED = [chess.STARTING_FEN, "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1", "4k3/8/8/8/8/8/8/4KQ2 b - - 0 1", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
          "4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1", "QQQQQQQQ/QQQQQQQQ/8/3k4/8/8/8/4K3 w - - 0 1", "2b1kb2/8/8/8/8/8/8/2B1KB2 b - - 0 1",
@@ -94,7 +94,7 @@ def main():
         model.set_cfg(c)
     fens = positions(a.n, a.seed) + endgame_positions(a.endgame, a.seed)
     for path in a.fens:
-        fens += [" ".join(l.split()[:4]) + " 0 1" for l in open(path) if len(l.split()) >= 4]
+        fens += [" ".join(l.split()[:4]) + " 0 1" for l in open_text(path) if len(l.split()) >= 4]
     ev = engine_evals(eng, fens)
     mv = [model.int_eval(f, t) for f in fens]
     nspec = sum(m is None for m in mv)

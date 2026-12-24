@@ -20,7 +20,7 @@ from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
-from extract import cache_key, need_files, open_text, out_file, parse_label  # noqa: E402
+from extract import cache_key, fen_fault, need_files, open_text, out_file, parse_label  # noqa: E402
 from labelled import cfg  # noqa: E402
 
 KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm", "e3")
@@ -114,7 +114,7 @@ def data_positions(files, n, seed):
                 t = line.split()
                 if len(t) < 4 or sum(ch in "nbrqNBRQ" for ch in t[0]) > 6: continue
                 lab = parse_label(" ".join(t[4:]))
-                if lab is None: continue
+                if lab is None or fen_fault(line, False): continue
                 seen += 1
                 item = (" ".join(t[:4]) + " 0 1", lab)
                 if len(res) < per: res.append(item)

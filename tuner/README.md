@@ -31,7 +31,7 @@ Check the tools on a new checkout and after every change of the evaluation or th
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "47 of 47 passed", 4 minutes
+python3 tuner/micro_tests.py          # "48 of 48 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -68,7 +68,11 @@ be built from this source: the end of an exchange is played out with the tables 
 ```
 FEN [0.62] game=NAME       any number from 0 to 1; game= keeps the positions of one game together (optional)
 FEN c9 "1-0";              also "0-1" and "1/2-1/2"
+FEN | 35 | 1.0             score and result: the last field counts
+FEN c1 0.23; c2 1.0;       also c9, c0, result=, wdl=, pgn=
 ```
+
+A number in another field (`ce`, `sf11=`, `c1`) is a score, not a label. `pgn=` files usually have the result of the side to move: `--stm-wdl`.
 
 The positions must be quiet. If they are not: `--qsearch --filter-in-check`.
 
@@ -81,7 +85,8 @@ python3 tuner/extract.py tuner/data/d.npz tuner/data/sp_*.jsonl tuner/data/own.e
 - Left out: fewer than `--min-pieces` (6) pieces, special endgames, and in games the positions in check or where a capture or a check was played.
 - A position that occurs more than once is kept once, with the mean of its labels.
 - Files with different settings: `--sources LIST.csv`, lines `path,stm_wdl(0/1),limit`.
-- The line `stats` counts what was dropped. Many `bad` lines: the label format was not recognised.
+- The line `stats` counts what was dropped: `bad` = no label, `bad_fen` = a broken position (Chess960 castling letters too). Above 1 % of a file it is a
+  `WARNING`, with an example line for each reason.
 - Without `game=` every line of a position file counts as its own game, and positions of one game can end up in training and validation.
 
 ### 3. Tune
@@ -245,6 +250,7 @@ The number to read in the last two is the gain beyond the control, and its inter
 | Message | What to do |
 |---|---|
 | `check_eval.py`: mismatches | the model and the engine differ: a changed term, or an engine that was not built from this source |
+| `... is a zip archive` | unpack it; only gzip is read directly |
 | `the eval hardly correlates with the labels` | `--stm-wdl`, or the input is broken |
 | `validation split is empty` | more games or a larger `--val` |
 | `... changed since the extraction`, `extracted without the ... offset` | extract again |

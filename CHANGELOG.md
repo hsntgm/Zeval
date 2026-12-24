@@ -149,6 +149,13 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- Labels: a decimal in any field was read as the label. `sf11=0.0` (a score) became a win for Black, `c1 0.23; c2 1.0;` became 0.23. Only fields
+  that hold a result count now; `c2 1;` and `| 35 | 0` are read, several different bare decimals are no label.
+- Broken positions: a line with two kings ended `extract.py` with a traceback; pawns on rank 1 or 8, castling rights without a rook, Chess960 castling
+  letters and a king that can be taken went into the set. They are left out and counted in all scripts that read positions, and a file with more than 1 % of
+  such lines gives a warning with examples. The sets of valid files are the same as before.
+- `resolve.py` reads `.jsonl.gz`. A byte order mark (UTF-8, UTF-16) no longer costs the first line or the file. A zip, 7z, bz2, xz or zstd file stops the run.
+- `tune.py --prior-sweep` says when the best prior is the largest of the list. `micro_tests.py`: X11 is new.
 - `tune.py` and `fit_ks2.py` need much less memory: the new `tuner/counts.py` reads the counts of a feature set in blocks, on all cores, instead of
   holding them two times as float64. 1.3 million positions: 0.75 GB instead of 4.0 GB, 5.2 million: 1.5 GB. Same tables. `extract.py` no longer
   holds its arrays twice when it joins them. `micro_tests.py`: T12 is new.

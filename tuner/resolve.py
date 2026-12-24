@@ -3,7 +3,7 @@
 
 usage: python3 tuner/resolve.py --engine ./zeval GAMES ... --out own.epd [--depth 12] [--per-game 10] [--min-plies 20] [--max-cp 2000]
           [--workers N] [--seed 1] [--hash 16] [--drop-adj] [--no-qsearch]
-GAMES: files of gen_data.py / tests/match.py --save-games, folders (their *.jsonl) or patterns.  Games with an engine failure and games shorter than
+GAMES: files of gen_data.py / tests/match.py --save-games, folders (their *.jsonl and *.jsonl.gz) or patterns.  Games with an engine failure and games shorter than
 --min-plies are skipped, with --drop-adj the adjudicated ones too.
 
 From every game --per-game plies are drawn (reproducible: --seed, file name, line).  Each position is searched to --depth, the PV is played on the
@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import chess                       # noqa: E402
 from match import Eng              # noqa: E402
+from extract import open_text      # noqa: E402
 
 MATE = 30000
 _eng = None
@@ -121,7 +122,7 @@ def work(job):
 
 def games(paths, done, min_plies, drop_adj, skip):
     for src in paths:
-        with open(src) as fh:
+        with open_text(src) as fh:
             for line, txt in enumerate(fh, 1):
                 if (os.path.basename(src), line) in done: continue
                 try: g = json.loads(txt)
@@ -151,7 +152,7 @@ def summary(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("games", nargs="+", help="game files (.jsonl) of tests/match.py --save-games / tuner/gen_data.py")
+    ap.add_argument("games", nargs="+", help="game files (.jsonl, also .gz) of tests/match.py --save-games / tuner/gen_data.py")
     ap.add_argument("--engine", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--depth", type=int, default=12); ap.add_argument("--per-game", type=int, default=10)
     ap.add_argument("--min-plies", type=int, default=20, help="skip games with fewer recorded plies (engine moves after the opening)")
@@ -163,7 +164,7 @@ def main():
     a = ap.parse_args()
     paths = []
     for p in a.games:
-        got = sorted(glob.glob(os.path.join(p, "*.jsonl"))) if os.path.isdir(p) else (sorted(glob.glob(p)) if any(c in p for c in "*?[") else [p])
+        got = sorted(glob.glob(os.path.join(p, "*.jsonl")) + glob.glob(os.path.join(p, "*.jsonl.gz"))) if os.path.isdir(p) else (sorted(glob.glob(p)) if any(c in p for c in "*?[") else [p])
         if not got or not all(os.path.isfile(x) for x in got): raise SystemExit(f"{p}: no game file found")
         paths += [x for x in got if x not in paths]
     if len({os.path.basename(x) for x in paths}) != len(paths): raise SystemExit("two game files with the same name (the progress file keys on the name)")

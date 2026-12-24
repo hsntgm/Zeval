@@ -16,7 +16,7 @@ import scipy.sparse as sp
 import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
-import model, counts, tune, extract, check_eval, apply_params, resolve, intfit
+import model, counts, tune, extract, labelled, check_eval, apply_params, resolve, intfit
 from scipy.special import expit
 
 TESTS = []; FAILS = []; INFOS = []
@@ -201,8 +201,12 @@ def _():
 def _():
     good = [("0 1; [1.0]", 1.0), ("0 1; [0.5]", 0.5), ("0 1; [0.0]", 0.0), ("0 1; [0]", 0.0), ("0 1; [1]", 1.0), ('0 1; c9 "1-0";', 1.0),
             ('0 1; c9 "0-1";', 0.0), ('0 1; c9 "1/2-1/2";', 0.5), ("0 1 1-0", 1.0), ("0 1 1/2-1/2", 0.5), ("0 1 0-1", 0.0), ("0 1 0.62", 0.62),
-            ("0 1 1.0", 1.0), ("0 1; [0.62]", 0.62), ("0 1 [ 0.5 ]", 0.5), ("1-0", 1.0), ("[0.25]", 0.25)]
-    none = ['bm Qh5; id "WAC.001";', '0 1; id "x-1-0-y"', "0 1; ce 25;", "0 1 ; [2.0]", "0 1 ; [-1]", "", "0 1"]
+            ("0 1 1.0", 1.0), ("0 1; [0.62]", 0.62), ("0 1 [ 0.5 ]", 0.5), ("1-0", 1.0), ("[0.25]", 0.25), ("0 1 [0.5] 35", 0.5), ("0 1,0.5", 0.5), ('0 1 "0.5"', 0.5),
+            ("c1 0.23; c2 1.0;", 1.0), ("c1 0.0; c2 0;", 0.0), ("c2 1;", 1.0), ('0 1 c0 "0.500";', 0.5), ("0 1 | 35 | 1.0", 1.0), ("0 1 | 35 | 0", 0.0), ("0 1 | 0.35 | 1", 1.0),
+            ("- - 0 1 |0|0.5", 0.5), ("30 56; c8b8 - pgn=0.5 len=160", 0.5), ("0 1 result=1.0", 1.0), ("0 1 wdl 0.62", 0.62), ("eval 0.3; 1.0", 1.0), ("ce 0.35; [1.0]", 1.0),
+            ('id "1-0"; c9 "0-1";', 0.0), ("game=1-0 [0.5]", 0.5), ("[0.387] game=15714 result=0.5 set=val", 0.387)]
+    none = ['bm Qh5; id "WAC.001";', '0 1; id "x-1-0-y"', "0 1; ce 25;", "0 1 ; [2.0]", "0 1 ; [-1]", "", "0 1", "0 1 1", "0 1; sf11=0.0", "0 1; sf11=-89.0", "ce 0.35;",
+            "acd 0.85;", "0 1 | 1.0 | 35", "0 1 0.35 1.0", 'c0 "played 0.5";', 'id "x 0.5";', 'c9 "*";']
     bad = [(s, extract.parse_label(s), e) for s, e in good if extract.parse_label(s) != e]
     bad += [(s, extract.parse_label(s), None) for s in none if extract.parse_label(s) is not None]
     ok(not bad, f"{bad}")
@@ -573,6 +577,38 @@ def _():
         ok(st["adj"] == 3, f"{st['adj']} of 3 adjudicated games dropped")
 
 
+@test("X11", "extract, labelled: broken positions are left out and counted; UTF-8 / UTF-16 marks, gzip by content; an archive stops the run")
+def _():
+    good = ["r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K2R w KQkq -", "r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K2R b Kq -", "4k3/p6p/8/8/4R3/8/PPPPPP2/4K3 b - -"]
+    broken = {"kings": ["r3k2r/pp3ppp/2n5/3p4/3P4/2N1K3/PP3PPP/R3K2R w kq -", "r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R6R w kq -"],
+              "board": ["r3k2r/pp3ppp/2n5/9/3P4/2N5/PP3PPP/R3K2R w - -", "r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP w - -", "r3k2r/pp3ppp/2n5/3x4/3P4/2N5/PP3PPP/R3K2R w - -",
+                        "r3k2r/pp3ppp/2n5/314/3P4/2N5/PP3PPP/R3K2R w - -", "r3k2r/pp3ppp/2n5/3p13/3P4/2N5/PP3PPP/R3K2R w - -", "r3k2r/pp3ppp/2n5/3p.3/3P4/2N5/PP3PPP/R3K2R w - -"],
+              "side to move": ["r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K2R W KQkq -"], "pawn on rank 1 or 8": ["r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K1pR w - -"],
+              "castling rights": ["r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K2R w HAha -", "r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K3 w KQkq -", "r3k2r/pp3ppp/2n5/3p4/3P4/2N5/PP3PPP/R3K2R w KK -"],
+              "king can be taken": ["4k3/p6p/8/8/4R3/8/PPPPPP2/4K3 w - -"]}
+    for f in good + [fen4(f) for f in check_eval.positions(300, 8)[len(check_eval.FIXED):]]: ok(extract.fen_fault(f) is None, f"{f}: {extract.fen_fault(f)}")
+    for why, F in broken.items():
+        for f in F: ok(extract.fen_fault(f) == why, f"{f}: {extract.fen_fault(f)} instead of {why}")
+    ok(extract.fen_fault(broken["king can be taken"][0], False) is None, "attacks=False")
+    bad = [f for F in broken.values() for f in F]; txt = "\n".join(f + " [1.0]" for f in good + bad) + "\n0 1; sf11=0.0\n"
+    import bz2, gzip, zipfile
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "a.epd"); first = None
+        for data in (txt.encode(), b"\xef\xbb\xbf" + txt.encode(), txt.encode("utf-16"), gzip.compress(txt.encode()), gzip.compress(txt.encode("utf-16"))):
+            open(p, "wb").write(data); o = run_extract(os.path.join(td, "o.npz"), [p]); z = np.load(os.path.join(td, "o.npz")); first = z["indices"] if first is None else first
+            ok(len(z["y"]) == len(good) and np.array_equal(z["indices"], first), f"{len(z['y'])} positions: {o[-300:]}")
+            ok(f"'bad_fen': {len(bad)}" in o and "'bad': 1" in o and "WARNING" in o and all(w in o for w in broken), o[-900:])
+            d = labelled.load(p); ok(len(d.y) == len(good) + 1, f"labelled.load: {len(d.y)}")                        # it does not look for attacks
+        zipfile.ZipFile(p, "w").writestr("x.epd", txt)
+        for data in (open(p, "rb").read(), bz2.compress(txt.encode())):
+            open(p, "wb").write(data)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), os.path.join(td, "o.npz"), p], capture_output=True, text=True)
+            ok(r.returncode != 0 and "unpack it first" in r.stderr and "Traceback" not in r.stderr, r.stderr[-300:])
+        g = _make_games(3, 4); lines = [json.dumps(x) for x in g]; o = dict(cfg=model.cfg_mask(), keep_noisy=False, qsearch=False, max_cp=3000, min_pieces=6, per_game=0, seed=1, drop_adj=False)
+        a, b = extract.work_games((lines, 0, o))[1], extract.work_games((lines + [lines[0][:50], "[1]", '{"plies": 3}'], 0, o))[1]
+        ok(b["bad"] == 3 and a["kept"] == b["kept"] > 0, f"lines that are no game: {b}")
+
+
 @test("M5", "model.use_asm: tables, constants and fixed tables of another eval.asm, and back")
 def _():
     keep = model.ASM; src = open(keep).read(); f = check_eval.positions(40, 6)[-1]; v0 = model.int_eval(f, model.load_tables()); off0 = model.pair_offset(f); b0 = model.IN["IN_BIAS"]
@@ -930,6 +966,10 @@ def _():
             e.quit()
         r2 = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300); t2 = r2.stdout.decode()
         ok(r2.returncode == 0 and "2 games already done" in t2 and len(open(out).read().split("\n")[:-1]) == len(lines), f"resume: {t2[-300:]}")
+        import gzip
+        z = os.path.join(td, "z"); os.mkdir(z); gzip.open(os.path.join(z, "g.jsonl.gz"), "wt").write(open(p).read())
+        rz = subprocess.run([z if x == p else os.path.join(td, "z.epd") if x == out else x for x in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+        ok(rz.returncode == 0 and open(os.path.join(td, "z.epd.info")).read().count("\n") == len(inf), f"a folder with a .jsonl.gz: {rz.stdout.decode()[-300:]}")
         r3 = subprocess.run(cmd[:-5] + ["--per-game", "3", "--workers", "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
         ok(r3.returncode != 0 and "other arguments" in r3.stdout.decode(), "a resume with other arguments must stop with a message")
         out2 = os.path.join(td, "q.epd")

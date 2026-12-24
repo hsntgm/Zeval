@@ -21,7 +21,7 @@ from scipy.optimize import minimize_scalar
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 from _eng import need_engine, resolve
-from extract import need_files, open_text, parse_label
+from extract import fen_fault, need_files, open_text, parse_label
 import model
 
 VAL = {"Q": 9, "R": 5, "B": 3, "N": 3}
@@ -36,7 +36,7 @@ def read(files, max_pieces):
                 if len(t) < 4 or sum(ch in "NBRQnbrq" for ch in t[0]) > max_pieces:
                     continue
                 lab = parse_label(" ".join(t[4:]))
-                if lab is None:
+                if lab is None or fen_fault(line, False):
                     continue
                 fens.append(" ".join(t[:4]) + " 0 1"); y.append(lab)
     return fens, np.array(y)
