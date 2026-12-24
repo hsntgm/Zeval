@@ -224,6 +224,14 @@ jobs:
           python tests\t_memsafety.py || exit /b 1
           python tests\t_stress.py 1 200 40 || exit /b 1
 
+      - name: Autotune on Windows (full runs)
+        if: env.FULL == '1'
+        shell: cmd
+        run: |
+          choco install nasm -y --no-progress || exit /b 1
+          python -m pip install numpy scipy || exit /b 1
+          python tuner\at_tests.py --smoke || exit /b 1
+
       - name: Syzygy tables (full runs)
         if: env.FULL == '1'
         uses: actions/cache@v5

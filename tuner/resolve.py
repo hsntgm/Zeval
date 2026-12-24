@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Self-play games -> training positions the engine reaches in its own search.
+"""Self-play games, or labelled positions that are not quiet -> training positions the engine reaches in its own search.
 
 usage: python3 tuner/resolve.py --engine ./zeval GAMES ... --out own.epd [--depth 12] [--per-game 10] [--min-plies 20] [--max-cp 2000]
           [--workers N] [--seed 1] [--hash 16] [--drop-adj] [--no-qsearch]
+       python3 tuner/resolve.py --engine ./zeval --epd POSITIONS ... --out own.epd [--depth 8] ...
 GAMES: files of gen_data.py / tests/match.py --save-games, folders (their *.jsonl and *.jsonl.gz) or patterns.  Games with an engine failure and games shorter than
---min-plies are skipped, with --drop-adj the adjudicated ones too.
+--min-plies are skipped, with --drop-adj the adjudicated ones too.  With --epd the files are positions with a label (extract.py, White's view): every
+line is searched, its label and its game=NAME stay.
 
 From every game --per-game plies are drawn (reproducible: --seed, file name, line).  Each position is searched to --depth, the PV is played on the
 board as far as its moves are legal, and a position inside an exchange is played out with the captures-only quiescence search of extract.py
@@ -20,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import chess                       # noqa: E402
 from match import Eng              # noqa: E402
-from extract import open_text      # noqa: E402
+from extract import fen_fault, open_text, parse_label      # noqa: E402
 
 MATE = 30000
 _eng = None
@@ -80,6 +82,18 @@ def play_pv(fen, pv):
     return b, n
 
 
+def labelled_lines(paths, done, skip):
+    """--epd: (file, line, (FEN, label, game or "")) for every line that is not done"""
+    for src in paths:
+        name = os.path.basename(src)
+        with open_text(src) as fh:
+            for line, txt in enumerate(fh, 1):
+                if (name, line) in done or not txt.strip(): continue
+                f = txt.split(None, 4); y = parse_label(f[4]) if len(f) > 4 else None
+                if y is None or fen_fault(txt): skip["bad"] += 1; continue
+                yield src, line, (" ".join(f[:4]) + " 0 1", y, f[4].split("game=", 1)[1].split()[0] if "game=" in f[4] else "")
+
+
 def label_text(r):
     return "[1.0]" if r == 1.0 else ("[0.0]" if r == 0.0 else "[0.5]")
 
@@ -94,13 +108,14 @@ def _init(cfg):
 
 
 def work(job):
-    """job = (src, line, game dict) -> (src, line, [epd lines], [info lines], counters)"""
+    """job = (src, line, game dict, or FEN, label, game) -> (src, line, [epd lines], [info lines], counters)"""
     src, line, g = job
     cnt = {"drawn": 0, "kept": 0, "check": 0, "over": 0, "mate": 0, "nopv": 0}
     out, info = [], []
-    res = g["result_white"]
-    for i in pick_plies(len(g["plies"]), _cfg["per_game"], _cfg["seed"], src, line):
-        fen = g["plies"][i][0]
+    tag = f"{os.path.basename(src).replace(' ', '_')}:{line}"
+    if isinstance(g, tuple): items = [(0, g[0])]; lab = f"[{g[1]:.6f}]"; tag = g[2] or tag
+    else: items = [(i, g["plies"][i][0]) for i in pick_plies(len(g["plies"]), _cfg["per_game"], _cfg["seed"], src, line)]; lab = label_text(g["result_white"])
+    for i, fen in items:
         cnt["drawn"] += 1
         sc, pv, d = search_pv(_eng, fen, _cfg["depth"])
         if sc is None or not pv: cnt["nopv"] += 1; continue
@@ -115,7 +130,7 @@ def work(job):
         if b.is_check(): cnt["check"] += 1; continue
         cnt["kept"] += 1
         e = b.fen()
-        out.append(f"{e} {label_text(res)} game={os.path.basename(src).replace(' ', '_')}:{line}")
+        out.append(f"{e} {lab} game={tag}")
         info.append(f"{os.path.basename(src)}\t{line}\t{i}\t{n}\t{scw}\t{q}\t{e}")
     return src, line, out, info, cnt
 
@@ -139,13 +154,13 @@ def npieces(fen):
 
 
 def summary(path):
-    """counts per result and the piece-count histogram of an output file"""
+    """counts per result (labels above, at and below 0.5) and the piece-count histogram of an output file"""
     res = {"[1.0]": 0, "[0.5]": 0, "[0.0]": 0}; hist = {}
     with open(path) as fh:
         for l in fh:
             t = l.split()
             if len(t) < 7: continue
-            res[t[6]] = res.get(t[6], 0) + 1
+            y = float(t[6].strip("[]")); res["[1.0]" if y > 0.5 else "[0.5]" if y == 0.5 else "[0.0]"] += 1
             b = min(28, (npieces(l) // 4) * 4); hist[b] = hist.get(b, 0) + 1
     return res, hist
 
@@ -160,6 +175,7 @@ def main():
     ap.add_argument("--hash", type=int, default=16, help="engine hash (MB) per worker")
     ap.add_argument("--drop-adj", action="store_true", help="skip adjudicated games (win / draw / move cap)")
     ap.add_argument("--max-cp", type=int, default=2000, help="drop positions whose depth-D score is this large or larger (mate scores)")
+    ap.add_argument("--epd", action="store_true", help="the files are labelled positions, not games: one search per line")
     ap.add_argument("--no-qsearch", action="store_true", help="do not resolve the PV ends with the quiescence search (resolve later: extract.py --qsearch)")
     a = ap.parse_args()
     paths = []
@@ -182,8 +198,8 @@ def main():
         n = sum(m is not None and m != e for e, m in zip(check_eval.engine_evals(eng, fens), (model.int_eval(f, t) for f in fens)))
         if n: raise SystemExit(f"{a.engine}: another evaluation than src/eval.asm ({n} of {len(fens)} positions): build the engine from this source, or use --no-qsearch")
     cfg = {"engine": a.engine, "hash": a.hash, "depth": a.depth, "per_game": a.per_game, "seed": a.seed, "max_cp": a.max_cp, "evalcfg": evalcfg}
-    args_line = json.dumps({**{k: cfg[k] for k in ("depth", "per_game", "seed", "max_cp", "evalcfg")}, "min_plies": a.min_plies, "drop_adj": a.drop_adj})
-    donef = a.out + ".done"; done = set()
+    args_line = json.dumps({**{k: cfg[k] for k in ("depth", "per_game", "seed", "max_cp", "evalcfg")}, "min_plies": a.min_plies, "drop_adj": a.drop_adj, **({"epd": True} if a.epd else {})})
+    donef = a.out + ".done"; done = set(); what = "lines" if a.epd else "games"
     if os.path.exists(donef):
         with open(donef) as fh:
             first = fh.readline().strip()
@@ -192,7 +208,7 @@ def main():
             for l in fh:
                 t = l.rstrip("\n").split("\t")
                 if len(t) == 2: done.add((t[0], int(t[1])))
-        print(f"resume: {len(done)} games already done", flush=True)
+        print(f"resume: {len(done)} {what} already done", flush=True)
     else:
         with open(donef, "w") as fh: fh.write(args_line + "\n")
     skip = {"fail": 0, "adj": 0, "short": 0, "bad": 0}
@@ -200,7 +216,7 @@ def main():
     t0 = time.time(); ng = 0
     with open(a.out, "a") as fo, open(a.out + ".info", "a") as fi, open(donef, "a") as fd, \
             Pool(max(1, a.workers), initializer=_init, initargs=(cfg,)) as pool:
-        for src, line, out, info, cnt in pool.imap_unordered(work, games(paths, done, a.min_plies, a.drop_adj, skip), chunksize=4):
+        for src, line, out, info, cnt in pool.imap_unordered(work, labelled_lines(paths, done, skip) if a.epd else games(paths, done, a.min_plies, a.drop_adj, skip), chunksize=4):
             for l in out: fo.write(l + "\n")
             for l in info: fi.write(l + "\n")
             fo.flush(); fi.flush()
@@ -209,8 +225,8 @@ def main():
             ng += 1
             if ng % 200 == 0:
                 el = time.time() - t0
-                print(f"games {ng}  positions {tot['kept']}  ({tot['drawn'] / el:.1f} searches/s)", flush=True)
-    print(f"done: {ng} games this run; searched {tot['drawn']}, kept {tot['kept']}; dropped: in check {tot['check']}, game over {tot['over']}, "
+                print(f"{what} {ng}  positions {tot['kept']}  ({tot['drawn'] / el:.1f} searches/s)", flush=True)
+    print(f"done: {ng} {what} this run; searched {tot['drawn']}, kept {tot['kept']}; dropped: in check {tot['check']}, game over {tot['over']}, "
           f"mate / |score| >= {a.max_cp} {tot['mate']}, no PV {tot['nopv']}; games skipped: fail {skip['fail']}, adjudicated {skip['adj']}, "
           f"short {skip['short']}, unreadable {skip['bad']}  ({time.time() - t0:.0f} s)", flush=True)
     res, hist = summary(a.out)

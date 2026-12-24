@@ -40,7 +40,7 @@ Exit code: 0 whenever the run completed (the verdict is the printed line, not th
 A write to a crashed engine (BrokenPipe) is an engine failure (a lost game, adj="fail"), not a crash of the whole match.  Both engines are started once
 before the match as a pre-flight check (clear message for a wrong path).  An opening pool that cannot be filled (e.g. --plies 1 with --pool 50) stops with a
 message.  A corrupt openings_<seed>.json is rebuilt; the pool file is written atomically."""
-import argparse, subprocess, random, math, os, sys, time, json
+import argparse, hashlib, subprocess, random, math, os, sys, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _eng import resolve, PipeReader
 import sprt
@@ -319,6 +319,16 @@ def get_openings(pairs, pool, seed, ref, plies, cp):
     return ops
 
 
+def save_state(path, x, tries):
+    """--state: replaced in one step.  Windows refuses that while another program reads the file: the next pair writes it then"""
+    with open(path + ".tmp", "w") as fh: json.dump(x, fh)
+    for i in range(tries):
+        try: os.replace(path + ".tmp", path); return
+        except PermissionError:
+            if tries > 9 and i == tries - 1: raise
+            time.sleep(0.05)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="see the module docstring")
     ap.add_argument("A"); ap.add_argument("B")
@@ -349,6 +359,8 @@ if __name__ == "__main__":
     ap.add_argument("--save-games", default="", metavar="FILE.jsonl",
                     help="append one JSON line per game: opening, adjudication, and every engine move as [fen, white-view cp, uci, is_capture, gives_check] "
                          "(for Texel tuning: keep quiet positions, i.e. is_capture=0 and gives_check=0, and drop adj=\"fail\" games)")
+    ap.add_argument("--state", default="", metavar="FILE.json",
+                    help="keep the counts of the finished pairs in FILE; the same command goes on where it stopped (pairs that were running are played again; with --save-games the last one can be in the file twice)")
     a = ap.parse_args()
     same = os.path.normcase(os.path.abspath(a.A)) == os.path.normcase(os.path.abspath(a.B)) and a.optA == a.optB
     if a.single:
@@ -356,6 +368,7 @@ if __name__ == "__main__":
         if not same: ap.error("--single: A and B must be the same engine with the same options (one game per opening does not compare two engines)")
         a.sprt = "none"
     if a.nosprt: a.sprt = "none"
+    if a.state and not a.seed: ap.error("--state needs --seed")
     if a.tc: mode = ("tc",) + parse_tc(a.tc); desc = f"tc {a.tc}"
     elif a.nodes: mode = ("nodes", a.nodes); desc = f"nodes {a.nodes}"
     else: mode = ("movetime", a.movetime); desc = f"movetime {a.movetime} ms"
@@ -381,11 +394,29 @@ if __name__ == "__main__":
     lo = math.log(a.beta / (1 - a.alpha)); hi = math.log((1 - a.beta) / a.alpha)
     W = D = L = F = 0; P = [0] * 5
     N = 0; elo = err = llr = 0.0
+    # everything that fixes the games and the test; the binaries by content
+    sig = [[hashlib.sha256(open(x, "rb").read()).hexdigest() if os.path.isfile(x) else x for x in (a.A, a.B)], a.optA, a.optB, desc, seed, len(ops),
+           hashlib.sha256(json.dumps(ops).encode()).hexdigest(), a.no_adj, a.no_draw_adj, a.sprt, a.elo0, a.elo1, a.alpha, a.beta, a.min_pairs] + ["single"] * a.single
+    if a.state and os.path.exists(a.state):
+        with open(a.state) as fh: st = json.load(fh)
+        if st["sig"] != sig: raise SystemExit(f"{a.state} belongs to another match (engines, seed or options)")
+        W, D, L, F, P = st["W"], st["D"], st["L"], st["F"], st["P"]
+    done0 = W + D + L if a.single else sum(P); ops = ops[done0:]                                    # openings that are played
+    if done0: print(f"resume: {done0} {'games' if a.single else 'pairs'} already played", flush=True)
+    now = lambda: {"sig": sig, "W": W, "D": D, "L": L, "F": F, "P": P}
+
+    def stats():
+        if a.sprt == "tri": c = [L, D, W]; return sprt.elo_and_error(c, sprt.TRI_X) + (sprt.trinomial_llr(c, a.elo0, a.elo1),)
+        return sprt.elo_and_error(P, sprt.PENTA_X) + (sprt.pentanomial_llr(P, a.elo0, a.elo1),)
+    if done0:
+        N = W + D + L
+        if not a.single: elo, err, llr = stats()
+        if a.sprt != "none" and done0 >= a.min_pairs and (llr >= hi or llr <= lo): ops = []                      # decided before
     with Pool(a.workers) as pool:
         # ordered imap: the SPRT must look at pairs in the order they were started (imap_unordered would favour short games)
         it = pool.imap(worker, [(a.A, a.B, a.optA, a.optB, o, mode, bool(a.save_games), False if a.no_adj else ("win" if a.no_draw_adj else True), a.single) for o in ops])
         gf = open(a.save_games, "a") if a.save_games else None
-        for n, (r1, r2, w1, w2, ra, rb) in enumerate(it, 1):
+        for n, (r1, r2, w1, w2, ra, rb) in enumerate(it, done0 + 1):
             if gf:
                 for res, rec, who in ((r1, ra, "A_white"),) if a.single else ((r1, ra, "A_white"), (1.0 - r2, rb, "A_black")):
                     rec.update({"result_white": res, "who": who, "mode": list(mode), "movetime": mode[1] if mode[0] == "movetime" else None, "A": a.A, "B": a.B})
@@ -397,19 +428,18 @@ if __name__ == "__main__":
                 elif r == 0.0: L += 1
                 else: D += 1
             N = W + D + L
+            if not a.single: P[int(round(2 * (r1 + r2)))] += 1
+            if a.state: save_state(a.state, now(), 2)
             if a.single:
-                if n % 10 == 0 or n == len(ops): print(f"games={N:5d}  White +{W} ={D} -{L}" + (f"  fails={F}" if F else ""), flush=True)
+                if n % 10 == 0 or n == done0 + len(ops): print(f"games={N:5d}  White +{W} ={D} -{L}" + (f"  fails={F}" if F else ""), flush=True)
                 continue
-            P[int(round(2 * (r1 + r2)))] += 1
-            if a.sprt == "tri":
-                c = [L, D, W]; elo, err = sprt.elo_and_error(c, sprt.TRI_X); llr = sprt.trinomial_llr(c, a.elo0, a.elo1)
-            else:
-                elo, err = sprt.elo_and_error(P, sprt.PENTA_X); llr = sprt.pentanomial_llr(P, a.elo0, a.elo1)
-            if n % 5 == 0 or n == len(ops):
+            elo, err, llr = stats()
+            if n % 5 == 0 or n == done0 + len(ops):
                 print(f"games={N:5d} +{W} ={D} -{L}  pairs={P}  score={(W + 0.5 * D) / N:.3f}  Elo={elo:+.1f} +-{err:.1f}  LLR={llr:+.2f} [{lo:.2f},{hi:.2f}]"
                       + (f"  fails={F}" if F else ""), flush=True)
             if a.sprt != "none" and n >= a.min_pairs and (llr >= hi or llr <= lo):
                 pool.terminate(); break
+    if a.state: save_state(a.state, now(), 200)
     if a.single:
         print(f"FINAL games={N} White +{W} ={D} -{L} seed={seed} {desc}" + (f" fails={F}" if F else "")); sys.exit(0)
     verdict = "" if a.sprt == "none" else (" H1 accepted" if llr >= hi else (" H0 accepted" if llr <= lo else " (no decision)"))

@@ -148,7 +148,7 @@ def main():
         if not os.path.exists(backup) or last != sha256(src):
             shutil.copyfile(a.src, backup)                                 # not the output of the last patch: this source is the original
             print(f"apply_params: original saved as {backup}")
-    open(dst, "w").write(new)
+    open(dst, "w", newline="\n").write(new)
     if not a.out_dir:
         open(written, "w").write(sha256(new) + "\n")
     # read back and compare

@@ -8,6 +8,7 @@ games, positions -> extract.py -> d.npz -> tune.py -> params.json -> apply_param
 ```
 
 - [Setup](#setup)
+- [Autotune](#autotune): all of it with one command
 - [Tuning the tables](#tuning-the-tables): [data](#1-data), [extract](#2-extract), [tune](#3-tune), [apply](#4-apply-and-build),
   [match](#5-match), [new default](#6-new-default)
 - [What tunes what](#what-tunes-what)
@@ -36,6 +37,45 @@ python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build ne
 ```
 
 With a mismatch in `check_eval.py` nothing the tuner produces is valid.
+
+## Autotune
+
+`autotune.py` does the steps of the next section by itself, on Linux and Windows. Put the data into `tuner/data/in/`, or name it:
+
+```sh
+python3 tuner/autotune.py                          # everything in tuner/data/in/
+python3 tuner/autotune.py set.zip games.pgn own/   # or these files and folders
+python3 tuner/autotune.py --plan-only              # only read and measure the data, print the plan
+python3 tuner/autotune.py --add-selfplay 20000     # also games of the present engine, at 2+0.02 or with --selfplay-nodes 25000
+python3 tuner/autotune.py status
+```
+
+- Needs `nasm` and LLVM besides the Python packages (`sudo apt install nasm lld llvm`; `winget install NASM.NASM LLVM.LLVM`). Both engines are built on either system.
+- Data: positions with a result (every form below, also with `pgn=`, and `plain` text), PGN, games of `match.py`; plain or in gz, bz2, xz, zst, zip, tar, 7z.
+  The format comes from the content. A file that is not clear is not used, with the reason; every file is listed in the report.
+- Whose view the labels are is measured on positions with Black to move. If that is not clear the run stops and asks for `--label-pov`.
+- Labels of an evaluation are at most 40 % of a set and never alone (`--allow-soft`); with them the tempo is not tuned.
+- Positions that are not quiet, and games, go through `resolve.py`: depth and number follow from the measured speed and `--search-hours` (8).
+- A game that repeats another one is used once. 10 % of the games are the test set. No tune, prior or K sees them.
+- `--phase-balance F` balances the phases of the training set only.
+- Candidates: the best prior, a half and a quarter of the way to it, the largest prior that is no worse, the second best. With a million positions
+  of 100,000 games also the `KS2_*` constants, with `--syzygy DIR` the `SC_*` constants, each as a candidate of its own.
+- A candidate that is worse on the test set is dropped. The others play 2000 games at 15,000 nodes, the best two 4000 more, then an SPRT [0, 4] at 10+0.1, two
+  SPRTs at most.
+
+The same command goes on where it stopped, after Ctrl+C, `--max-hours H`, a crash or a restart. Other data, options or source start a new run; `--fresh` too.
+A run is a folder `tuner/data/runs/ID/` with its own copy of the source: the checkout stays as it is and can be edited meanwhile. In `out/`:
+
+| File | |
+|---|---|
+| `report.md` | verdict, Elo, all candidates, what the data was, notes |
+| `zeval_ID_VERDICT`, `.exe` | the best candidate for Linux and Windows |
+| `eval.patch`, `params.json` | its `src/eval.asm`, its tables |
+
+`ACCEPTED`: the SPRT passed. `REJECTED`: it lost, which is the usual end of a tune. `INCONCLUSIVE`: no decision yet. `UNVERIFIED`: no SPRT (`--profile quick`: only the
+first games; `build`: no games). `autotune.py promote ID` (Linux) writes the patch of an accepted run with the golden references recorded again.
+
+`at_tests.py` tests the parts (2 minutes), with `--smoke` a whole small run, with `--full` also one that is killed again and again.
 
 ## Tuning the tables
 
@@ -70,7 +110,8 @@ python3 tuner/resolve.py --engine dist/zeval tuner/data/own --out tuner/data/own
 ```
 
 `resolve.py` does about 6 positions per second and worker. Started again with the same arguments it goes on where it stopped. The engine must
-be built from this source: the end of an exchange is played out with the tables of `src/eval.asm`.
+be built from this source: the end of an exchange is played out with the tables of `src/eval.asm`. With `--epd` it takes labelled positions that are not quiet:
+one search per line, the label stays.
 
 **C. Position files**, plain or `.gz`, one position per line. The label is White's expected score; `--stm-wdl` if it is that of the side to move.
 
@@ -292,10 +333,12 @@ The number to read in the last two is the gain beyond the control, and its inter
 |---|---|
 | `model.py`, `ks2.py` | the evaluation in Python: features, integer copy, reader of `src/eval.asm`; king safety core |
 | `extract.py`, `tune.py`, `apply_params.py` | the pipeline |
+| `autotune.py` | the pipeline from the data to the SPRT |
+| `at_ingest.py`, `at_inspect.py`, `at_mix.py`, `at_build.py`, `at_promote.py` | its parts: reading, plan, candidates, build of both engines, new default |
 | `gen_data.py`, `resolve.py` | training data |
 | `counts.py` | reads the counts of a feature set in blocks |
 | `newton.py`, `intfit.py` | minimiser and rounding of the tables; integer search for constants |
 | `fit_ks2.py`, `fit_scale.py`, `fit_special.py`, `fit_init.py` | constants |
 | `fit_tables.py`, `fit_tables.c`, `labelled.py`, `weights/` | big tables: fit, reader of the positions, unrounded weights |
 | `engine_report.py`, `eg_report.py`, `pairs_report.py`, `cand_report.py`, `pp_report.py` | reports |
-| `check_eval.py`, `micro_tests.py`, `selftest.py` | tests |
+| `check_eval.py`, `micro_tests.py`, `selftest.py`, `at_tests.py` | tests |

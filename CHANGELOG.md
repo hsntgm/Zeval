@@ -114,6 +114,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tests
 
+- `match.py --state FILE` keeps the counts of the finished pairs: the same command goes on after a stop.
 - New `tests/t_kzone.py`: `EV_KZONE` against `tuner/model.py`, and under `PAIRVERIFY` on every move class and every zone change of a
   king; nine faults must be caught (also in `tools/ci_invariants.sh`, eval part). `t_smp_audit.py` knows the table. New golden reference
   `golden_depth8_nokzone.json` (`-DEV_KZONE=0`, the former default).
@@ -149,6 +150,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- New `tuner/autotune.py`: from data to a measured candidate with one command, on Linux and Windows. It recognises and checks the data, measures
+  whose view the labels are and whether the positions are quiet, keeps a test set apart, tunes with a sweep of priors, builds both engines for up to five
+  candidates and plays them, up to an SPRT. It goes on after a stop. `promote` writes the patch for a new default. Tests: `tuner/at_tests.py`, in
+  `tools/ci_invariants.sh --full` and on Windows in the full CI runs.
+- `resolve.py --epd`: labelled positions that are not quiet as input. `apply_params.py` writes LF on Windows as well.
 - `extract.py --phase-balance F` (off by default): keeps the share F of the positions, chosen so that the game phases come close to a fixed distribution
   with more middlegames. A first pass counts the phases, so the features of a dropped position are not computed; the draw is a hash of position and seed. No
   game result yet. Without the option the sets do not change. `micro_tests.py`: X13 and X14 are new.
