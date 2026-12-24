@@ -31,7 +31,7 @@ Check the tools on a new checkout and after every change of the evaluation or th
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "50 of 50 passed", 4 minutes
+python3 tuner/micro_tests.py          # "52 of 52 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -98,6 +98,22 @@ python3 tuner/extract.py tuner/data/d.npz tuner/data/sp_*.jsonl tuner/data/own.e
   `WARNING`, with an example line for each reason.
 - `N of M games repeat another game`: the same start and moves, as in both games of a pair of `tests/match.py --nodes`. Such games add nothing.
 - Without `game=` every line of a position file counts as its own game, and positions of one game can end up in training and validation.
+
+**Phase balance.** Most quiet positions of games are openings and endgames. `--phase-balance F` (off by default) keeps the share F of the positions, chosen so
+that the phases come close to a fixed distribution with its top at phase 16:
+
+```sh
+python3 tuner/extract.py tuner/data/b.npz tuner/data/sp_*.jsonl --phase-balance 0.25 --per-game 10
+```
+
+- It draws first and applies `--per-game` to what is left, over all files together. The other way round few positions remain. The features of a dropped
+  position are not computed. With `--qsearch` or `--keep-noisy` the phase is that before the exchange.
+- The table at the end shows the shares before and after, and the target. A smaller F comes closer to it. 600 self-play games, middle phases 8 to 19: 32 % before,
+  64 % with 0.25.
+- It has no game result yet. Compare it with a set of the same games and the same size without it: `--per-game` sets the size. The losses of two such sets
+  are not comparable.
+- `--norm-scale asm` keeps the mean |eval| of the balanced positions, not that of a game. Compare both builds on positions that are not balanced:
+  `engine_report.py --engines dist/zeval ./zeval_tuned --data tuner/data/tables_test.epd.gz` prints their mean |eval|.
 
 ### 3. Tune
 

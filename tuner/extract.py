@@ -11,6 +11,7 @@ Input files, plain or .gz:
   --sources: lines "path,stm_wdl(0/1),limit"; limit = the first N lines of the file (games for .jsonl), as --limit; 0 = all
 Both kinds: at least --min-pieces pieces (kings included), no position of a special evaluation.  Broken positions are left out (fen_fault).
 The same position (placement, side, castling, en passant) is kept once, with the mean of its labels.
+--phase-balance F keeps the share F of the positions, chosen so that the game phases come as close as possible to PHASE_TARGET.
 
 Stored per position: the feature counts (White - Black), phase, side to move, label, search score (nan without one), group, scale factor and the
 fixed offsets of EV_KS2 and of EV_PAIRS + EV_KZONE.  Per file: the switches and a hash of the source behind the stored values."""
@@ -111,6 +112,55 @@ def key_hash(fen):
     f = fen.split()
     k = " ".join(f[:4])
     return int.from_bytes(hashlib.blake2b(k.encode(), digest_size=8).digest(), "little")
+
+
+# ------------------------------------------------------------------------------------------------ --phase-balance
+def phase_target():
+    """the wished share of every phase 0..24: a hill with its top at 16, the odd phases above 12 lower, because few positions have them"""
+    t = np.empty(25)
+    for p in range(25):
+        t[p] = 1 - 0.875 * ((p - 16) / 8) ** 2 if p > 16 else 1 - 0.95 * ((p - 16) / 16) ** 2
+        if p > 12 and p % 2: t[p] *= min(0.9, 0.19 + 0.098 * (23 - p))
+    return t / t.sum()
+
+
+PHASE_TARGET = phase_target()
+PHASE_BANDS = ((0, 3), (4, 7), (8, 11), (12, 15), (16, 19), (20, 23), (24, 24))
+_PHASE = {c: w for p, w in (("n", 1), ("b", 1), ("r", 2), ("q", 4)) for c in (p, p.upper())}
+
+
+def fen_phase(fen):
+    """the game phase 0..24 of the placement field (= min(model.fen_features(fen).phase, 24))"""
+    return min(sum(_PHASE.get(c, 0) for c in fen.split(" ", 1)[0]), 24)
+
+
+def phase_shares(count, F):
+    """the share of every phase to keep: min(1, c * PHASE_TARGET / count) with the c that keeps the share F of all positions.  Phases with fewer positions
+    than their target are kept whole, the others are cut to the target; with F small enough every phase is on target"""
+    n = np.asarray(count, float); N = n.sum(); keep = np.ones(25)
+    if not 0 < F < 1 or N == 0: return keep
+    r = n / PHASE_TARGET; left = F * N; rest = 1.0                      # c = left / rest over the phases that are cut
+    for p in np.argsort(r, kind="stable"):                              # the scarcest first: kept whole while its positions do not reach the target
+        if r[p] * rest > left: break
+        left -= n[p]; rest -= PHASE_TARGET[p]
+    c = left / rest
+    cut = r > c; keep[cut] = c / r[cut]
+    return keep
+
+
+def phase_kept(fen, o):
+    """the draw of a position: a hash of position and seed, so it does not depend on the order or the chunks, and equal positions share their fate"""
+    k = " ".join(fen.split(None, 4)[:4])
+    u = int.from_bytes(hashlib.blake2b(k.encode(), digest_size=8, salt=b"phase", key=str(o["seed"]).encode()).digest(), "little") / 2.0 ** 64
+    return u < o["phase_keep"][fen_phase(fen)]
+
+
+def phase_table(rows):
+    """the shares of the phase bands as text; rows = (name, 25 numbers)"""
+    s = "  phase      " + "".join(f"{(str(a) if a == b else f'{a}-{b}'):>8}" for a, b in PHASE_BANDS)
+    for name, v in rows:
+        v = np.asarray(v, float); s += f"\n  {name:11s}" + "".join(f"{100 * v[a:b + 1].sum() / max(v.sum(), 1e-300):7.1f}%" for a, b in PHASE_BANDS)
+    return s
 
 
 # ------------------------------------------------------------------------------------------------ qsearch (optional, needs python-chess)
@@ -273,7 +323,7 @@ def game_key(plies):
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0); ex = {}; keys = []
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0); ex = {}; keys = []; count = [0] * 25
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
@@ -297,6 +347,11 @@ def work_games(args):
             if abs(wsc) >= o["max_cp"] or npieces(fen) < o["min_pieces"]:
                 continue
             cand.append(i)
+        if o.get("phase_count"):                                                    # the first pass of --phase-balance
+            for i in cand: count[fen_phase(pl[i][0])] += 1
+            continue
+        if o.get("phase_keep"):
+            k = len(cand); cand = [i for i in cand if phase_kept(pl[i][0], o)]; st["phase_cut"] = st.get("phase_cut", 0) + k - len(cand)
         if o["per_game"] and len(cand) > o["per_game"]:
             cand = sorted(random.Random(o["seed"] * 1000003 + base_group + gi).sample(cand, o["per_game"]))
         for i in cand:
@@ -313,13 +368,14 @@ def work_games(args):
             else: st["special"] += 1
     if ex: st["example"] = ex
     st["game_keys"] = keys
+    if o.get("phase_count"): st = {"phases": count}
     return acc.arrays(), st
 
 
 def work_epd(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(bad=0, small=0, kept=0, special=0); ex = {}
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(bad=0, small=0, kept=0, special=0); ex = {}; count = [0] * 25
     for li, line in enumerate(lines):
         f = line.split(None, 4)
         if len(f) < 4:
@@ -341,11 +397,15 @@ def work_epd(args):
                 b = chess.Board(fen + " 0 1")
                 if o["filter_check"] and b.is_check():
                     st["in_check"] = st.get("in_check", 0) + 1; continue
-                if o["qsearch"]:
-                    b = qsearch_leaf(b)
-                    if not usable_leaf(b, o["min_pieces"]):
-                        st["leaf_dropped"] = st.get("leaf_dropped", 0) + 1; continue
-                    fen = b.fen()
+            if o.get("phase_count"):
+                count[fen_phase(fen)] += 1; continue
+            if o.get("phase_keep") and not phase_kept(fen, o):
+                st["phase_cut"] = st.get("phase_cut", 0) + 1; continue
+            if o["qsearch"]:
+                b = qsearch_leaf(b)
+                if not usable_leaf(b, o["min_pieces"]):
+                    st["leaf_dropped"] = st.get("leaf_dropped", 0) + 1; continue
+                fen = b.fen()
             grp = base_group + li
             if len(f) > 4 and "game=" in f[4]:
                 tag = f[4].split("game=", 1)[1].split()[0]
@@ -355,6 +415,7 @@ def work_epd(args):
         except (ValueError, KeyError, IndexError):
             st["bad"] += 1
     if ex: st["example"] = ex
+    if o.get("phase_count"): st = {"phases": count}
     return acc.arrays(), st
 
 
@@ -415,6 +476,8 @@ def work_epd_cached(args):
         h.update(b"boards")
     if o.get("ks2in"):
         h.update(b"ks2in")
+    if o.get("phase_keep"):
+        h.update(repr((o["phase_keep"], o["seed"])).encode())
     for ln in lines:
         h.update(ln.encode("utf-8", "replace")); h.update(b"\n")
     fn = os.path.join(cdir, h.hexdigest() + ".npz")
@@ -455,6 +518,8 @@ def main():
     ap.add_argument("--stm-wdl", action="store_true"); ap.add_argument("--limit", type=int, default=0, help="first N input LINES of every file (jsonl: N games; EPD: N positions)")
     ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--max-cp", type=int, default=3000, help="game files: |score| below N")
     ap.add_argument("--per-game", type=int, default=0, help="game files: keep at most N random positions per game (0 = all)")
+    ap.add_argument("--phase-balance", type=float, default=0.0, metavar="F", help="keep the share F (0..1) of the positions so that the phases come close to a fixed "
+                    "distribution with more middlegames; before --per-game.  0 = off")
     ap.add_argument("--drop-adjudicated", action="store_true", help="game files: only games that were played to their end")
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--switches", default="", help="evaluation switches of the engine to be tuned, e.g. EV_SPACE=1,EV_KZONE=0 (default: the defaults of "
@@ -469,6 +534,7 @@ def main():
     ap.add_argument("--ks2-inputs", action="store_true", help="also store the inputs of the king safety core (ks2in, n x 46) for tuner/fit_ks2.py")
     ap.add_argument("--boards", action="store_true", help="also store all 12 piece bitboards (boards, n x 12); implies --pawns (tuner/cand_report.py)")
     a = ap.parse_args()
+    if not 0 <= a.phase_balance < 1: raise SystemExit("--phase-balance: a number from 0 (off) to below 1")
     a.pawns = a.pawns or a.boards; a.out = out_file(a.out, ".npz")
     for x in a.switches.split(","):
         if x.strip() and not re.fullmatch(r"\w+(=[01])?", x.strip()): raise SystemExit(f"--switches: '{x.strip()}' is not NAME=0 or NAME=1")
@@ -487,12 +553,23 @@ def main():
     need_files(*[p for p, _, _ in srcs])
     t0 = time.time(); parts = []; tot = {}; keys = []
     stamp = code_stamp() if a.cache_dir else ""
+    count = np.zeros(25); keep = None
+
+    def options(path, stm):
+        is_games = re.search(r"\.jsonl?(\.gz)?$", path) is not None
+        return is_games, dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
+                              qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards, ks2in=a.ks2_inputs)
     with Pool(max(1, a.workers)) as pool:
+        if a.phase_balance:                                             # first pass: the phases of the positions that pass the filters, without their features
+            for path, stm, limit in srcs:
+                is_games, o = options(path, stm); o["phase_count"] = True
+                jobs = [(ch, 0, o) for ch in chunks(path, 400 if is_games else 20000, limit)]
+                for _, st in pool.imap(work_games if is_games else work_epd, jobs): count += st["phases"]
+            keep = phase_shares(count, a.phase_balance).tolist()
+            print(f"--phase-balance {a.phase_balance:g}: {int(count.sum())} positions counted  [{time.time() - t0:.0f}s]", flush=True)
         base = 0
         for si, (path, stm, limit) in enumerate(srcs):
-            is_games = re.search(r"\.jsonl?(\.gz)?$", path) is not None
-            o = dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
-                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards, ks2in=a.ks2_inputs)
+            is_games, o = options(path, stm); o["phase_keep"] = keep
             jobs = []
             for ch in chunks(path, 400 if is_games else 20000, limit):
                 jobs.append((ch, base, o)); base += len(ch)
@@ -553,6 +630,8 @@ def main():
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])
     print(f"stats: {tot}")
+    if a.phase_balance:
+        print(phase_table((("all", count), ("in the set", np.bincount(np.minimum(out["phase"], 24), minlength=25)), ("target", PHASE_TARGET))))
     print(f"{N0} positions -> {N} after merging {N0 - N} duplicates; mean label {out['y'].mean():.3f}; mean non-zero features {out['indices'].size / max(N, 1):.1f}; "
           f"games/groups {len(np.unique(out['group']))}  -> {a.out}  [{time.time() - t0:.0f}s]")
 

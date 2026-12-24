@@ -149,6 +149,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `extract.py --phase-balance F` (off by default): keeps the share F of the positions, chosen so that the game phases come close to a fixed distribution
+  with more middlegames. A first pass counts the phases, so the features of a dropped position are not computed; the draw is a hash of position and seed. No
+  game result yet. Without the option the sets do not change. `micro_tests.py`: X13 and X14 are new.
 - `gen_data.py --nodes N`: self-play with fixed nodes per move. It uses the new `tests/match.py --single`, one game per opening: with fixed nodes the two
   games of a pair are the same game (20 of 20 pairs at 25,000 nodes). It takes only random openings, because rounds that draw from a book repeat them
   (250 rounds of 2000 games from `noob_3moves`: 71 % of the openings), and it refuses a round whose file exists.

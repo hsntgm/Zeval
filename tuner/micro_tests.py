@@ -628,6 +628,79 @@ def _():
     ok(len(st[0]) == 8 == len(set(st[0])) and st[1] == st[0][:1], "game_key")
 
 
+def _phase(fen):
+    """the game phase from python-chess"""
+    b = chess.Board(fen4(fen) + " 0 1"); return min(24, sum(w * len(b.pieces(p, c)) for p, w in ((2, 1), (3, 1), (4, 2), (5, 4)) for c in (True, False)))
+
+
+@test("X13", "phase balance: fen_phase, the target, the shares: the best reachable for the share F (against bisection), whole phases, empty phases")
+def _():
+    F = check_eval.positions(400, 12)
+    ok(all(extract.fen_phase(f) == _phase(f) == min(model.fen_features(f).phase, 24) for f in F), "fen_phase")
+    T = extract.PHASE_TARGET; ok(abs(T.sum() - 1) < 1e-12 and (T > 0).all() and T.argmax() == 16, "target")
+    raw = [0.05 + 0.95 * (1 - (16 - p) ** 2 / 256) for p in range(17)] + [1 - 7 * (p - 16) ** 2 / 512 for p in range(17, 25)]
+    raw = [x * {13: 0.9, 15: 0.9, 17: 0.778, 19: 0.582, 21: 0.386, 23: 0.19}.get(p, 1) for p, x in enumerate(raw)]
+    ok(np.allclose(T, np.array(raw) / sum(raw), rtol=1e-12), "target formula")
+    rng = np.random.default_rng(3)
+    for k in range(300):
+        n = np.floor(rng.gamma(0.5, 1000, 25)); n[rng.random(25) < [0, 0.3, 0.9][k % 3]] = 0
+        if not n.any(): continue
+        f = float(rng.choice([1e-4, 0.05, 0.25, 0.5, 0.9, 0.999])); s = extract.phase_shares(n, f)
+        ok(((s > 0) & (s <= 1)).all() and abs((s * n).sum() - f * n.sum()) < 1e-6 * n.sum(), f"case {k}: keeps {(s * n).sum() / n.sum()} instead of {f}")
+        lo, hi = 0.0, 1e12
+        for _ in range(200):
+            c = (lo + hi) / 2
+            if np.minimum(n, c * T).sum() < f * n.sum(): lo = c
+            else: hi = c
+        ok(np.allclose(s * n, np.minimum(n, hi * T), rtol=1e-6, atol=1e-6), f"case {k}: not the water level of the bisection")
+    s = extract.phase_shares(T * 1e6 * np.linspace(1, 3, 25), 0.01); x = s * T * np.linspace(1, 3, 25); ok(np.allclose(x / x.sum(), T), "a small share must be exactly on target")
+    ok((extract.phase_shares(np.zeros(25), 0.5) == 1).all() and (extract.phase_shares(T, 0) == 1).all(), "no positions / off")
+
+
+@test("X14", "extract --phase-balance: a subset with the same features, labels and groups, the same for any number of workers and with a cache; games: before --per-game")
+def _():
+    F = [f for f in dict.fromkeys(fen4(f) for f in check_eval.positions(2500, 21)) if extract.fen_fault(f) is None and sum(c.isalpha() for c in f.split()[0]) >= 6]
+    rnd = random.Random(4); lines = [f"{f} [{y}] game=g{i // 7}" for i, f in enumerate(F) for y in ((0.0, 1.0, 0.5, 1.0) if i % 5 == 0 else (rnd.choice((0.0, 0.5, 1.0)),))]; rnd.shuffle(lines)
+    def part(z, m):
+        """the rows m (boolean) of a feature set, all arrays"""
+        e = np.repeat(m, np.diff(z["indptr"])); n = len(m)
+        return {k: np.r_[0, np.cumsum(np.diff(z["indptr"])[m])] if k == "indptr" else z[k][e] if k in ("indices", "data") else z[k] if len(z[k]) != n else z[k][m] for k in z.files}
+    def equal(a, z): return set(a) == set(z.files) and all(np.array_equal(a[k], z[k], equal_nan=a[k].dtype.kind == "f") for k in a)
+    def same(a, b): return a.files == b.files and all(np.array_equal(a[k], b[k], equal_nan=a[k].dtype.kind == "f") for k in a.files)
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "a.epd"); open(p, "w").write("\n".join(lines) + "\n"); n = 0
+        def run(*a, src=(p,)):
+            nonlocal n
+            n += 1; f = os.path.join(td, f"{n}.npz"); t = run_extract(f, list(src), *a); z = np.load(f); return t, z
+        t0, z0 = run(); ok("--phase-balance" not in t0 and "target" not in t0, "off, but it reports phases")
+        t, z = run("--phase-balance", "0.3")
+        count = np.bincount([_phase(l) for l in lines], minlength=25); share = extract.phase_shares(count, 0.3)
+        o = {"seed": 1, "phase_keep": share.tolist()}; stored = nonspecial(dict.fromkeys(fen4(l) for l in lines)); m = np.array([extract.phase_kept(f, o) for f in stored])
+        ok(len(m) == len(z0["y"]) and 0 < m.sum() < len(m) and equal(part(z0, m), z), "not the drawn rows of the whole set, with their features, labels (means of repeated positions) and groups")
+        got = np.bincount(np.minimum([_phase(l) for l in lines if extract.phase_kept(l, o)], 24), minlength=25); sd = np.sqrt(count * share * (1 - share)) * 2 + 1      # repeated lines: a larger spread
+        ok((abs(got - count * share) < 5 * sd).all(), "the draw does not follow the shares")
+        u = [extract.phase_kept(f, {"seed": 1, "phase_keep": [0.5] * 25}) == extract.phase_kept(f, {"seed": 2, "phase_keep": [0.5] * 25}) for f in F]; ok(0.4 < np.mean(u) < 0.6, "seeds are not independent")
+        ok("target" in t and f"{len(lines)} positions counted" in t, t[-600:])
+        w2 = run("--phase-balance", "0.3", "--workers", "2")[1]; ok(same(z, w2), "2 workers give another set")
+        cd = os.path.join(td, "cache"); a = run("--cache-dir", cd)[1]; ok(same(a, z0), "cache, off")
+        for sh in ("0.3", "0.6", "0.3"): ok(same(run("--cache-dir", cd, "--phase-balance", sh)[1], run("--phase-balance", sh)[1]), f"cache with another share ({sh})")
+        ok(same(run("--cache-dir", cd, "--phase-balance", "0.3", "--seed", "5")[1], run("--phase-balance", "0.3", "--seed", "5")[1]), "cache with another seed")
+        # the position decides, before the quiescence search
+        q = run("--phase-balance", "0.5", "--qsearch", "--filter-in-check", "--limit", "400")[0]; ok(re.search(r"'phase_cut': [1-9]", q) is not None, q[-500:])
+        # games: the draw comes first, then --per-game; the count sees every candidate
+        g = _make_games(40, 23); gp = os.path.join(td, "g.jsonl"); open(gp, "w").write("\n".join(json.dumps(x) for x in g) + "\n")
+        c = _expected_game_rows(g); zg = run(src=(gp,))[1]; t, zb = run("--phase-balance", "0.5", src=(gp,)); zc = run("--phase-balance", "0.5", "--per-game", "3", src=(gp,))[1]
+        cnt = np.bincount([_phase(f) for _, f, _ in c], minlength=25)               # without the special positions, which the count of the script includes
+        ok(int(re.search(r"(\d+) positions counted", t)[1]) == len(c), f"counted: {t[-500:]} instead of {len(c)}")
+        o = {"seed": 1, "phase_keep": extract.phase_shares(cnt, 0.5).tolist()}; m = np.array([extract.phase_kept(f, o) for f in dict.fromkeys(fen4(f) for _, f, _ in c)])
+        ok(len(m) == len(zg["y"]) and equal(part(zg, m), zb), "games: not the drawn rows of the whole set")
+        pb, pc = (np.bincount(np.unique(x["group"], return_inverse=True)[1]) for x in (zb, zc))
+        ok(pc.max() == 3 and np.array_equal(pc, np.minimum(pb, 3)), "--per-game is not applied to what the draw leaves")
+        for bad in ("1", "-0.1", "2", "nan"):
+            r = subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), os.path.join(td, "x.npz"), p, "--phase-balance", bad], capture_output=True, text=True)
+            ok(r.returncode != 0 and "--phase-balance" in r.stderr and "Traceback" not in r.stderr and not os.path.exists(os.path.join(td, "x.npz")), f"{bad}: {r.stderr[-300:]}")
+
+
 @test("M5", "model.use_asm: tables, constants and fixed tables of another eval.asm, and back")
 def _():
     keep = model.ASM; src = open(keep).read(); f = check_eval.positions(40, 6)[-1]; v0 = model.int_eval(f, model.load_tables()); off0 = model.pair_offset(f); b0 = model.IN["IN_BIAS"]
