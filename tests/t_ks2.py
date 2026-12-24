@@ -20,6 +20,8 @@ src/eval.asm (EV_KS2 in the header):
   16       danger                                         17  the packed score added for A
   18 / 19  shelter of the A king (packed, our units) / king-pawn distance term (packed)
 The attack maps of the other terms are the engine's own maps (sliders see through nothing).
+Value 17 is also compared with the score in plain integers: a score that does not fit its half of the packed value is a failure.  The positions
+of HEAVY have a danger above KS2_DMAX.
 Every position is evaluated twice and both dumps are checked: the second evaluation takes the shelter of both kings from the shelter
 cache (the first one computes it unless an earlier position left the same entry).
 
@@ -30,9 +32,12 @@ import chess
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tuner"))
 import ks2                                          # the reference: tuner/ks2.py
 
+HEAVY = ["4Q3/r1Q1N1k1/8/2q5/4B2Q/6N1/3B4/2K2R1R w - - 0 1", "4QK2/r5B1/3Q1R2/q1Q2Nk1/4B1n1/3N4/bQ3R2/8 w - - 0 1",
+         "1Q4rB/2Q1Q2n/Q6q/Q7/5B2/2bK1NN1/R2R1Q2/2k5 w - - 0 1", "2RQN1r1/k4B2/6QB/2N3n1/1Q3QQQ/8/1R2Q3/q4KQQ w - - 0 1"]
+
 def positions(n, seed, epds):
     """the positions of the EPD files (not in check) and n positions from random games (captures preferred now and then)"""
-    out = []
+    out = [f for h in HEAVY for f in (h, chess.Board(h).mirror().fen())]
     for f in epds:
         for l in open(f):
             l = l.strip()
@@ -105,7 +110,7 @@ def main():
             if l.startswith("ks2v "):
                 out.append([int(x) for x in l.split()[1:]])
         return out
-    bad = checked = 0; used = 0
+    bad = checked = 0; used = 0; over = 0
     for fen in fens:
         b = chess.Board(fen)
         if not b.king(chess.WHITE) or not b.king(chess.BLACK): continue
@@ -128,9 +133,15 @@ def main():
                 if e[k] != r[k]:
                     bad += 1
                     if bad <= 25: print("MISMATCH side %d value %d engine %d reference %d  %s" % (side, k, e[k], r[k], fen))
+            over += e[16] > ks2.K["DMAX"]
+            plain = ks2.danger_score(r[16], r[10], not b.pawns & ks2.FLANK[chess.square_file(b.king(not A))])
+            if ks2.unpack(e[17]) != plain:
+                bad += 1; print("OUT OF RANGE side %d danger %d packed %s plain %s  %s" % (side, r[16], ks2.unpack(e[17]), plain, fen))
     p.stdin.write("quit\n"); p.stdin.flush(); p.wait(timeout=10)
-    print("%s: %d positions, %d values compared, %d mismatches" % ("PASS" if bad == 0 else "FAIL", used, checked, bad))
-    sys.exit(1 if bad else 0)
+    if not over: print("no position with a danger above KS2_DMAX: the limit was not tested")
+    ok = bad == 0 and over > 0
+    print("%s: %d positions, %d values compared, %d mismatches, %d dangers above KS2_DMAX" % ("PASS" if ok else "FAIL", used, checked, bad, over))
+    sys.exit(0 if ok else 1)
 
 if __name__ == "__main__":
     main()

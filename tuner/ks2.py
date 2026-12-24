@@ -49,6 +49,13 @@ def ks2pk(p, mgs, egs):
     mg, eg = unpack(p)
     return i32(((eg * egs) >> 8) * 65536 + ((mg * mgs) >> 8))
 
+def danger_score(danger, fa, pawnless):
+    """(mg, eg) of the danger part in our units, plain integers; fa = flank attack units, pawnless = no pawn on the king flank"""
+    d = min(danger, K["DMAX"]) if danger > K["TH"] else 0
+    mg = ((d * d) >> 12) + K["FA"] * fa + K["PLFMG"] * pawnless
+    eg = (d >> 4) + K["PLFEG"] * pawnless
+    return (mg * K["MGS"]) >> 8, (eg * K["EGS"]) >> 8
+
 def rook_att(sq, occ):
     return (chess.BB_RANK_ATTACKS[sq][occ & chess.BB_RANK_MASKS[sq]] | chess.BB_FILE_ATTACKS[sq][occ & chess.BB_FILE_MASKS[sq]])
 
@@ -185,11 +192,7 @@ def reference(b, A, mobA, mobD, cr=None):
               + K["UNSAFE"] * v[8] + K["BLOCK"] * v[9] + ((kfa * kfa * K["FA2"]) >> K["FA2SH"]) - K["FDEF"] * kfd + (((mobA - mobD) * K["MOBS"]) >> 4)
               - (K["NOQ"] if not b.pieces_mask(chess.QUEEN, A) else 0) - K["KNDEF"] * v[14] - ((shd * K["SHEL"]) >> 3) + K["BIAS"])
     v[16] = danger
-    mg = eg = 0
-    if danger > K["TH"]: mg = (danger * danger) >> 12; eg = danger >> 4
-    mg += K["FA"] * kfa
-    if not (b.pawns & fl): mg += K["PLFMG"]; eg += K["PLFEG"]
-    v[17] = ks2pk(pack(mg, eg), K["MGS"], K["EGS"])
+    v[17] = pack(*danger_score(danger, kfa, not b.pawns & fl))
     sa = own_shelter(b, A, cr)
     v[18] = ks2pk(pack(sa[0], sa[1]), K["SMGS"], K["SEGS"])
     pw = b.pieces_mask(chess.PAWN, A)

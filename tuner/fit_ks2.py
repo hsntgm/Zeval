@@ -5,7 +5,7 @@ The danger D of a king is linear in its weights and enters the score as D^2 and 
     D  = inputs . weights + (mobility difference) * MOBS / 16;  the terms with D count where D > KS2_TH
     mg = MGS / 256 * (D^2 / 4096 + FA * flank units + PLFMG * (flank without pawns)) + SMGS / 256 * own shelter
     eg = EGS / 256 * (D / 16 + PLFEG * (flank without pawns) - KPD * (king-pawn distance)) + SEGS / 256 * own shelter
-KS2_MGS and KS2_TH stay as they are (a common factor on all weights does the same as MGS).  Minimiser: newton.py.  --with fits parameters of tune.py
+KS2_MGS and KS2_TH stay as they are (a common factor on all weights does the same as MGS); the limit KS2_DMAX on D is left out.  Minimiser: newton.py.  --with fits parameters of tune.py
 next to the constants, for the case that a constant and a table explain the same thing.
 
 usage: python3 tuner/extract.py d.npz DATA.epd --ks2-inputs

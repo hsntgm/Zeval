@@ -107,6 +107,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   zone of each king (12 zones), kept in `mgsc` / `egsc` by `domove`. Table `kzone_pf`, written by the new `tools/gen_kzone.py`. 10+0.1:
   SPRT [0, 4] H1 with +19.7 ± 9.5 in 1552 games, a second run +15.7 ± 11.3 in 1310, together +17.9 ± 7.3. The golden positions at depth
   8 take 1,206,491 nodes instead of 1,243,833; `-DEV_KZONE=0` is the former default byte for byte.
+- Fixed: a king danger above 11585 (`EV_KS2`) did not fit the 16-bit middlegame half of the packed score and changed its sign, so the
+  attacking side was scored as losing (many queens; `4Q3/r1Q1N1k1/8/2q5/4B2Q/6N1/3B4/2K2R1R w` gave −1192). The score is now converted
+  before it is packed, and the new `KS2_DMAX` limits the danger. Same golden node count. `tests/t_ks2.py` has such positions and also
+  checks the range of the packed score.
 
 ### Tests
 

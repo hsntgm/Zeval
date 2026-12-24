@@ -8,9 +8,9 @@
 ;   mg = sum of material + PST + piece-pair values (EV_PAIRS; all kept incrementally in mgsc by domove, the pairs through pair_move /
 ;        pair_flush in src/p2_core.asm; and the king-zone values of EV_KZONE)  + bishop pair  + terms of the full evaluation (mg part)
 ;   eg = the same with the endgame values
-;   e  = trunc((64 * mg * ph + sf * eg * (24 - ph)) / 1536),  ph = min(phase, 24), sf = endgame scale 0..64 (64 = unscaled; with sf = 64
-;        this is trunc((mg * ph + eg * (24 - ph)) / 24)).  The division is a multiplication by a reciprocal, exact for every int32 numerator
-;        (tests/t_div.py checks the constant over the whole numerator range).
+;   e  = trunc((m * mg * ph + sf * eg * (24 - ph)) / 1536),  ph = min(phase, 24), sf = endgame scale 0..64 (64 = unscaled), m = factor of the
+;        mg part (EV_SCMG below; 64 with sf = 64, then this is trunc((mg * ph + eg * (24 - ph)) / 24)).  The division is a multiplication by a
+;        reciprocal, exact for every int32 numerator (tests/t_div.py checks the constant over the whole numerator range).
 ;   eval = (White to move ? e : -e) + TEMPO
 ; Every term is LINEAR in its parameters: tuner/model.py reproduces this routine exactly (tuner/check_eval.py) and tunes all of them;
 ; the piece-pair and king-zone values and the switches marked "not linear" below are fixed offsets or outside the model.
@@ -155,8 +155,8 @@
 ;                rook / queen / bishop / knight check + KS2_UNSAFE * squares of unsafe checks + KS2_BLOCK * blockers + KS2_FA2 * fa^2 / 16
 ;                - KS2_FDEF * fd + mobility (ours - theirs, mg, * KS2_MOBS / 16) - KS2_NOQ without our queen - KS2_KNDEF when their knight
 ;                guards a square next to their king - KS2_SHEL / 8 * mg shelter of D + KS2_BIAS;
-;                score = (danger^2 / 4096, danger / 16) when danger > KS2_TH, + (KS2_FA * fa, 0), + (KS2_PLFMG, KS2_PLFEG) when no pawn
-;                stands on the king flank.
+;                score = (d^2 / 4096, d / 16) with d = min(danger, KS2_DMAX) when danger > KS2_TH, + (KS2_FA * fa, 0),
+;                + (KS2_PLFMG, KS2_PLFEG) when no pawn stands on the king flank.
 ;              KDC = our pawns' attacks on the whole ring + our pieces that attack the ring, KDW = their weights (KS2_WN / WB / WR / WQ),
 ;              KDA = their attacks on the squares next to D; for these a bishop sees through queens, a rook through queens and our rooks, and a
 ;              pinned piece attacks only along its pin line.  Ring = the EV_KDANGER ring.  weak = we attack, they defend at most once and only
@@ -564,6 +564,9 @@
 %endif
 %ifndef KS2_TH
 %define KS2_TH 100                  ; the danger counts above this value: mg danger^2 / 4096, eg danger / 16
+%endif
+%ifndef KS2_DMAX
+%define KS2_DMAX 11585              ; a larger danger counts as this one (many queens): the largest with danger^2 / 4096 < 2^15, keeps the packed score in range
 %endif
 %ifndef KS2_FA
 %define KS2_FA 1                    ; mg per flank attack unit
@@ -5352,7 +5355,6 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
 %endif
 %endmacro
 %if EV_KS2
-; KS2PK: eax = packed danger score in KS2 units -> packed score in our units (mg * KS2_MGS / 256, eg * KS2_EGS / 256).  clobbers ecx
 ; SHCKEY (EV_KS2; ev_side, rsi = our pawns): edx = tag (king square, castling rights, bit 8 set), rdi = the shelter cache entry.
 ; clobbers rax rcx
 %macro SHCKEY 0
@@ -5370,18 +5372,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     shl ecx, 5
     lea rdi, [ks2_shc+rcx]
 %endmacro
-%macro KS2PK 0
-    movsx ecx, ax
-    sub eax, ecx
-    sar eax, 16
-    KMUL eax, 88, KS2_EGS
-    sar eax, 8
-    KMUL ecx, 87, KS2_MGS
-    sar ecx, 8
-    shl eax, 16
-    add eax, ecx
-%endmacro
-; KS2PKS: the same with the shelter conversion KS2_SMGS / KS2_SEGS
+; KS2PKS: eax = packed shelter in KS2 units -> packed score in our units (mg * KS2_SMGS / 256, eg * KS2_SEGS / 256).  clobbers ecx
 %macro KS2PKS 0
     movsx ecx, ax
     sub eax, ecx
@@ -8033,10 +8024,12 @@ ev_sideb%1:
     xor ecx, ecx
     cmp r10d, KS2_TH
     jle .ks2d0
-    mov eax, r10d
-    imul eax, r10d
+    mov ecx, KS2_DMAX
+    cmp r10d, ecx
+    cmovl ecx, r10d
+    mov eax, ecx
+    imul eax, ecx
     sar eax, 12
-    mov ecx, r10d
     sar ecx, 4
 .ks2d0:
     imul edx, r12d, KS2_FA          ; flank attacks
@@ -8048,9 +8041,12 @@ ev_sideb%1:
     add eax, KS2_PLFMG              ; their king on a flank without pawns
     add ecx, KS2_PLFEG
 .ks2p0:
+    KMUL eax, 87, KS2_MGS           ; to our units, then packed: before the conversion mg can need more than 16 bits
+    sar eax, 8
+    KMUL ecx, 88, KS2_EGS
+    sar ecx, 8
     shl ecx, 16
     add eax, ecx
-    KS2PK
     KV 17, eax
     KV 31, 1
     add r15d, eax

@@ -569,7 +569,7 @@ These are not tuned by `tuner/tune.py`:
 | Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`, with `EV_SCMG` 0 (before it became the default); SPSA did not move them | 40 .. 57 |
 | Special endgames (`EV_ENDG2`) | `EG2_*` (7 constants) | `tuner/fit_special.py` | – |
 | Endgame class rules (`EV_ENDG3`) | `E3_*` (10 constants) | a least-squares fit of the scale factor to tablebase verdicts of random quiet positions per material class; the fit script is not part of the repository | – |
-| King safety core (`EV_KS2`) | `KS2_*` (28 constants, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games), made before E33 and E34; `tuner/fit_ks2.py` fits them again | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
+| King safety core (`EV_KS2`) | `KS2_*` (28 constants, the limit `KS2_DMAX` of the danger, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games), made before E33 and E34; `tuner/fit_ks2.py` fits them again | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
 | Piece-pair values (`EV_PAIRS`) | `pairs_pf` (17,280 `int16`: colour kind × type × type × 120 relative positions × mg / eg; at 70 % of the fit) | an offline fit to reference evaluations (`CREDITS.md`), written by `tools/gen_pairs.py`; new fits: `tuner/fit_tables.py`; never changed by `tuner/apply_params.py` | – |
 | King-zone piece values (`EV_KZONE`) | `kzone_pf` (18,432 `int16`: 12 king zones × own / enemy × type × square × mg / eg; at 70 % of the fit) | `tuner/fit_tables.py`, on reference evaluations (`CREDITS.md`), written by `tools/gen_kzone.py`; never changed by `tuner/apply_params.py` | – |
 
