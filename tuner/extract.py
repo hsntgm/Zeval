@@ -127,8 +127,14 @@ def qsearch_leaf(board):
     return board
 
 
+def usable_leaf(board, min_pieces):
+    """the end of a quiescence PV is a new position: the last capture may give check, end the game or leave too few pieces"""
+    return not board.is_check() and len(board.piece_map()) >= min_pieces and any(board.legal_moves)
+
+
 class Acc:
-    def __init__(self, pawns=False, boards=False):
+    def __init__(self, pawns=False, boards=False, ks2in=False):
+        self.ks2in = [] if ks2in else None
         self.lens = []; self.idx = []; self.val = []; self.phase = []; self.stm = []; self.y = []; self.cp = []; self.grp = []; self.h = []; self.sf = []
         self.ks2mg = []; self.ks2eg = []; self.pmg = []; self.peg = []
         self.pawns = pawns; self.wp = []; self.bp = []; self.boards = boards; self.bd = []
@@ -147,6 +153,8 @@ class Acc:
             w, b = pawn_bitboards(fen); self.wp.append(w); self.bp.append(b)
         if self.boards:
             self.bd.append(piece_bitboards(fen))
+        if self.ks2in is not None:
+            self.ks2in.append(ks2_inputs(fen))
         return True
 
     def arrays(self):
@@ -159,7 +167,18 @@ class Acc:
             out["wpawn"] = np.array(self.wp, np.uint64); out["bpawn"] = np.array(self.bp, np.uint64)
         if self.boards:
             out["boards"] = np.array(self.bd, np.uint64).reshape(-1, 12)
+        if self.ks2in is not None:
+            import ks2
+            out["ks2in"] = np.array(self.ks2in, np.int16).reshape(-1, 2 * ks2.NIN)
         return out
+
+
+def ks2_inputs(fen):
+    """ks2.inputs of White and of Black as the attacker; castling rights = the FEN letters, as the engine reads them"""
+    import chess, ks2
+    f = fen.split(); b = chess.Board(f"{f[0]} {f[1]} - - 0 1")
+    cr = {chess.WHITE: ("K" in f[2], "Q" in f[2]), chess.BLACK: ("k" in f[2], "q" in f[2])}
+    return ks2.inputs(b, chess.WHITE, cr) + ks2.inputs(b, chess.BLACK, cr)
 
 
 def piece_bitboards(fen):
@@ -203,7 +222,7 @@ def npieces(fen):
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0)
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
@@ -231,7 +250,10 @@ def work_games(args):
             noisy = bool(pl[i][3] or pl[i][4])
             if o["qsearch"] or (o["keep_noisy"] and noisy):
                 import chess
-                fen = qsearch_leaf(chess.Board(fen)).fen()
+                b = qsearch_leaf(chess.Board(fen))
+                if not usable_leaf(b, o["min_pieces"]):
+                    st["leaf_dropped"] = st.get("leaf_dropped", 0) + 1; continue
+                fen = b.fen()
                 if noisy: st["noisy_resolved"] = st.get("noisy_resolved", 0) + 1
             if acc.add(fen, res, float(pl[i][1]), base_group + gi): st["kept"] += 1
             else: st["special"] += 1
@@ -241,7 +263,7 @@ def work_games(args):
 def work_epd(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False)); st = dict(bad=0, small=0, kept=0, special=0)
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(bad=0, small=0, kept=0, special=0)
     for li, line in enumerate(lines):
         f = line.split(None, 4)
         if len(f) < 4:
@@ -261,7 +283,10 @@ def work_epd(args):
                 if o["filter_check"] and b.is_check():
                     st["in_check"] = st.get("in_check", 0) + 1; continue
                 if o["qsearch"]:
-                    fen = qsearch_leaf(b).fen()
+                    b = qsearch_leaf(b)
+                    if not usable_leaf(b, o["min_pieces"]):
+                        st["leaf_dropped"] = st.get("leaf_dropped", 0) + 1; continue
+                    fen = b.fen()
             grp = base_group + li
             if len(f) > 4 and "game=" in f[4]:
                 tag = f[4].split("game=", 1)[1].split()[0]
@@ -271,6 +296,20 @@ def work_epd(args):
         except (ValueError, KeyError, IndexError):
             st["bad"] += 1
     return acc.arrays(), st
+
+
+def fixed_stamp(asm=model.ASM):
+    """a hash of what the stored offsets and scale factors of a feature set depend on besides the switches: the model code and src/eval.asm without
+    the tables and defaults that tune.py moves.  tune.py refuses a set whose stamp differs from the present source"""
+    src = open(asm).read()
+    a, b = src.index("pst_mg:"), src.index("evp_end:"); c, d = src.index("\nppv:", b), src.index("ppv_end:", b)
+    src = src[:a] + src[b:c] + src[d:]
+    src = re.sub(r"(?m)^(%define (?:BP_MG|BP_EG|TEMPO)\s+)-?\d+", r"\1", src)
+    src = re.sub(r"\s*;.*", "", src)                                     # comments (apply_params.py adds one)
+    h = hashlib.sha1(src.encode()); here = os.path.dirname(os.path.abspath(__file__))
+    for f in ("model.py", "ks2.py"):
+        h.update(open(os.path.join(here, f), encoding="utf-8").read().encode())
+    return h.hexdigest()
 
 
 def code_stamp():
@@ -295,6 +334,8 @@ def work_epd_cached(args):
         h.update(b"pawns")                                          # a chunk without the pawn bitboards keeps its old key
     if o.get("boards"):
         h.update(b"boards")
+    if o.get("ks2in"):
+        h.update(b"ks2in")
     for ln in lines:
         h.update(ln.encode("utf-8", "replace")); h.update(b"\n")
     fn = os.path.join(cdir, h.hexdigest() + ".npz")
@@ -348,6 +389,7 @@ def main():
                     "Keeping such hard positions can improve the tuned eval; default off (positions are dropped)")
     ap.add_argument("--filter-in-check", action="store_true", help="EPD data: drop positions where the side to move is in check (python-chess)")
     ap.add_argument("--pawns", action="store_true", help="also store the pawn bitboards (wpawn / bpawn) and the source of each position for tuner/pp_report.py")
+    ap.add_argument("--ks2-inputs", action="store_true", help="also store the inputs of the king safety core (ks2in, n x 46) for tuner/fit_ks2.py")
     ap.add_argument("--boards", action="store_true", help="also store all 12 piece bitboards (boards, n x 12); implies --pawns (tuner/cand_report.py)")
     a = ap.parse_args()
     a.pawns = a.pawns or a.boards
@@ -369,7 +411,7 @@ def main():
         for si, (path, stm, limit) in enumerate(srcs):
             is_games = path.endswith(".jsonl") or path.endswith(".json")
             o = dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
-                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards)
+                     qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards, ks2in=a.ks2_inputs)
             jobs = []
             for ch in chunks(path, 400 if is_games else 20000, limit):
                 jobs.append((ch, base, o)); base += len(ch)
@@ -406,7 +448,7 @@ def main():
         idx, dat = cat["indices"], cat["data"]
     out = dict(indptr=np.concatenate([[0], np.cumsum(sel_len, dtype=np.int64)]), indices=idx, data=dat,
                phase=cat["phase"][first], stm=cat["stm"][first], y=y.astype(np.float32), cp=np.asarray(cp, np.float32),
-               group=cat["group"][first], sf=cat["sf"][first], cfg=np.array([model.cfg_mask()], np.int64))
+               group=cat["group"][first], sf=cat["sf"][first], cfg=np.array([model.cfg_mask()], np.int64), stamp=np.array([fixed_stamp()]))
     if model.CFG.get("EV_KS2"):                                         # the EV_KS2 offset (mg, eg; White's view), outside the linear model
         out["ks2mg"] = cat["ks2mg"][first]; out["ks2eg"] = cat["ks2eg"][first]
     if model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"):          # the EV_PAIRS + EV_KZONE offset (mg, eg; White's view), outside the linear model
@@ -415,6 +457,9 @@ def main():
         out["wpawn"] = cat["wpawn"][first]; out["bpawn"] = cat["bpawn"][first]
         if a.boards:
             out["boards"] = cat["boards"][first]
+    if a.ks2_inputs:
+        out["ks2in"] = cat["ks2in"][first]
+    if a.pawns:
         out["src"] = cat["src"][first]; out["src_names"] = np.array([os.path.basename(p) for p, _, _ in srcs])
     (np.savez_compressed if a.compress else np.savez)(a.out, **out)
     N = len(out["y"])

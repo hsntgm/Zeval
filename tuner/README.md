@@ -80,10 +80,11 @@ Generated files go into `tuner/data/`, which git ignores.
 | `selftest.py` | Gradient check, recovery of a planted evaluation on synthetic data, apply and rebuild. |
 | `gen_data.py` | Self-play games for training data (rounds of `tests/match.py`, every engine move saved). |
 | `resolve.py` | Turns self-play games into training positions: positions searched to a fixed depth, PV played out, labelled with the game result. |
-| `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`; `--boards` stores all 12 piece bitboards as well (for `cand_report.py`). |
+| `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`; `--boards` stores all 12 piece bitboards as well (for `cand_report.py`); `--ks2-inputs` the inputs of the king safety core (for `fit_ks2.py`). |
 | `tune.py` | The tuner. |
+| `newton.py`, `intfit.py` | The minimisers: second order for `tune.py --optimizer newton` and `fit_ks2.py`; integer constants for `fit_scale.py` and `fit_init.py`. |
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
-| `fit_scale.py`, `fit_special.py`, `fit_init.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative). |
+| `fit_scale.py`, `fit_special.py`, `fit_init.py`, `fit_ks2.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative, king safety core). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
 | `pairs_report.py` | Does the piece-pair table (`EV_PAIRS`) predict the results: loss with and without it, per source, game bootstrap, alpha scan. |
 | `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); layout 2 is the term `EV_PPAIRS`; `--selftest` needs no data. |
@@ -95,7 +96,7 @@ Run these once on a new checkout and again after any change to the evaluation or
 
 ```sh
 python3 tuner/check_eval.py              # "0 mismatches"                         (a few seconds)
-python3 tuner/micro_tests.py             # "29 of 29 passed"                      (about 2 minutes)
+python3 tuner/micro_tests.py             # "35 of 35 passed"                      (about 2 minutes)
 python3 tuner/selftest.py --build        # "SELFTEST PASSED"; omit --build on Windows (about 4 minutes)
 ```
 
@@ -151,7 +152,8 @@ python3 tuner/resolve.py --engine dist/zeval tuner/data/own --out tuner/data/own
 ```
 
 By default, results are read from White's point of view. Add `--stm-wdl` to `extract.py` when they are from the side to
-move. A set that is not quiet needs `--qsearch` (and `--filter-in-check`). Several files with different settings can be
+move. A set that is not quiet needs `--qsearch` (and `--filter-in-check`); a resolved position that is in
+check, has too few pieces or ends the game is left out. Several files with different settings can be
 listed in a CSV file for `--sources` (`path,wdl_from_side_to_move(0/1),limit`).
 
 Self-play data teaches the engine its own blind spots. External data, with labels from other engines or real games,
@@ -200,7 +202,7 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_stage1.json --free bp,
 
 ```sh
 python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
-        --k <K from stage 1> --prior-sweep 20,60,200,600,2000,6000 --norm-scale asm --optimizer lbfgs
+        --k <K from stage 1> --prior-sweep 20,60,200,600,2000,6000 --norm-scale asm --optimizer newton
 ```
 
 - **`--prior-sweep`** tries several prior strengths. Each prior is a number of pseudo-observations pulling a parameter
@@ -222,8 +224,9 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
 
   A newly added term is usually tuned alone first, with everything else fixed.
 - **Other options:**
-  - `--optimizer lbfgs` reaches the same optimum as Adam in far fewer passes.
-  - `--lam 0.3` blends the engine's own search score into the target. It needs game data from source A.
+  - `--optimizer newton` reaches the minimum in 5 to 10 passes over the data (1.04 million positions, prior 100, two cores: 33 s; Adam
+    297 s and L-BFGS 975 s, both still above it). It has no early stopping, so it needs a prior.
+  - `--lam 0.3` blends the engine's own search score into the target; K is fitted to the blend. It needs game data from source A.
   - `--seed` chooses the validation split.
 
 ## Step 4: apply and build
@@ -265,6 +268,9 @@ python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --elo0 -3 
 
 - Run the match twice, each time with a new seed (leave `--seed` out), with one thread per engine and a time control of
   at least 10+0.1.
+- A lower loss is no prediction of the match. On the evaluation after E34, a refit of all tables on 1.04 million positions of one external
+  set, prior 100, `--norm-scale asm`, lowered the held-out loss by 0.00058 (clearly outside its interval) and lost 37.0 ± 17.1 Elo (1000
+  games, 15,000 nodes a move); a refit to the static evaluation of another engine lowered that loss by 0.00035 and lost 29.3 ± 16.6.
 - If it passes, apply the values again and make them the default.
 - If it fails, change the data or the prior and try again. A failed tune is more often a data or weighting problem than
   a bad term.
@@ -300,9 +306,12 @@ Parts of the evaluation that are not linear are left out of the features:
 - **The endgame scale factor.** It depends on the position only, so it enters the model as a fixed weight per position.
 - **The king safety core (`EV_KS2`, on by default).** Its score is not linear in the tables, so it enters the model as a fixed
   offset per position (`ks2.py`, mg and eg): `extract.py` stores it in the feature set and `tune.py` adds it to the linear
-  evaluation. Its constants (`KS2_*`) are not tuned here. The stored offset uses the mobility values of `src/eval.asm` (an input of
+  evaluation. Its constants (`KS2_*`) are not tuned here (`fit_ks2.py` fits them). The stored offset uses the mobility values of `src/eval.asm` (an input of
   the danger) and does not follow them during a tune; `model.int_eval` (and so `check_eval.py`) recomputes it exactly for other
   tables. A feature set extracted before `EV_KS2` was on must be extracted again; `tune.py` refuses it.
+- **Changed constants.** The offsets and the scale factor belong to the constants and the fixed tables of `src/eval.asm` at the
+  time of the extraction. The feature set holds a hash of them (not of the tuned tables); `tune.py` refuses a set of another source
+  (`TUNE_STALE_OK=1` loads it anyway). A set without the hash loads as before.
 - **Special endgame evaluations (`EV_ENDG`).** These positions are excluded.
 
 ## Constants outside the linear model
@@ -314,8 +323,13 @@ uses the tuner's loss and `K`, keeps the tables fixed, and writes the fitted con
 python3 tuner/fit_scale.py   --engine dist/zeval --data a.epd b.epd --n 400000 --tb <syzygy dir> --out scale.json   # SC_*:  endgame scale rules (--val: held-out share)
 python3 tuner/fit_special.py --tb <syzygy dir> --out special.json                                               # EG2_*: KQ-KR, KR-KB, KR-KN
 python3 tuner/fit_init.py    --engine dist/zeval --data a.epd b.epd --out init.json                             # IN_*:  initiative
+python3 tuner/extract.py     k.npz a.epd b.epd --ks2-inputs && python3 tuner/fit_ks2.py k.npz --out ks2.json     # KS2_*: king safety core
 ```
 
+- `fit_scale.py` and `fit_init.py` move one constant at a time and then all together: some constants are correlated (`IN_BIAS` and
+  `IN_PAWNS`), and single steps stop on the ridge between them.
+- `fit_ks2.py` uses the exact gradient, rounds the constants, measures their loss on the held-out games and prints the `NASMFLAGS` of a
+  test build. `--with pst,bp,full` fits the tables next to them; `--k-phase` is for labels made from another evaluation.
 - `--tb` needs Syzygy WDL tables.
 - `--cache FILE` stores the reduced data, so a refit takes seconds.
 - A good order is: fit the constants, retune the tables, then refit the constants on the new tables.

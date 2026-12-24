@@ -15,8 +15,9 @@ Additions for a small, self-generated data set:
   * --lam : blend the game result with the engine's own search score as the training target (0 = pure result)
   * rounding to integers is evaluated (loss of the ROUNDED parameters = what the engine will really use)
   * --optimizer lbfgs : same objective, quasi-Newton (far fewer passes over the data)
+  * --optimizer newton : same objective, second order (newton.py): the exact minimum in five to ten passes, no early stopping
 
-usage: python3 tuner/tune.py data.npz --out params.json [--prior 30] [--free all] [--optimizer adam|lbfgs] [--epochs 3000]
+usage: python3 tuner/tune.py data.npz --out params.json [--prior 30] [--free all] [--optimizer adam|lbfgs|newton] [--epochs 3000]
                          [--lr 1.0] [--val 0.05] [--k K] [--lam 0] [--from-zero] [--seed 1] [--asm src/eval.asm] [--norm-scale asm|CP]
                          [--bootstrap B]   (--lr-end, --eval-every, --patience, --norm-tol: see --help)
 needs numpy + scipy."""
@@ -27,7 +28,7 @@ from scipy.special import expit
 from scipy.optimize import minimize_scalar, minimize
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model
+import model, newton
 from model import NF, NPAR, TEMPO_IDX
 
 
@@ -66,6 +67,12 @@ def load(path, dtype):
     if "cfg" in z.files and int(z["cfg"][0]) != model.cfg_mask():
         model.set_cfg(int(z["cfg"][0]))
         print(f"{path}: extracted with the evaluation switches {model.cfg_text()}")
+    if "stamp" in z.files:
+        import extract
+        if str(z["stamp"][0]) != extract.fixed_stamp():
+            msg = f"{path}: src/eval.asm (outside the tuned tables), model.py or ks2.py changed since the extraction: the stored offsets and scale factors are out of date"
+            if not os.environ.get("TUNE_STALE_OK"): raise SystemExit(msg + " - extract it again (TUNE_STALE_OK=1 in the environment uses it anyway)")
+            print("WARNING: " + msg)
     sf = z["sf"].astype(np.float64) if "sf" in z.files else None
     ks2 = (z["ks2mg"], z["ks2eg"]) if "ks2mg" in z.files else None
     if model.CFG.get("EV_KS2") and ks2 is None:
@@ -76,15 +83,20 @@ def load(path, dtype):
     return Data(X, ph, z["stm"].astype(np.float64), z["y"].astype(np.float64), z["cp"].astype(np.float64), z["group"], sf, ks2, po)
 
 
-def split(d, val_frac, seed):
-    """validation set = whole groups (games), chosen by a seeded hash"""
-    g = d.grp.astype(np.uint64)
+def val_rows(grp, val_frac, seed):
+    """boolean mask of the validation positions: whole groups (games), chosen by a seeded hash"""
+    g = grp.astype(np.uint64)
     # the seed must enter BEFORE the multiplicative hash: added to the product it only changes bits below 2^13, which the >> 40 discards
     # (every seed gave the same validation games).  Wrap-around of the uint64 arithmetic is intended.
     x = (g + np.uint64((seed * 0xD1B54A32D192ED03 + 13) & 0xFFFFFFFFFFFFFFFF)) * np.uint64(0x9E3779B97F4A7C15)
     x ^= x >> np.uint64(29); x *= np.uint64(0xBF58476D1CE4E5B9)
     h = x >> np.uint64(40)
-    isval = (h % np.uint64(10000)).astype(np.float64) < val_frac * 10000
+    return (h % np.uint64(10000)).astype(np.float64) < val_frac * 10000
+
+
+def split(d, val_frac, seed):
+    """(training, validation) data"""
+    isval = val_rows(d.grp, val_frac, seed)
     if isval.sum() == 0 or isval.all():
         raise SystemExit("validation split is empty - use more data or another --val")
     return d.subset(np.where(~isval)[0]), d.subset(np.where(isval)[0])
@@ -139,6 +151,19 @@ class Objective:
         f += self.pen * float(dv[self.idx] @ dv[self.idx])
         grad = grad + 2.0 * self.pen * dv
         return f, grad[self.idx]
+
+    def gauss_newton(self, x):
+        """Gauss-Newton matrix of the objective (penalty included), estimated from a sample of the positions (newton.py)"""
+        d, K = self.d, self.K
+        rows = newton.sample_rows(d.n)
+        p = expit(K * scores(d, self.full(x))[rows] / 400.0)
+        h = 2.0 * (p * (1.0 - p) * K / 400.0) ** 2 / len(rows)
+        X = d.X[rows].tocsc()
+        mg = self.idx[self.idx < NF]; eg = self.idx[(self.idx >= NF) & (self.idx < 2 * NF)] - NF
+        Z = sp.hstack([sp.diags(d.mgw[rows]) @ X[:, mg], sp.diags(d.egw[rows]) @ X[:, eg]]).tocsr()
+        H = newton.gram(Z, d.stm[rows][:, None] if self.free[TEMPO_IDX] else np.zeros((len(rows), 0)), h)
+        H[np.diag_indices_from(H)] += 2.0 * self.pen
+        return H
 
 
 def prior_curvature(d, s, K, P):
@@ -204,6 +229,13 @@ def run_lbfgs(obj, x0, val_loss, a, log):
     return st["best"][1], st["best"][0], st["best"][2]
 
 
+def run_newton(obj, x0, val_loss, a, log):
+    """to the minimum of the objective: no early stopping, so the validation games do not choose the parameters"""
+    t0 = time.time()
+    x, f, it = newton.minimize(obj, obj.gauss_newton, x0, log=lambda k, f, dec, t: log(f"newton {k:3d}  objective {f:.9f}  step {t:g}  [{time.time() - t0:.0f}s]"))
+    return x, val_loss(x), it
+
+
 def pname(i):
     if i == TEMPO_IDX: return "tempo"
     return f"{model.param_name(i % NF)} {'mg' if i < NF else 'eg'}"
@@ -237,7 +269,7 @@ def tune_once(train, val, K, v0, free, P, a, log, targ_tr=None, targ_va=None):
     val_loss = lambda x: vobj(x)[0]
     x0 = v0[obj.idx].copy()
     log(f"prior {P:g} pseudo-observations  (curvature {curv:.3e} per cp^2 on the summed loss);  free parameters: {len(obj.idx)} of {NPAR}")
-    run = run_adam if a.optimizer == "adam" else run_lbfgs
+    run = {"adam": run_adam, "lbfgs": run_lbfgs, "newton": run_newton}[a.optimizer]
     # few free parameters (e.g. --free bp,tempo): no overfitting possible, the validation set is just noise -> converge fully, no early stopping
     a.final_only = len(obj.idx) <= 50
     if a.final_only:
@@ -301,7 +333,7 @@ def main():
     ap.add_argument("--asm", default=model.ASM)
     ap.add_argument("--prior", type=float, default=None, help="pseudo-observations pulling every parameter towards its START value (default 30; 0 with --from-zero)"); ap.add_argument("--prior-sweep", default="")
     ap.add_argument("--free", default="all")
-    ap.add_argument("--optimizer", choices=("adam", "lbfgs"), default="adam")
+    ap.add_argument("--optimizer", choices=("adam", "lbfgs", "newton"), default="adam")
     ap.add_argument("--epochs", type=int, default=3000); ap.add_argument("--lr", type=float, default=1.0); ap.add_argument("--lr-end", type=float, default=0.02)
     ap.add_argument("--eval-every", type=int, default=10); ap.add_argument("--patience", type=int, default=30)
     ap.add_argument("--val", type=float, default=0.05); ap.add_argument("--seed", type=int, default=1)
@@ -363,6 +395,9 @@ def main():
         log(f"search-score target: K for the engine's own search scores = {Kc:.3f}; blending lam = {a.lam}")
         tgt_tr = (1 - a.lam) * train.y + a.lam * expit(Kc * train.cp / 400.0)
         tgt_va = (1 - a.lam) * val.y + a.lam * expit(Kc * val.cp / 400.0)
+        if a.k <= 0:                                       # the K of the blended target: search scores spread less than results, and a K fitted
+            K = fit_k(train, s_tr, tgt_tr)                  # on the results alone would make the optimiser shrink the whole eval
+            log(f"K refitted on the blended target: {K:.4f}")
 
     base_tr = mse(train, s_tr, K, tgt_tr); base_va = mse(val, s_va, K, tgt_va)
     const = float(np.var(train.y))
@@ -436,7 +471,7 @@ def main():
     rnd_va = mse(val, scores(val, vr), K, tgt_va)
     mae_asm, mae_new = float(np.mean(np.abs(scores(train, v_asm)))), float(np.mean(np.abs(s_all)))
     dm, dlo, dhi = paired_ci(*game_sums(val, vr, v_asm, K, tgt_va), seed=a.seed)
-    verdict = "significant improvement" if dhi < 0 else ("significantly WORSE" if dlo > 0 else "NOT distinguishable from zero: more games or a larger --val; only an SPRT decides")
+    verdict = "loss significantly lower (that is no Elo measurement: only an SPRT decides)" if dhi < 0 else ("significantly WORSE" if dlo > 0 else "NOT distinguishable from zero: more games or a larger --val; only an SPRT decides")
     log(f"validation loss change of the ROUNDED tables vs the asm tables: {dm:+.6f}  95 % game-bootstrap [{dlo:+.6f}, {dhi:+.6f}]  ({len(np.unique(val.grp))} validation games)  -> {verdict}")
     if rnd_va > asm_va + 1e-9:
         log(f"WARNING: the ROUNDED tuned parameters have a WORSE validation loss ({rnd_va:.6f}) than the asm tables ({asm_va:.6f}); apply_params.py will refuse them without --force.")

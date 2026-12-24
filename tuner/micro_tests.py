@@ -10,6 +10,7 @@ reference) instead of re-running the code under test, so a bug that the code sha
   G  groups      --free masks, never_free, shadowed term names
   A  apply       patch idempotency, read-back of random tables, text outside the tables untouched
   N  normalise   tune.scale_to and tune.py --norm-scale (the eval scale of a retune kept at that of the start tables)
+  C  constants   intfit.py: the integer search leaves a ridge that stops coordinate descent
   R  resolve     resolve.py: ply sampling, info parsing, PV playback, label side, filters, side file vs a separate search, resume (engine)
 
 usage: python3 tuner/micro_tests.py [--engine ./zeval] [--n 1500] [--only PREFIX]
@@ -20,7 +21,7 @@ import scipy.sparse as sp
 import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
-import model, tune, extract, check_eval, apply_params, resolve
+import model, tune, extract, check_eval, apply_params, resolve, intfit
 from scipy.special import expit
 
 TESTS = []; FAILS = []; INFOS = []
@@ -491,6 +492,77 @@ def _():
     head_old = strip(src[:a]); head_new = strip(new[:n_a]).replace(note + "\n", "")
     ok(head_old == head_new, "text before the tables changed (beyond the note and the three defines)")
     ok(src[e:f] == new[n_e:n_f] and src[h:] == new[n_h:], "text between / after the tables changed")
+
+
+@test("X6", "extract --qsearch: the resolved position passes the filters too (not in check, enough pieces, game not over)")
+def _():
+    rnd = random.Random(12); lines = []; want = []
+    while len(lines) < 400:
+        b = chess.Board()
+        for _ in range(rnd.randint(10, 100)):
+            l = list(b.legal_moves)
+            if not l: break
+            b.push(rnd.choice(l))
+        if b.is_check() or b.is_game_over() or len(b.piece_map()) < 6 or model.fen_features(b.fen()).special: continue
+        lines.append(fen4(b.fen()) + " [0.5]"); q = extract.qsearch_leaf(chess.Board(fen4(b.fen()) + " 0 1"))
+        if not q.is_check() and len(q.piece_map()) >= 6 and any(q.legal_moves) and not model.fen_features(q.fen()).special: want.append(fen4(q.fen()))
+    ok(len(want) < len(lines) - 5, "the fixture must hold leaves in check")
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "q.epd"); open(p, "w").write("\n".join(lines) + "\n"); out = os.path.join(td, "q.npz")
+        run_extract(out, [p], "--qsearch", "--filter-in-check"); h = np.load(out)["hash"] if "hash" in np.load(out).files else None
+        n = len(np.load(out)["y"]); ok(n == len(set(want)), f"{n} positions stored, {len(set(want))} usable leaves")
+
+
+@test("X7", "extract / tune: a feature set of another src/eval.asm is refused; a change of the tuned tables alone is accepted")
+def _():
+    src = open(model.ASM).read(); t = model.load_tables(); s0 = extract.fixed_stamp()
+    tab = {k: (t[k] + 1 if isinstance(t[k], np.ndarray) else t[k] + 1) for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg", "bp_mg", "bp_eg", "tempo")}
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "eval.asm")
+        open(p, "w").write(apply_params.patch(src, tab, "; (another tune)")); ok(extract.fixed_stamp(p) == s0, "new tables changed the stamp")
+        i = src.index("%define KS2_MGS"); open(p, "w").write(src[:i] + "%define KS2_MGS 99 ;" + src[i:]); ok(extract.fixed_stamp(p) != s0, "a KS2 constant did not change the stamp")
+        e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
+        out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out, np.float64)
+        z = dict(np.load(out)); z["stamp"] = np.array(["0" * 40]); np.savez(out, **z)
+        try: tune.load(out, np.float64)
+        except SystemExit: return
+        raise AssertionError("tune.load accepted a feature set of another source")
+
+
+@test("T9", "tune.run_newton: the exact minimum (gradient zero, not above a long L-BFGS run), penalty and frozen parameters respected")
+def _():
+    d = synth(6000, 300, 21); v0, _t = model.initial_flat(); free = model.group_mask("n,b,mob,tempo"); s0 = tune.scores(d, v0)
+    obj = tune.Objective(d, 2.0, v0, free, tune.prior_curvature(d, s0, 2.0, 5.0)); x0 = v0[obj.idx].copy(); g0 = np.abs(obj(x0)[1]).max()
+    x, _v, it = tune.run_newton(obj, x0, lambda x: 0.0, None, lambda s: None)
+    from scipy.optimize import minimize
+    r = minimize(lambda x: tuple(1e5 * q for q in obj(x)), x0, jac=True, method="L-BFGS-B", options={"maxiter": 6000, "maxfun": 20000, "ftol": 1e-15, "gtol": 1e-9})
+    ok(np.abs(obj(x)[1]).max() < 1e-4 * g0, f"gradient {np.abs(obj(x)[1]).max():.1e}, start {g0:.1e}")
+    ok(obj(x)[0] <= r.fun / 1e5 + 1e-10, f"objective {obj(x)[0]:.10f} above that of L-BFGS {r.fun / 1e5:.10f}"); ok(it < 60, f"{it} iterations: stopped at the limit, not at the minimum")
+    ok(np.array_equal(obj.full(x)[~free], v0[~free]), "a frozen parameter moved")
+
+
+@test("T10", "tune.py --lam: K belongs to the blended target")
+def _():
+    d = synth(4000, 200, 5); rng = np.random.default_rng(3); v0, _t = model.initial_flat(); s = tune.scores(d, v0)
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "l.npz"); cp = 0.4 * s + rng.normal(0, 30, d.n)
+        np.savez(p, indptr=d.X.indptr, indices=d.X.indices, data=d.X.data, phase=np.rint(d.ph * 24), stm=d.stm, y=d.y, cp=cp, group=d.grp, sf=d.sf, cfg=np.array([model.cfg_mask()]),
+                 ks2mg=d.ks2[0], ks2eg=d.ks2[1], pmg=d.po[0], peg=d.po[1])
+        out = os.path.join(td, "l.json")
+        r = subprocess.run([sys.executable, os.path.join(HERE, "tune.py"), p, "--out", out, "--free", "tempo", "--lam", "0.7", "--val", "0.2", "--epochs", "20"], capture_output=True, text=True)
+        ok(r.returncode == 0, r.stdout[-300:] + r.stderr[-300:]); K = json.load(open(out))["K"]
+        tr, _va = tune.split(tune.load(p, np.float64), 0.2, 1); st = tune.scores(tr, v0); Kc = tune.fit_k(tr, tr.cp, tr.y); want = tune.fit_k(tr, st, 0.3 * tr.y + 0.7 * expit(Kc * tr.cp / 400))
+        ok(abs(K / want - 1) < 1e-3, f"K {K:.4f}, the blended target wants {want:.4f}")
+
+
+# ================================================================================================== C: integer constants
+@test("C1", "intfit.search: finds the minimum on a ridge where coordinate descent stops")
+def _():
+    rng = np.random.default_rng(4); n = 4000; pawns = rng.integers(6, 17, n).astype(float); A = np.stack([pawns, -np.ones(n), rng.integers(0, 2, n)], 1); true = np.array([7, 71, 12])
+    y = A @ true; names = ("a", "b", "c"); lim = {k: (-400, 400) for k in names}; c0 = dict.fromkeys(names, 0)
+    resid = lambda c: (A @ np.array([c[k] for k in names]) - y) / np.sqrt(n); loss = lambda c: float(resid(c) @ resid(c))
+    l1, c1 = intfit.descend(loss, c0, names, lim, (32, 16, 8, 4, 2, 1)); l2, c2 = intfit.search(resid, c0, names, lim, (32, 16, 8, 4, 2, 1))
+    ok([c1[k] for k in names] != list(true), "the fixture must stop coordinate descent"); ok([c2[k] for k in names] == list(true), f"found {c2}")
 
 
 # ================================================================================================== N: eval scale normalisation (tune.py --norm-scale)

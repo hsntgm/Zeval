@@ -149,6 +149,18 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - New `tuner/cand_report.py`: offline check of evaluation candidates (closedness, candidate passers, a knight far from both kings, overloaded
   pieces, the groups of terms that are off by default) on top of the current evaluation, with a control and a bootstrap per source; the
   positive control (`group:ppairs`) and `--selftest` against the plain definitions. `extract.py --boards` stores all piece bitboards.
+- `tune.py --optimizer newton` (new `tuner/newton.py`): L-BFGS that starts from the Gauss-Newton matrix of a sample of the positions, with
+  the exact gradient of all. 1.04 million positions, prior 100: 6 iterations in 33 s; L-BFGS 975 s and Adam 297 s end above it.
+- New `tuner/fit_ks2.py`: fits the constants of the king safety core with their exact gradient, alone or together with the tables
+  (`--with`); `--selftest` (also in `tools/ci_invariants.sh --full`). `extract.py --ks2-inputs` stores what it reads.
+- `fit_init.py`, `fit_scale.py`: the search over integer constants also moves all constants together (new `tuner/intfit.py`). Coordinate
+  descent stopped on the ridge between `IN_BIAS` and `IN_PAWNS`: on 1.3 million positions it found a loss gain of 0.00024 where 0.00031
+  is possible. The `EV_INIT` constants tested so far (E14) come from it. `--rounds` is gone.
+- `extract.py --qsearch`: the resolved position has to pass the filters again. About one in six was a position in check.
+- `extract.py` stores a hash of the constants and fixed tables behind the offsets, and `tune.py` refuses a feature set of another
+  `src/eval.asm` (`TUNE_STALE_OK=1` loads it). Until now such a set was used without a word.
+- `tune.py --lam` fits K to the blended target instead of the game results alone.
+- `tune.py` no longer calls a lower validation loss an improvement of the engine. `micro_tests.py`: X6, X7, T9, T10 and C1 are new.
 
 ## 1.3 (2026-12-15)
 

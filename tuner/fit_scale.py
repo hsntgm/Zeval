@@ -3,7 +3,7 @@
 
 The scale factor multiplies only the eg part of the evaluation, so the tables stay fixed here (those of src/eval.asm) and only the
 constants of the rules move.  Which rule applies, and its inputs, do not depend on the constants (model.scale_kind2), so every position is
-reduced once to (mg, eg, phase, rule, inputs, label) and the fit itself is a fast numpy loop: coordinate descent over integer constants,
+reduced once to (mg, eg, phase, rule, inputs, label) and the fit itself is a fast numpy loop over integer constants (tuner/intfit.py),
 minimising the tuner's loss  mean (label - sigmoid(K * eval / 400))^2  (tuner/tune.py, the same K).
 
 Two kinds of positions, both White's view:
@@ -20,13 +20,13 @@ usage: fit_scale.py --engine ./zeval_scale2 --data a.epd b.epd --n 400000 --tb D
        [--val 0.2] [--cache fit.npz] [--out scale.json]
 --engine must be a build with EV_SCALE=1 EV_SCALE2=1 (its evalcfg sets the model).  Prints the loss of the starting constants, of the v1 rules
 (EV_SCALE2=0) and of the fitted constants, per source, and writes the constants (JSON) for src/eval.asm.  Needs numpy, python-chess (for --tb)."""
-import argparse, json, os, random, re, subprocess, sys, zlib
+import argparse, json, math, os, random, re, subprocess, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model  # noqa: E402
+import model, intfit  # noqa: E402
 
 KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm", "e3")
 LIMITS = {"SC_M1": (0, 40), "SC_M2": (0, 48), "SC_OB0": (0, 64), "SC_OB1": (0, 16), "SC_OC0": (0, 64), "SC_OC1": (0, 12), "SC_OC2": (0, 12),
@@ -147,13 +147,18 @@ def sf_of(rows, c):
     return np.clip(v, 0, 64)
 
 
-def sq_err(rows, sf, K, tempo):
-    """weighted squared error per row; the eval as EVTOTAL computes it (integer, truncated towards zero), White's view"""
+def residuals(rows, sf, K, tempo):
+    """(label - prediction) * sqrt(weight) per row; the eval as EVTOTAL computes it (integer, truncated towards zero), White's view"""
     sf = sf.astype(np.int64); ph = rows["ph"].astype(np.int64)
     num = model.mg_factor(sf, ph) * rows["mg"].astype(np.int64) * ph + sf * rows["eg"].astype(np.int64) * (24 - ph)
     e = np.where(num < 0, -((-num) // 1536), num // 1536) + np.where(rows["wtm"] == 1, tempo, -tempo)
     p = 1.0 / (1.0 + np.exp(-K * e / 400.0))
-    return (rows["y"] - p) ** 2 * rows["wt"]
+    return (rows["y"] - p) * np.sqrt(rows["wt"])
+
+
+def sq_err(rows, sf, K, tempo):
+    """weighted squared error per row"""
+    return residuals(rows, sf, K, tempo) ** 2
 
 
 def loss(rows, sf, K, tempo, mask=None):
@@ -182,7 +187,7 @@ def main():
                                          "KPPvKP,KQvKRP,KRvKBP,KRvKNP,KBPvKP,KNPvKP,KQPvKQ,KRPvKP,KBBvKN,KBNvKB,KRBvKR,KRNvKR,KQBvKQ,KQRvKQ")
     ap.add_argument("--k", type=float, default=model.K_TUNE); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
-    ap.add_argument("--rounds", type=int, default=6); ap.add_argument("--val", type=float, default=0.2)
+    ap.add_argument("--val", type=float, default=0.2)
     a = ap.parse_args()
     out = subprocess.run([a.engine], input=b"uci\nevalcfg\nquit\n", stdout=subprocess.PIPE).stdout.decode()
     CFG_MASK = int(re.search(r"^evalcfg (\d+)", out, re.M).group(1))
@@ -227,25 +232,9 @@ def main():
     report("v1 rules (EV_SCALE2=0)", rows["sf1"].astype(float))
     report("no scale (sf 64)", np.full(n, 64.0))
     report("starting constants", sf_of(rows, c0).astype(float))
-    c = dict(c0); best = loss(rows, sf_of(rows, c).astype(float), a.k, tempo, tr)
-    for rnd_ in range(a.rounds):
-        changed = False
-        for name in model.SC_NAMES:
-            lo, hi = LIMITS[name]
-            for step in (8, 4, 2, 1):
-                while True:
-                    improved = False
-                    for d in (step, -step):
-                        v = c[name] + d
-                        if not lo <= v <= hi: continue
-                        trial = dict(c); trial[name] = v
-                        l = loss(rows, sf_of(rows, trial).astype(float), a.k, tempo, tr)
-                        if l < best - 1e-9:
-                            best, c, improved, changed = l, trial, True, True
-                            break
-                    if not improved: break
-        print(f"round {rnd_ + 1}: train loss {best:.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
-        if not changed: break
+    wsum = math.sqrt(float(rows["wt"][tr].sum())); rtr = {k: v[tr] for k, v in rows.items()}
+    best, c = intfit.search(lambda c: residuals(rtr, sf_of(rtr, c), a.k, tempo) / wsum, c0, model.SC_NAMES, LIMITS, (8, 4, 2, 1),
+                            log=lambda tag, l, c: print(f"{tag}: train loss {l:.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True))
     report("fitted constants", sf_of(rows, c).astype(float))
     for name, m in (("all", np.ones(n, bool)), ("data", src == 0), ("tb", src == 1)):
         if (m & va).any():

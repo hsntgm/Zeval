@@ -200,6 +200,38 @@ def reference(b, A, mobA, mobD, cr=None):
         v[19] = None
     return v
 
+# the danger is linear in its weights: danger = sum of INPUTS * weight + (mobility difference) * MOBS / 16, up to the integer shifts
+INPUTS = ("WN", "WB", "WR", "WQ", "KA", "WEAK", "RCHK", "QCHK", "BCHK", "NCHK", "UNSAFE", "BLOCK", "FA2", "FDEF", "NOQ", "KNDEF", "SHEL", "BIAS")
+NIN = len(INPUTS) + 5                              # + flank attack units, flank without pawns, own shelter mg / eg, minus the king-pawn distance
+
+
+def inputs(b, A, cr=None):
+    """the numbers that the constants KS2_* multiply, for attacker A: INPUTS, then the five of the linear part (NIN values).  Independent of every
+    constant but the shelter tables; tuner/fit_ks2.py fits the constants on them"""
+    if cr is None: cr = castling(b)
+    mask = {"WN": chess.KNIGHT, "WB": chess.BISHOP, "WR": chess.ROOK, "WQ": chess.QUEEN}
+    occ = b.occupied; queens = b.queens; ak, dk = b.king(A), b.king(not A)
+    v = reference(b, A, 0, 0, cr)
+    c = chess.square(min(6, max(1, chess.square_file(dk))), min(6, max(1, chess.square_rank(dk))))
+    ring = (chess.BB_KING_ATTACKS[c] | chess.BB_SQUARES[c]) & ~pawn_dbl(b, not A)
+    n = []
+    for name in INPUTS[:4]:
+        pt = mask[name]; k = 0
+        for s in chess.scan_forward(b.pieces_mask(pt, A)):
+            if pt == chess.KNIGHT: t = chess.BB_KNIGHT_ATTACKS[s]
+            elif pt == chess.BISHOP: t = bish_att(s, occ ^ queens)
+            elif pt == chess.ROOK: t = rook_att(s, occ ^ queens ^ b.pieces_mask(chess.ROOK, A))
+            else: t = rook_att(s, occ) | bish_att(s, occ)
+            if b.is_pinned(A, s):
+                t &= chess.ray(ak, s) & ~chess.BB_SQUARES[s] | chess.BB_SQUARES[ak]
+            k += bool(t & ring)
+        n.append(v[0] * k)
+    sa = own_shelter(b, A, cr); pw = b.pieces_mask(chess.PAWN, A)
+    d = 0 if not pw else (1 if pw & chess.BB_KING_ATTACKS[ak] else min(chess.square_distance(ak, s) for s in chess.scan_forward(pw)))
+    return n + [v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10] * v[10], -v[11], -int(not b.pieces_mask(chess.QUEEN, A)), -v[14], -v[15], 1,
+                v[10], int(not b.pawns & FLANK[chess.square_file(dk)]), sa[0], sa[1], -d]
+
+
 def set_constants(defines):
     """the constants of a build with -DKS2_xxx=n (defines = ["KS2_xxx=n", ...])"""
     global K

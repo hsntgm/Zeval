@@ -4,22 +4,23 @@
 The initiative / complexity correction is not linear in its constants, so tune.py cannot fit it.  Its inputs do not depend on the constants:
 the linear part of the evaluation (mg, eg with the tables of src/eval.asm), the phase, the scale factor for either strong side, and the seven
 features (passed pawns, pawns, outflanking, infiltration, pawns on both flanks, no pieces, almost unwinnable).  Every position is reduced to
-them once; the fit is then a numpy loop: coordinate descent over integer constants from zero (all zero = no correction), minimising the
+them once; the fit is then a numpy loop over integer constants from zero (all zero = no correction; tuner/intfit.py), minimising the
 tuner's loss  mean (label - sigmoid(K * eval / 400))^2  with the engine's integer arithmetic (tuner/model.py initiative, EVTOTAL).
 
 Positions: a seeded reservoir sample of --n labelled positions from the given files (equal share per file, the same filters as extract.py:
 at least --min-pieces pieces, positions with a special evaluation left out).  A fixed --val share is held out (by a hash of the FEN) and
-reported with a bootstrap interval of the loss change against "no correction".
+reported with a bootstrap interval of the loss change against "no correction".  The constants are correlated (the bias against the value
+per pawn), so the search also moves all of them together: coordinate descent alone stops early.
 usage: fit_init.py --engine ./zeval --data a.epd b.epd [--n 1000000] [--k K] [--min-pieces 6] [--val 0.05] [--seed 1]
        [--workers 2] [--cache init.npz] [--out in.json]
 --engine: any build of the source (its evalcfg sets the switches of the model; EV_INIT itself is applied here).  Needs numpy."""
-import argparse, json, os, random, re, subprocess, sys, zlib
+import argparse, json, math, os, random, re, subprocess, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model  # noqa: E402
+import model, intfit  # noqa: E402
 from extract import parse_label  # noqa: E402  (the label formats of extract.py)
 
 NAMES = ("IN_PASSED", "IN_PAWNS", "IN_OUTFL", "IN_BOTH", "IN_INFIL", "IN_NONPM", "IN_UNWIN", "IN_BIAS", "IN_MGADD")
@@ -98,9 +99,12 @@ def evals(R, c):
     return e + np.where(R["wtm"] == 1, R["tempo"], -R["tempo"])
 
 
+def residuals(R, c, K):
+    return R["y"] - 1.0 / (1.0 + np.exp(-K * evals(R, c) / 400.0))
+
+
 def sq_err(R, c, K):
-    p = 1.0 / (1.0 + np.exp(-K * evals(R, c) / 400.0))
-    return (R["y"] - p) ** 2
+    return residuals(R, c, K) ** 2
 
 
 def main():
@@ -109,7 +113,7 @@ def main():
     ap.add_argument("--n", type=int, default=1000000); ap.add_argument("--k", type=float, default=model.K_TUNE)
     ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--val", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--cache", default=""); ap.add_argument("--out", default=""); ap.add_argument("--rounds", type=int, default=8)
+    ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--boot", type=int, default=200)
     a = ap.parse_args()
     out = subprocess.run([a.engine], input=b"uci\nevalcfg\nquit\n", stdout=subprocess.PIPE).stdout.decode()
@@ -146,27 +150,10 @@ def main():
     hand = {k: model.IN[k] for k in NAMES}
     for tag, c in (("EV_INIT off", None), ("hand-set IN_* (asm)", hand)):
         print(f"{tag:22s} train {L(tr, c):.6f}  validation {L(va, c):.6f}", flush=True)
-    c = {k: 0 for k in NAMES}; best = L(tr, c)
-    for rnd_ in range(a.rounds):
-        changed = False
-        for name in NAMES:
-            for step in (32, 16, 8, 4, 2, 1):
-                while True:
-                    improved = False
-                    for d in (step, -step):
-                        v = c[name] + d
-                        if not -LIMIT <= v <= LIMIT:
-                            continue
-                        trial = dict(c); trial[name] = v
-                        l = L(tr, trial)
-                        if l < best - 1e-10:
-                            best, c, improved, changed = l, trial, True, True
-                            break
-                    if not improved:
-                        break
-        print(f"round {rnd_ + 1}: train {best:.6f}  validation {L(va, c):.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
-        if not changed:
-            break
+    def show(tag, l, c):
+        print(f"{tag:22s} train {l:.6f}  validation {L(va, c):.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
+    best, c = intfit.search(lambda c: residuals(tr, c, a.k) / math.sqrt(len(tr["y"])), {k: 0 for k in NAMES}, NAMES, {k: (-LIMIT, LIMIT) for k in NAMES},
+                            (32, 16, 8, 4, 2, 1), log=show)
     d_off = sq_err(va, c, a.k) - sq_err(va, None, a.k)
     d_hand = sq_err(va, c, a.k) - sq_err(va, hand, a.k)
     rng = np.random.default_rng(a.seed)
