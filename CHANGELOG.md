@@ -145,6 +145,19 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `fit_init.py`, `fit_scale.py`: a `--cache` file is refused after a change of the source, the input files or the options. It was used with the old
+  tables before, so constants fitted again after a retune belonged to the evaluation before it. The same for `extract.py --cache-dir` after a change of
+  `extract.py` itself.
+- `fit_special.py` uses the search of `intfit.py`: coordinate descent stopped on the ridge between `EG2_QR`, `EG2_QEDGE` and `EG2_QCLOSE`.
+- `extract.py --drop-adjudicated` also drops games ended by the move cap. `extract.py`, `fit_init.py`, `fit_scale.py` and `eg_report.py` read `.gz` files;
+  `fit_scale.py` reads every label that `extract.py` reads.
+- `check_eval.py --asm FILE` takes the constants and the fixed tables of that file too (`model.use_asm`).
+- `apply_params.py` keeps one note of a tune in `src/eval.asm`; `params.json` holds the switches of the tune, and `apply_params.py` names those that differ
+  from the source. `tune.py --from-zero --prior-sweep` prints its warning.
+- The hash of a feature set leaves out comments and docstrings. Sets with a hash of before have to be extracted again.
+- `cand_report.py`: `closed:mix` (was `closed:eth`), `over` is part of the default list. `pairs_report.py` splits by the `game=` tag. `gen_data.py` stops
+  when `tests/match.py` fails.
+- `tuner/README.md` and the headers of the scripts are rewritten. `micro_tests.py`: M5, X9, A2 and C2 are new.
 - New `tuner/fit_tables.py` (with `fit_tables.c`): fits the table of `EV_KZONE` or `EV_PAIRS`; it reproduces `kzone_pf`. `--selftest` also in
   `tools/ci_invariants.sh --full`. `tuner/weights/` holds the unrounded weights of both tables.
 - New `tuner/engine_report.py`: compares the static evaluation of builds on labelled positions.

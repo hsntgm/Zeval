@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """Fit the constants of the king safety core (KS2_* of src/eval.asm, EV_KS2) to the labels of a feature set.
 
-The danger of a king is linear in its weights and enters the score as danger^2 and danger, so its derivative is known in closed form.  With
-D = inputs . weights + (mobility difference) * MOBS, counted where D > KS2_TH:
-    mg = MGS D^2 / 4096 + FA * flank units + PLFMG * (flank without pawns) + SMGS * own shelter,      dmg / dw = 2 MGS D / 4096 * input
-    eg = EGS D / 16 + PLFEG * (flank without pawns) + SEGS * own shelter - KPD * (king-pawn distance)
-The constants are fitted alone (the tables stay), or together with parameters of tune.py (--with): then the mobility values also feel their part of the
-danger, and a constant is not blamed for what a table should carry.  KS2_MGS stays fixed: a common factor on all weights does the same.
-Minimiser: tuner/newton.py.  The fitted constants are rounded and their loss is measured again on the validation games.
+The danger D of a king is linear in its weights and enters the score as D^2 and D, so the derivatives are exact:
+    D  = inputs . weights + (mobility difference) * MOBS / 16;  the terms with D count where D > KS2_TH
+    mg = MGS / 256 * (D^2 / 4096 + FA * flank units + PLFMG * (flank without pawns)) + SMGS / 256 * own shelter
+    eg = EGS / 256 * (D / 16 + PLFEG * (flank without pawns) - KPD * (king-pawn distance)) + SEGS / 256 * own shelter
+KS2_MGS and KS2_TH stay as they are (a common factor on all weights does the same as MGS).  Minimiser: newton.py.  --with fits parameters of tune.py
+next to the constants, for the case that a constant and a table explain the same thing.
 
 usage: python3 tuner/extract.py d.npz DATA.epd --ks2-inputs
        python3 tuner/fit_ks2.py d.npz [--with pst,bp,full] [--prior 100] [--table-prior 300] [--k-phase] [--val 0.1] [--seed 1] [--out ks2.json]
        python3 tuner/fit_ks2.py --selftest
---k-phase: K = a + b * phase instead of one number (labels made from another engine's evaluation have a slope that depends on the phase).
+--k-phase: K = a + b * phase instead of one number (for labels that are not game results: their slope can depend on the phase).
 Output: the constants, the change of the validation loss with a 95 % interval over the games, and the NASMFLAGS for a test build.  A lower loss is a
-reason for a match, not a result: a fit of the tables with a clearly lower loss has lost Elo (tuner/README.md, step 5).
-With --with, the tables that belong to the constants are not written: build the constants, extract again, run tune.py."""
+reason for a match, not a result.
+The tables that --with fits are not written: build with the constants, extract again, run tune.py."""
 import argparse, json, os, sys, time
 import numpy as np
 import scipy.sparse as sp

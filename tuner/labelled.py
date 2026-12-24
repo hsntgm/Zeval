@@ -1,7 +1,7 @@
 """Labelled positions for fit_tables.py and engine_report.py, and the static evaluation of an engine for them.
 
 One position per line, plain text or .gz:   FEN LABEL [game=NAME] [result=1|0.5|0] [set=val]
-  LABEL    expected score of White, 0..1, in a form that extract.py reads ([0.62], c9 "1-0"; ...)
+  LABEL    expected score of White, 0..1, in a form that extract.py reads: [0.62], c9 "1-0"; ...
   game     positions of one game stay on one side of the validation split; without it a line is a game of its own
   result   the game result, when the label is something else
   set=val  a validation position.  A file without this token gets a split by a hash of the game names"""

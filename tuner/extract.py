@@ -1,40 +1,20 @@
 #!/usr/bin/env python3
-"""Labelled positions -> sparse feature dataset (.npz) for tune.py.
+"""Labelled positions -> a feature set (.npz) for tune.py.
 
-Inputs (any mix):
-  * game files written by  tests/match.py --save-games g.jsonl   (one JSON game per line: every engine move as
-    [fen, white-view cp, uci, is_capture, gives_check]; label = game result)
-  * labelled position files, one position per line:  FEN + result marker, e.g.
-        rnbqkbnr/... w KQkq - 0 1; [1.0]          (result in brackets: also [0.5] [0.0] [0.62])
-        rnbqkbnr/... w KQkq - c9 "1-0";           (result as an EPD opcode: 1-0 / 1/2-1/2 / 0-1)
-    --stm-wdl: the label is from the side-to-move's view (default: White's).
-    An optional token game=NAME (tuner/resolve.py writes it) puts all positions with the same NAME into one group (one game for the
-    train / validation split and the bootstrap); without it every position is its own group.
-  * a sources file (csv):   --sources sources.csv   lines "path,wdl_from_side_to_move(0/1),limit"  (# = comment)
+usage: python3 tuner/extract.py OUT.npz FILE [FILE ...] [--sources LIST.csv] [options]
 
---limit N / the 3rd csv column count INPUT LINES per file, not positions:  a .jsonl file = N GAMES (each gives ~80 positions), an EPD file = N positions.
-The first N lines are taken (no sampling): for an ordered file, shuffle it first.
+Input files, plain or .gz:
+  *.jsonl  games of tests/match.py --save-games / gen_data.py, one per line; label = the game result.  Kept: the side to move is not in check, the
+           move played is no capture and gives no check, |score| < --max-cp.  The first recorded ply and games with an engine failure are left out
+  other    one position per line, FEN + label:   FEN [0.62]    FEN c9 "1-0";    FEN 1/2-1/2
+           White's view unless --stm-wdl.  game=NAME puts the positions of one game into one group; without it every line is its own group
+  --sources: lines "path,stm_wdl(0/1),limit"; limit = the first N lines of the file (games for .jsonl), as --limit; 0 = all
+Both kinds: at least --min-pieces pieces (kings included), no position of a special evaluation.  The same position (placement, side, castling, en
+passant) is kept once, with the mean of its labels.
 
-usage: python3 tuner/extract.py OUT.npz  A.jsonl B.epd ...  [--sources s.csv] [--stm-wdl] [--limit N]
-          [--min-pieces 6] [--max-cp 3000] [--per-game 0] [--drop-adjudicated] [--seed 1] [--workers N]
-
-Filters for game data (quiet positions only, as the Texel method needs):
-  * the side to move is not in check (= the previous move did not give check; the first recorded ply of a game is dropped)
-  * the engine's chosen move is not a capture and gives no check;  games with an engine failure / flag fall (adj "fail") are dropped
-  * |score| < --max-cp (mate scores out);  at least --min-pieces pieces on the board (kings included)
-  * --qsearch: resolve each position to the end of its capture-only quiescence PV with the engine's own eval (for data that is not quiet); --filter-in-check for EPD files
-  * duplicates (same placement + side + castling + e.p.) are merged, their labels averaged
-  * --per-game N: keep N random positions per game (less correlated data; 0 = all)
-Labelled EPD files are filtered only by --min-pieces unless asked (public labelled datasets are normally already quiet): --filter-in-check / --qsearch
-need python-chess.  Positions of a special evaluation (outside the linear model) are left out of both kinds of input.
-
-Stored per position: sparse (white - black) feature counts (piece-square entries, bishop pair, terms of the full evaluation), phase, side to move, label (White's view, 0 / 0.5 / 1), the engine's
-white-view cp score (NaN for EPD data), a group id (a game, or a single position) used to split train / validation.
---pawns also stores the pawn bitboards of both sides (wpawn / bpawn, uint64, bit = rank * 8 + file, a1 = 0) and the source file of each position
-(src, an index into src_names), for studies of pawn terms that are not in the model yet (tuner/pp_report.py); tune.py ignores them.
---boards stores all piece bitboards as well (boards, n x 12 uint64: White P N B R Q K, then Black P N B R Q K; the same bit order) and implies --pawns
-(tuner/cand_report.py)."""
-import argparse, hashlib, json, os, random, re, sys, time
+Stored per position: the feature counts (White - Black), phase, side to move, label, search score (nan without one), group, scale factor and the
+fixed offsets of EV_KS2 and of EV_PAIRS + EV_KZONE.  Per file: the switches and a hash of the source behind the stored values."""
+import argparse, gzip, hashlib, io, json, os, random, re, sys, time, tokenize
 from multiprocessing import Pool
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +40,11 @@ def parse_label(rest):
     return float(m.group(1)) if m else None
 
 
+def open_text(path):
+    """a text file, plain or .gz"""
+    return gzip.open(path, "rt", errors="replace") if path.endswith(".gz") else open(path, errors="replace")
+
+
 def key_hash(fen):
     f = fen.split()
     k = " ".join(f[:4])
@@ -81,9 +66,8 @@ _PV = {1: 100, 2: 300, 3: 300, 4: 500, 5: 900, 6: 0}
 
 
 def board_eval_stm(board):
-    """static eval of a python-chess board, side-to-move view: the engine's eval (model.int_eval).  A position of a special evaluation
-    (KQ-KR, KR-KB, bare king ...: model.int_eval gives None, it is outside the linear model) gets the plain material balance, so that the
-    quiescence search still sees the captures there; such positions are never training positions anyway (fen_features marks them special)."""
+    """static eval of a python-chess board, side-to-move view (model.int_eval).  A position of a special evaluation gets its material balance: it never
+    becomes a training position, but the quiescence search has to see the captures there"""
     e = model.int_eval(board.fen(), _tabs())
     if e is None:
         e = sum(_PV[p.piece_type] * (1 if p.color == board.turn else -1) for p in board.piece_map().values())
@@ -231,7 +215,7 @@ def work_games(args):
         st["games"] += 1
         if g.get("adj") == "fail":
             st["failed"] += 1; continue
-        if o["drop_adj"] and g.get("adj") in ("win", "draw"):
+        if o["drop_adj"] and g.get("adj") in ("win", "draw", "len"):
             st["adj"] += 1; continue
         res = float(g["result_white"]); pl = g["plies"]
         cand = []
@@ -298,10 +282,10 @@ def work_epd(args):
     return acc.arrays(), st
 
 
-def fixed_stamp(asm=model.ASM):
-    """a hash of what the stored offsets and scale factors of a feature set depend on besides the switches: the model code and src/eval.asm without
-    the tables and defaults that tune.py moves.  tune.py refuses a set whose stamp differs from the present source"""
-    src = open(asm).read()
+def fixed_stamp(asm=None):
+    """a hash of what the stored offsets and scale factors depend on besides the switches: the model code and src/eval.asm without the values that
+    tune.py moves.  tune.py refuses a set with another hash"""
+    src = open(asm or model.ASM).read()
     a, b = src.index("pst_mg:"), src.index("evp_end:"); c, d = src.index("\nppv:", b), src.index("ppv_end:", b)
     src = src[:a] + src[b:c] + src[d:]
     src = re.sub(r"(?m)^(%define (?:BP_MG|BP_EG|TEMPO)\s+)-?\d+", r"\1", src)
@@ -313,15 +297,20 @@ def fixed_stamp(asm=model.ASM):
 
 
 def stamp_code(text):
-    """the model code without the line of K_TUNE: it follows every tune and no stored value depends on it"""
-    return re.sub(r"(?m)^K_TUNE = .*\n", "", text)
+    """Python code without comments, docstrings, blanks and the line of K_TUNE: no stored value depends on them"""
+    out = []; start = True
+    for t in tokenize.generate_tokens(io.StringIO(re.sub(r"(?m)^K_TUNE = .*\n", "", text)).readline):
+        if t.type in (tokenize.COMMENT, tokenize.NL): continue
+        if not (t.type == tokenize.STRING and start): out.append(t.string.strip())
+        start = t.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING)
+    return re.sub(r"\s+", "", "".join(out))                              # the same text whatever way a Python version splits an f-string
 
 
 def code_stamp():
-    """a hash of everything the features of a position depend on besides the switches: the model code and the tables / pair table it reads"""
+    """a hash of everything the features of a position depend on besides the switches and the options: this script, the model and the source"""
     h = hashlib.sha1()
     here = os.path.dirname(os.path.abspath(__file__))
-    for f in (os.path.join(here, "model.py"), os.path.join(here, "ks2.py"), model.ASM, os.path.join(os.path.dirname(model.ASM), "p1_data.asm")):
+    for f in (os.path.join(here, "extract.py"), os.path.join(here, "model.py"), os.path.join(here, "ks2.py"), model.ASM, os.path.join(os.path.dirname(model.ASM), "p1_data.asm")):
         try:
             h.update(open(f, "rb").read())
         except OSError:
@@ -329,14 +318,22 @@ def code_stamp():
     return h.hexdigest()
 
 
+def cache_key(files, *options):
+    """what the reduced positions of fit_init.py / fit_scale.py (--cache) depend on: the source, the input files and the options"""
+    h = hashlib.sha1((code_stamp() + repr(options)).encode())
+    for f in files:
+        st = os.stat(f); h.update(f"{os.path.abspath(f)} {st.st_size} {st.st_mtime_ns}".encode())
+    return h.hexdigest()
+
+
 def work_epd_cached(args):
-    """work_epd with a per-chunk cache (--cache-dir): the chunk is keyed by its lines, the options that change the features and code_stamp, and
-    stored with chunk-local group numbers (base 0), so another source order, another --limit or a re-run after an interruption reuses it"""
+    """work_epd with a cache per chunk (--cache-dir), keyed by the lines, the options that change the features and code_stamp.  The groups are stored
+    from 0 on, so the chunk fits any place in the sources"""
     lines, base_group, o, cdir, stamp = args
     h = hashlib.sha1(stamp.encode())
     h.update(repr(sorted((k, o[k]) for k in ("cfg", "min_pieces", "stm", "qsearch", "filter_check"))).encode())
     if o.get("pawns"):
-        h.update(b"pawns")                                          # a chunk without the pawn bitboards keeps its old key
+        h.update(b"pawns")
     if o.get("boards"):
         h.update(b"boards")
     if o.get("ks2in"):
@@ -363,7 +360,7 @@ def work_epd_cached(args):
 
 def chunks(path, size, limit):
     buf = []; n = 0
-    with open(path, "r", errors="replace") as fh:
+    with open_text(path) as fh:
         for line in fh:
             line = line.strip()
             if not line or line.startswith("#"): continue
@@ -380,19 +377,17 @@ def main():
     ap.add_argument("--sources", default="", help="csv: path,wdl_from_side_to_move(0/1),limit   (limit = input lines: games for .jsonl, positions for EPD)")
     ap.add_argument("--stm-wdl", action="store_true"); ap.add_argument("--limit", type=int, default=0, help="first N input LINES of every file (jsonl: N games; EPD: N positions)")
     ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--max-cp", type=int, default=3000)
-    ap.add_argument("--per-game", type=int, default=0); ap.add_argument("--drop-adjudicated", action="store_true")
+    ap.add_argument("--per-game", type=int, default=0, help="keep at most N random positions per game (0 = all)")
+    ap.add_argument("--drop-adjudicated", action="store_true", help="only games that were played to their end")
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
-    ap.add_argument("--switches", default="", help="evaluation switches of the engine to be tuned, e.g. EV_THREATS=1,EV_KING2=1 (default: the defaults of "
-                    "src/eval.asm; must match the build that the tuned values go into)")
+    ap.add_argument("--switches", default="", help="evaluation switches of the engine to be tuned, e.g. EV_SPACE=1,EV_KZONE=0 (default: the defaults of "
+                    "the source; must match the build that the tuned values go into)")
     ap.add_argument("--compress", action="store_true")
-    ap.add_argument("--cache-dir", default="", help="EPD input: keep the features of every chunk of 20000 lines in this directory (keyed by the lines, the "
-                    "switches and the model code), so that an interrupted run resumes, and sources that share chunks (a --limit that is a multiple of 20000, "
-                    "another source order) are not extracted twice.  The output is the same as without it")
-    ap.add_argument("--qsearch", action="store_true", help="resolve every position to the end of its quiescence PV (python-chess, a few hundred positions/s per core).  "
-                    "Needed only for data that is NOT already quiet.  Uses the eval of src/eval.asm")
-    ap.add_argument("--keep-noisy", action="store_true", help="game data: do not drop positions whose chosen move is a capture / check; resolve them with the capture-only quiescence search instead (python-chess).  "
-                    "Keeping such hard positions can improve the tuned eval; default off (positions are dropped)")
-    ap.add_argument("--filter-in-check", action="store_true", help="EPD data: drop positions where the side to move is in check (python-chess)")
+    ap.add_argument("--cache-dir", default="", help="position files: keep the features of every chunk of 20000 lines in this directory (keyed by the lines, the "
+                    "options and the code), so that an interrupted run resumes")
+    ap.add_argument("--qsearch", action="store_true", help="for data that is not quiet: play out the captures-only quiescence PV of every position (slow, python-chess)")
+    ap.add_argument("--keep-noisy", action="store_true", help="game data: keep the positions where a capture or a check was played and play out their quiescence PV instead")
+    ap.add_argument("--filter-in-check", action="store_true", help="position files: drop positions in check")
     ap.add_argument("--pawns", action="store_true", help="also store the pawn bitboards (wpawn / bpawn) and the source of each position for tuner/pp_report.py")
     ap.add_argument("--ks2-inputs", action="store_true", help="also store the inputs of the king safety core (ks2in, n x 46) for tuner/fit_ks2.py")
     ap.add_argument("--boards", action="store_true", help="also store all 12 piece bitboards (boards, n x 12); implies --pawns (tuner/cand_report.py)")
@@ -414,7 +409,7 @@ def main():
     with Pool(a.workers) as pool:
         base = 0
         for si, (path, stm, limit) in enumerate(srcs):
-            is_games = path.endswith(".jsonl") or path.endswith(".json")
+            is_games = re.search(r"\.jsonl?(\.gz)?$", path) is not None
             o = dict(cfg=model.cfg_mask(), min_pieces=a.min_pieces, max_cp=a.max_cp, per_game=a.per_game, drop_adj=a.drop_adjudicated, seed=a.seed, stm=stm,
                      qsearch=a.qsearch, filter_check=a.filter_in_check, keep_noisy=a.keep_noisy, pawns=a.pawns, boards=a.boards, ks2in=a.ks2_inputs)
             jobs = []

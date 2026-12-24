@@ -1,32 +1,26 @@
 #!/usr/bin/env python3
-"""Is there a signal for an evaluation candidate in the data?  An offline check before any engine code (tuner/README.md, "Adding an evaluation term").
+"""Would a new term, or one that is off, add to the evaluation?
 
-Like pp_report.py: the current evaluation (tables of src/eval.asm, the EV_KS2, EV_PAIRS and EV_KZONE offsets) is a fixed offset, K is fixed, and the
-columns of a candidate are fitted on the training games alone; the report is the change of the loss on the validation games (negative = better
-than the current evaluation) with a paired bootstrap over games, for all validation positions and for each source file apart.  A control
-(the nearest columns the model has already, refitted alone) is reported next to it: the gain of the candidate beyond the control is the
-number to read.
+The current evaluation is a fixed offset, K is fixed, the values of the candidate are fitted on the training games, and the change of the loss is
+reported on the validation games (negative = better) with a bootstrap over games, for all positions and per source file.  The nearest terms the
+model has already are refitted as a control; the number to read is the gain beyond the control.
 
-Candidates (--cand, several allowed; default: all that the data can give):
-  closed:eth / cnt / ram / open   piece counts of N and R (--pieces NRBQ for more) by a closedness class 0 .. 8, 9 values per piece
-        eth  = clamp((pawns + 3 * rammed pawns of White - 4 * open files) / 3, 0, 8)      cnt = pawns / 2     ram = rammed pawns     open = open files
-        control: the piece counts alone (one value per piece)
-  cand       pawn that becomes passed after one step and trades: no stopper left beyond the pawns it can capture and the pawns that capture its
-        push square, and at least as many own pawns on its two side squares as enemy pawns capture the push square;  by rank 2 .. 6 and by
-        "own supporters >= enemy capture threats" (12 values).  control: the passed-pawn and the pawn-structure terms of the model refitted
-  siberia    a knight whose distance (king steps) to both kings is 4 or more: 4 values by distance 4, 5, 6, 7.  control: none
-  group:NAME the columns of a model term group that is off by default (the extraction must have these switches on; their start values are
-        taken out of the baseline): pbish, pminor, prook, pqueen, imbal, space, pawns2.  control: the piece counts of the pieces they concern (imbal: P N B R Q), pawns2: the pawn-structure terms refitted
-        group:ppairs is a positive control: the pawn-pair values of the current evaluation are taken out of the baseline and fitted from zero,
-        so it shows what a real gain looks like in this report (E34 measured 0.00054 for them)
-  over       pieces (N B R Q) attacked exactly once and defended exactly once (any piece counts, kings and pawns too): 4 values by piece type.
-        control: the threat terms of the model refitted
-  all        every candidate above together (additivity)
-Data: an .npz from tuner/extract.py --boards (the piece bitboards are needed), extracted with the switches of the groups that are tested.
-usage: python3 tuner/cand_report.py DATA.npz [--cand closed:eth,cand,siberia,group:prook] [--val 0.2] [--seed 1] [--max-n 0] [--l2 1.0] [--boot 400] [--out c.json]
-       python3 tuner/cand_report.py --selftest          (the vectorised features against the plain definition, no data needed)
-Reading it: as in pp_report.py (the Texel loss is a screen, not a verdict: a gain whose interval excludes 0 on the own games and on the other
-sources is a reason to write the term; for scale, the E34 pawn pairs gained 0.00054 here and +40 Elo in games, the E33 retune 0.00073 and +20)."""
+--cand, comma list (default: all but the last two):
+  closed:mix|cnt|ram|open   the counts of N and R (--pieces: others) by a class 0..8 of the position; control: the counts alone
+        mix = clamp((pawns + 3 * rammed pawns of White - 4 * open files) / 3, 0, 8)     cnt = pawns / 2     ram = rammed pawns     open = open files
+  cand        a pawn that becomes passed after one step and the trades: no stopper but the pawns it can capture and those that attack its push square,
+              and at least as many own pawns beside it as pawns that attack the push square; by rank 2..6 and by own supporters >= capture threats.
+              control: the passed-pawn and pawn-structure terms
+  siberia     a knight 4 or more king steps from both kings, by 4, 5, 6, 7; no control
+  over        N, B, R, Q attacked exactly once and defended exactly once, by type; control: the threat terms
+  group:NAME  the terms behind a switch that is off: pbish, pminor, prook, pqueen, imbal, space, pawns2.  control: counts of the pieces concerned,
+              pawns2: the passed-pawn and pawn-structure terms, space: none
+  group:ppairs  what a real gain looks like: the pawn-pair values taken out of the evaluation and fitted again
+  all         every candidate together
+
+usage: python3 tuner/cand_report.py DATA.npz [--cand LIST] [--pieces NR] [--val 0.2] [--seed 1] [--max-n 0] [--l2 1.0] [--k K] [--iters 300] [--boot 400]
+                                    [--out c.json]       DATA: extract.py --boards, with the switches of the groups on
+       python3 tuner/cand_report.py --selftest           the features against the plain definitions, no data needed"""
 import argparse, json, os, re, sys, time
 import numpy as np
 import scipy.sparse as sp
@@ -34,7 +28,7 @@ from scipy.optimize import minimize
 from scipy.special import expit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model, tune
-from pp_report import popcount, shift, flip
+from pp_report import popcount, flip
 
 SCALE = 1e5
 U = np.uint64
@@ -46,7 +40,7 @@ GROUPS = {"pbish": ("bishop_pawns", "long_diag", "bishop_outpost"),
           "imbal": ("imb_ours", "imb_theirs"),
           "space": ("space",),
           "pawns2": ("backward", "weak_unopposed", "weak_lever", "connected", "blocked56"),
-          "ppairs": ("ppairs",)}            # a positive control, not a candidate: the pawn pairs of the current evaluation, taken out of the baseline and fitted again
+          "ppairs": ("ppairs",)}            # not a candidate: what a real gain looks like
 CANDIDATE_GROUPS = [g for g in GROUPS if g != "ppairs"]
 GROUP_CONTROL = {"imbal": "PNBRQ", "pbish": "NB", "pminor": "NB", "prook": "R", "pqueen": "Q"}      # piece counts refitted alone; pawns2: CONTROL_CAND
 CONTROL_THREAT = ("threat_pawn", "thr_minor", "thr_rook", "thr_king", "hanging", "weak_qprot", "restricted", "thr_safe_pawn", "thr_pawn_push",
@@ -63,7 +57,7 @@ def closed_class(wp, bp, kind):
     allp = wp | bp
     x = allp | (allp >> U(32)); x |= x >> U(16); x |= x >> U(8)
     openf = 8 - popcount(x & U(0xFF)).astype(np.int32)
-    if kind == "eth":
+    if kind == "mix":
         return np.clip((pawns + 3 * ram - 4 * openf) // 3, 0, 8)      # a negative index gives 0 whichever way it is divided
     if kind == "cnt":
         return np.minimum(pawns // 2, 8)
@@ -71,7 +65,7 @@ def closed_class(wp, bp, kind):
         return np.minimum(ram, 8)
     if kind == "open":
         return openf
-    raise SystemExit(f"closedness class: eth, cnt, ram or open, not {kind}")
+    raise SystemExit(f"closedness class: mix, cnt, ram or open, not {kind}")
 
 
 def piece_counts(B, letters):
@@ -247,7 +241,7 @@ def closed_reference(fen, kind, letters):
     pawns = len(wp) + len(bp)
     ram = sum(1 for (f, r) in wp if (f, r + 1) in bp)
     openf = sum(1 for f in range(8) if not any((f, r) in wp or (f, r) in bp for r in range(8)))
-    cls = {"eth": max(0, min(8, int((pawns + 3 * ram - 4 * openf) / 3))), "cnt": min(pawns // 2, 8), "ram": min(ram, 8), "open": openf}[kind]
+    cls = {"mix": max(0, min(8, int((pawns + 3 * ram - 4 * openf) / 3))), "cnt": min(pawns // 2, 8), "ram": min(ram, 8), "open": openf}[kind]
     x = np.zeros(9 * len(letters), int)
     for j, c in enumerate(letters):
         x[j * 9 + cls] = sum(1 for v in b.values() if v == c) - sum(1 for v in b.values() if v == c.lower())
@@ -329,7 +323,7 @@ def selftest(n=2500, seed=1):
     fens = random_fens(n, seed)
     B = np.array([piece_bitboards(f) for f in fens], np.uint64).reshape(-1, 12)
     bad = []
-    for kind in ("eth", "cnt", "ram", "open"):
+    for kind in ("mix", "cnt", "ram", "open"):
         M, _ = closed_features(B, kind, "NBRQ"); X = M.toarray()
         bad += [(f"closed:{kind}", f) for i, f in enumerate(fens) if not np.array_equal(X[i], closed_reference(f, kind, "NBRQ"))]
     X = cand_features(B).toarray(); bad += [("cand", f) for i, f in enumerate(fens) if not np.array_equal(X[i], cand_reference(f))]
@@ -353,7 +347,7 @@ def term_cols(names):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data", nargs="?"); ap.add_argument("--selftest", action="store_true")
-    ap.add_argument("--cand", default="closed:eth,closed:cnt,closed:ram,closed:open,cand,siberia,group:pbish,group:pminor,group:prook,group:pqueen,group:imbal,group:space,group:pawns2")
+    ap.add_argument("--cand", default="closed:mix,closed:cnt,closed:ram,closed:open,cand,siberia,over,group:pbish,group:pminor,group:prook,group:pqueen,group:imbal,group:space,group:pawns2")
     ap.add_argument("--pieces", default="NR", help="pieces of the closedness candidates (letters of NBRQ)")
     ap.add_argument("--val", type=float, default=0.2); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--max-n", type=int, default=0, help="at most this many positions (whole games, seeded; 0 = all)")
@@ -483,7 +477,7 @@ def main():
         results["group:" + g] = run(f"group {g}", Q, ctrl,
                                     lambda w, names_g=names_g: [print(f"    {nm:26s} mg {w[i]:7.1f}  eg {w[len(names_g) + i]:7.1f}") for i, nm in enumerate(names_g) if i < 40])
     if "all" in wanted:
-        M1, C1 = closed_features(B, "eth", letters); Q = d.X[:, term_cols(CONTROL_CAND)].astype(np.float32).tocsr()
+        M1, C1 = closed_features(B, "mix", letters); Q = d.X[:, term_cols(CONTROL_CAND)].astype(np.float32).tocsr()
         allg = [t for g in CANDIDATE_GROUPS for t in GROUPS[g]]; G = d.X[:, term_cols(allg)].astype(np.float32).tocsr()
         T = d.X[:, term_cols(CONTROL_THREAT)].astype(np.float32).tocsr()
         M = sp.hstack([M1, cand_features(B), siberia_features(B), over_features(B), G]).tocsr(); ctrl = sp.hstack([C1, Q, T]).tocsr()

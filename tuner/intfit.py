@@ -1,8 +1,8 @@
-"""Integer search for the constants that tune.py cannot fit (fit_init.py, fit_scale.py).
+"""Integer search for the constants that tune.py cannot fit (fit_init.py, fit_scale.py, fit_special.py).
 
 Coordinate descent alone stops on a ridge: when two constants act against each other (a value per pawn and a constant bias), every single step
-makes the loss worse although a step of both improves it.  search() alternates it with Levenberg-Marquardt steps, which move all constants
-together: the derivatives of the residuals are central differences of the engine's integer arithmetic."""
+makes the loss worse although a step of both improves it.  search() alternates it with Levenberg-Marquardt steps of all constants together; the
+derivatives of the residuals are central differences of the integer arithmetic."""
 import numpy as np
 
 

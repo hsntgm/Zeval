@@ -1,8 +1,8 @@
 """EV_KS2 (king safety core of src/eval.asm): an independent python-chess implementation of every value the engine computes.
 
-Used by tests/t_ks2.py (compares each value with the engine's KS2VERIFY dump) and by model.py (the score EV_KS2 adds: a fixed offset per
-position, outside the linear model).  The KS2_* constants are the defaults of src/eval.asm; set_constants() takes the values of a build
-with -DKS2_xxx=n.  Values of reference() (attacker A, defender D): see tests/t_ks2.py.
+tests/t_ks2.py compares each value with the engine (test build KS2VERIFY), model.py adds the score as a fixed offset, fit_ks2.py fits the
+constants.  KS2_* are the defaults of src/eval.asm; set_constants() takes the values of a build with -DKS2_xxx=n.  The shelter tables are
+copies of ks2_shelt and ks2_storm (storm with the other sign).  The values of reference() (attacker A, defender D) are listed in tests/t_ks2.py.
 """
 import os, re
 import chess
@@ -28,7 +28,7 @@ def constants(defines):
     K["FA2SH"] = int(re.search(r"imul eax, eax, KS2_FA2\n\s+sar eax, (\d)", src).group(1))
     return K
 
-K = constants([])                                   # tests/t_ks2.py --define replaces it (set_constants)
+K = constants([])                                   # set_constants replaces it
 FLANK = [0x0707070707070707, 0x0F0F0F0F0F0F0F0F, 0x0F0F0F0F0F0F0F0F, 0x3C3C3C3C3C3C3C3C,
          0x3C3C3C3C3C3C3C3C, 0xF0F0F0F0F0F0F0F0, 0xF0F0F0F0F0F0F0F0, 0xE0E0E0E0E0E0E0E0]
 FULL = (1 << 64) - 1

@@ -26,7 +26,7 @@ def loss(e, ph, stm, y):
 
 
 def change(a, b, game, seed=1, n=400):
-    """mean of b - a in per cent of the mean of a, and its 95 % interval (games resampled)"""
+    """mean of b - a and its 95 % interval (games resampled)"""
     _, i = np.unique(game, return_inverse=True); d, c = np.bincount(i, b - a), np.bincount(i); w = np.random.default_rng(seed).poisson(1, (n, len(c)))
     return d.sum() / c.sum(), np.percentile((w @ d) / (w @ c), [2.5, 97.5])
 
@@ -42,7 +42,8 @@ def main():
         print(f"\n{spec}: {m.sum()} positions, {len(np.unique(game))} games")
         for name, y in (("label", d.y[m].astype(float)), ("result", d.result[m])):
             k = ~np.isnan(y)
-            if k.sum() < 1000 or (name == "result" and np.array_equal(y, d.y[m])): continue
+            if name == "result" and np.array_equal(y[k], d.y[m][k]): continue               # the labels are the results
+            if k.sum() < 1000: print(f"  {name}: {k.sum()} positions, at least 1000 are needed"); continue
             floor = -(xlogy(y[k], y[k]) + xlogy(1 - y[k], 1 - y[k])).mean(); base = None
             for e, v in zip(a.engines, E):
                 l = loss(v[k], ph[k], stm[k], y[k]); s = f"  {name:6s} {os.path.basename(e):24s} loss {l.mean() - floor:.6f}  mean|eval| {np.abs(v).mean():6.1f}"

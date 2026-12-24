@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
-"""Write tuned parameters (tune.py's params.json) into the engine source src/eval.asm:  the pst_mg / pst_eg tables, the evp table (terms of
-the full evaluation), the ppv table (the pawn-pair values of EV_PPAIRS) and the BP_MG / BP_EG / TEMPO defaults.  The material tables (matmg / mateg) are NOT touched: tune.py optimises
-"pst + material" and returns pst = merged - material.
+"""Write the tables of a params.json (tune.py) into src/eval.asm: pst_mg / pst_eg, evp, ppv and the defaults of BP_MG, BP_EG and TEMPO.
+Material stays; the tuned piece-square values are written minus the material.
 
-usage:  python3 tuner/apply_params.py params.json                  patch src/eval.asm IN PLACE (the original is saved as tuner/eval.asm.orig)
-        python3 tuner/apply_params.py params.json --out-dir X      write X/eval.asm instead, src/ stays untouched
-        python3 tuner/apply_params.py --revert                     put the saved original back
-        --force                                                    apply although the safety gate refuses (see below)
-SAFETY GATE: params.json is refused (nothing is written) unless
-  * it carries the asm baseline written by tune.py (loss.asm_val; a params.json of an older tuner has none),
-  * the validation loss of its ROUNDED tables is not worse than the loss of the asm tables as given (so a collapsed / all-zero / over-fitted
-    result - e.g. --from-zero on too little data - cannot be applied by accident), and
-  * the mean |eval| did not collapse or explode (tuned / asm within 0.5 .. 2.0), and
-  * no table entry is larger than 3000 cp (a parameter that the data does not determine, in a tune without a prior).
-The gate only protects against broken output; whether a tuned eval is BETTER is decided by the SPRT alone.
-Afterwards: rebuild (build/build.bat on Windows, sh build/build.sh on Linux) and run  python3 tuner/check_eval.py --engine <new exe>
-(the written tables are read back from the file and compared with the intended values first).
-Backup: an in-place patch saves the source as tuner/eval.asm.orig unless the source is exactly the file that the last in-place patch wrote
-(its SHA-256 is kept in tuner/eval.asm.orig.written): applying a second params.json on top of the first keeps the original, while a source
-that changed since (edited, updated by git) becomes the new original.  --revert restores the saved original."""
+usage: python3 tuner/apply_params.py params.json [--force]         patch src/eval.asm (the original is saved as tuner/eval.asm.orig)
+       python3 tuner/apply_params.py params.json --out-dir DIR     write DIR/eval.asm, src/ stays as it is
+       python3 tuner/apply_params.py --revert                      restore the saved original
+Refused unless --force is given:
+  * a file without the loss of the start tables,
+  * rounded tables with a higher validation loss than the start tables,
+  * a mean |eval| outside 0.5 .. 2 times that of the start tables,
+  * a table entry beyond 3000 cp (a value that the data does not determine).
+The gate stops broken output; whether the tables play better is for a match to say.  The written tables are read back and compared.
+The original is saved again only when the source is not the file that the last patch wrote (its SHA-256: tuner/eval.asm.orig.written)."""
 import argparse, hashlib, json, os, re, shutil, sys, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,8 +52,9 @@ def patch(src, tab, note):
     anchor = "; piece-square tables: rank 8 first"
     if anchor not in new:
         raise SystemExit("the comment line in front of pst_mg was not found (is this an eval.asm with the expected layout?)")
-    new = new.replace(anchor, note + "\n" + anchor, 1) if note not in new else new
-    return new
+    # one note only: the one of an earlier tune does not describe these tables
+    new = re.sub(r"(?m)^; \(tuned by tuner/tune\.py: .*\n(?=(?:; \(tuned by tuner/tune\.py: .*\n)*" + re.escape(anchor) + ")", "", new)
+    return new.replace(anchor, note + "\n" + anchor, 1) if note + "\n" + anchor not in new else new
 
 
 VMAX = 3000                     # cp; the largest entry of a sane table is a few hundred (the engine stores int16)
@@ -71,7 +65,7 @@ def gate(P, tab):
     why = []
     L = P.get("loss", {})
     if "asm_val" not in L or "rounded_val" not in L:
-        why.append("no baseline in this params.json (written by an older tune.py): cannot tell whether it beats the asm tables - re-run tune.py")
+        why.append("no baseline in this params.json cannot tell whether it beats the asm tables")
     elif L["rounded_val"] > L["asm_val"] + 1e-9:
         why.append(f"validation loss of the rounded tables {L['rounded_val']:.6f} is WORSE than that of the asm tables {L['asm_val']:.6f}")
     m = P.get("mean_abs_eval")
@@ -107,7 +101,8 @@ def main():
     tab = {k: (np.array(v, np.int64) if isinstance(v, list) else int(v)) for k, v in P["tables"].items()}
     if "evp_mg" not in tab:
         raise SystemExit(f"{a.params} has no evp tables: it was written by a tuner for an older evaluation - re-extract the data and re-tune")
-    assert tab["pst_mg"].size == 384 and tab["pst_eg"].size == 384 and tab["evp_mg"].size == model.EV_N and tab["evp_eg"].size == model.EV_N
+    if not (tab["pst_mg"].size == tab["pst_eg"].size == 384 and tab["evp_mg"].size == tab["evp_eg"].size == model.EV_N):
+        raise SystemExit(f"{a.params} was made for another set of terms ({tab['evp_mg'].size} instead of {model.EV_N}): extract the data again and tune again")
     # pawns never stand on ranks 1 and 8 (table rows 0 .. 7 and 56 .. 63): those entries are never read.  No position trains them, so
     # they keep their start value and only --norm-scale moves them (the factor applied to pst + material); they are written as 0.
     for k in ("pst_mg", "pst_eg"):
@@ -129,6 +124,10 @@ def main():
         print(f"apply_params: note: mean |eval| of the tuned tables is {m['tuned'] / m['asm']:.3f} x that of the asm tables.  The search margins (RFP, futility, razor, NMP, delta; SPSA T0..T19, T58) "
               f"are tuned for the old scale: such a shift alone costs Elo and hides the gain of the tuning in an SPRT.  "
               f"Run tune.py with --norm-scale asm (or re-tune the margins with SPSA) before measuring.")
+    if P.get("switches", model.cfg_text()) != model.cfg_text():
+        was = dict(x.split("=") for x in P["switches"].split(", "))
+        print("apply_params: note: tuned for a build with other switches than the defaults of the source: "
+              + ", ".join(f"-D{n}={was[n]}" for n in model.FLAG_BITS if was.get(n) != str(model.CFG[n])))
     src = open(a.src).read()
     note = (f"; (tuned by tuner/tune.py: {time.strftime('%Y-%m-%d')}, {P['positions_train'] + P['positions_val']} positions, K {P['K']:.3f}, prior {P['prior']:g}, free '{P['free']}';"
             f" the tables below are pst = tuned(pst + material) - material, BP {tab['bp_mg']}/{tab['bp_eg']}, tempo {tab['tempo']})")

@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Fit the EV_ENDG2 constants (EG2_* of src/eval.asm: KQ-KR, KR-KB, KR-KN without pawns) to Syzygy WDL verdicts.
+"""Fit the constants of EV_ENDG2 (EG2_* of src/eval.asm: KQ-KR, KR-KB, KR-KN without pawns) to Syzygy WDL verdicts.
 
-Random quiet positions of each class (tuner/fit_scale.py tb_positions, the same seed scheme) are labelled by the tablebase (win 1, draw 0.5;
-cursed wins / blessed losses count as draws) and the constants are moved by coordinate descent over integers to minimise the tuner's loss
-mean (label - sigmoid(K * eval / 400))^2 with eval = model.special_eval (White's view).
-usage: fit_special.py --tb DIR [--n 4000] [--k K] [--seed 1] [--out x.json]      Needs numpy, python-chess."""
-import argparse, json, os, sys
+--n random quiet positions per class, win 1, draw 0.5 (also cursed wins and blessed losses).  Loss: that of tune.py; search: intfit.py.
+usage: python3 tuner/fit_special.py --tb DIR [--n 4000] [--k K] [--seed 1] [--out special.json]        Needs numpy and python-chess."""
+import argparse, json, math, os, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model  # noqa: E402
+import model, intfit  # noqa: E402
 from fit_scale import tb_positions  # noqa: E402
 
 LIMITS = {"EG2_QR": (0, 3000), "EG2_QEDGE": (0, 100), "EG2_QCLOSE": (0, 100), "EG2_RB": (0, 400), "EG2_RN": (0, 400), "EG2_REDGE": (0, 60),
@@ -41,35 +39,19 @@ def main():
                                                   for c in ("qr", "rb", "rn")), flush=True)
     y = np.array([r[6] for r in rows])
 
-    def loss(c, cls=None):
-        e = []
-        for (k, sk, wk, kn, sw, wtm, _) in rows:
-            v = model.spec2_value(k, sk, wk, kn, c)
-            e.append((v if sw else -v) + (tempo if wtm else -tempo))
-        p = 1 / (1 + np.exp(-a.k * np.array(e, dtype=float) / 400))
-        d = (y - p) ** 2
-        if cls:
-            m = np.array([r[0] == cls for r in rows]); return float(d[m].mean())
-        return float(d.mean())
-    c0 = model.eg2_consts(); c = dict(c0); best = loss(c)
-    print(f"start  {best:.6f}  " + "  ".join(f"{k} {loss(c, k):.6f}" for k in ("qr", "rb", "rn")), flush=True)
-    for rnd in range(30):
-        changed = False
-        for name in model.EG2_NAMES:
-            lo, hi = LIMITS[name]
-            for step in (64, 16, 4, 1):
-                while True:
-                    imp = False
-                    for d in (step, -step):
-                        v = c[name] + d
-                        if not lo <= v <= hi: continue
-                        tr = dict(c); tr[name] = v; l = loss(tr)
-                        if l < best - 1e-10:
-                            best, c, imp, changed = l, tr, True, True; break
-                    if not imp: break
-        print(f"round {rnd + 1}: {best:.6f}  " + " ".join(f"{k[4:]}={v}" for k, v in c.items()), flush=True)
-        if not changed: break
-    print(f"fitted {best:.6f}  " + "  ".join(f"{k} {loss(c, k):.6f}" for k in ("qr", "rb", "rn")))
+    cls = np.array([r[0] for r in rows])
+
+    def resid(c):
+        """label - prediction per position"""
+        e = np.array([(v if sw else -v) + (tempo if wtm else -tempo) for k, sk, wk, kn, sw, wtm, _ in rows for v in [model.spec2_value(k, sk, wk, kn, c)]], float)
+        return y - 1 / (1 + np.exp(-a.k * e / 400))
+
+    def show(tag, _l, c):
+        d = resid(c) ** 2
+        print(f"{tag:20s} {d.mean():.6f}  " + "  ".join(f"{k} {d[cls == k].mean():.6f}" for k in ("qr", "rb", "rn") if (cls == k).any()) + "  "
+              + " ".join(f"{k[4:]}={v}" for k, v in c.items()), flush=True)
+    c0 = model.eg2_consts(); show("start", 0, c0)
+    _, c = intfit.search(lambda c: resid(c) / math.sqrt(len(y)), c0, model.EG2_NAMES, LIMITS, (64, 16, 4, 1), log=show)
     if a.out:
         with open(a.out, "w") as fh: json.dump(c, fh, indent=1)
 

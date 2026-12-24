@@ -46,8 +46,7 @@ def games_positions(n, seed):
 
 
 def _model_eval(fen, t):
-    """the model's value of a position as tuner/check_eval.py compares it: the linear model, or model.special_eval for the positions of the
-    non-linear special evaluation (KQ-KR, KR-KB, bare king ...; model.int_eval gives None there)"""
+    """the model's value of a position, special evaluations included, as check_eval.py compares it"""
     e = model.int_eval(fen, t)
     return model.special_eval(fen, t) if e is None else e
 
@@ -55,7 +54,7 @@ def _model_eval(fen, t):
 def t_model(engine):
     import check_eval
     c = check_eval.engine_cfg(engine)
-    if c is not None: model.set_cfg(c)                              # the switches of the engine build (EV_PAIRS of a -D build)
+    if c is not None: model.set_cfg(c)                              # the switches of the engine build
     t = model.load_tables()
     fens = check_eval.positions(1500, 11)
     ev = check_eval.engine_evals(engine, fens)
@@ -147,11 +146,8 @@ def t_recovery(n, workdir):
     check(r.returncode == 0, "recovery: extract.py ran on a synthetic EPD file")
     d = tune.load(npz, np.float64)
     train, val = tune.split(d, 0.1, 1)
-    # tune.py fits K once on the START eval and keeps it fixed (that keeps the engine's cp scale).  Here the labels come from another eval
-    # (the planted truth) with K = Ktrue; a K fitted on the start eval comes out smaller (about 1.75 against 2.0: the start eval explains the
-    # labels worse), and the optimiser then makes up for it by stretching the whole eval by about 15 %, far more than the planted changes of a
-    # few cp: the loss gap still closes, but the recovered changes no longer point at the planted ones.  The experiment therefore runs at the
-    # K the labels were made with; the K fit itself is checked on the true eval below (it must find Ktrue again).
+    # K of the labels, not the K that tune.py would fit on the start eval: that one is smaller here (the start eval explains the labels worse), and the
+    # optimiser would stretch the whole eval to make up for it, which hides the planted changes.  fit_k itself is checked on the true eval below.
     K = Ktrue
     free = model.group_mask("all")
     class A: pass
@@ -196,7 +192,7 @@ def t_apply(build, workdir, params_json):
         return
     P = json.load(open(params_json))
     tab = {k: (np.array(v, np.int64) if isinstance(v, list) else int(v)) for k, v in P["tables"].items()}
-    pk = os.path.join(workdir, "pkg"); shutil.copytree(PKG, pk, ignore=shutil.ignore_patterns("dist", "*.exe", "tuner", "candidates", "testbuild", "spike", ".git"))
+    pk = os.path.join(workdir, "pkg"); shutil.copytree(PKG, pk, ignore=shutil.ignore_patterns("dist", "*.exe", "tuner", "candidates", "testbuild", ".git"))
     pd = os.path.join(pk, "src", "eval.asm")
     patched = apply_params.patch(open(pd).read(), tab, "; test")
     open(pd, "w").write(patched)

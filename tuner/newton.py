@@ -1,10 +1,10 @@
 """Second-order minimiser of the tuner's loss, shared by tune.py (--optimizer newton) and fit_ks2.py; rounding to integers (round_plane).
 
 The loss  f(x) = mean (target - sigmoid(K * s(x) / 400))^2 + penalty  has the Gauss-Newton matrix  H = J' diag(h) J + penalty,
-h = 2 (p (1 - p))^2 (K / 400)^2 / n,  with J = d s / d x, one row per position.  The parameters differ by a factor of 10^5 in how often they
-occur, so H is badly conditioned: a first-order method and L-BFGS from a unit matrix need hundreds to thousands of passes over the data.
-Here H is built once from a sample of the positions, factorised, and used as the start matrix of an L-BFGS iteration with the exact gradient
-of all positions: five to ten passes to the same minimum.  The sample only shapes the steps; it does not move the minimum."""
+h = 2 (p (1 - p))^2 (K / 400)^2 / n,  with J = d s / d x, one row per position.  Some parameters occur 10^5 times
+as often as others, so H is badly conditioned and first-order methods need very many passes.  Here H is built from a sample of the positions
+and is the start matrix of an L-BFGS iteration with the exact gradient of all positions: five to ten passes.  The sample shapes the steps, not
+the minimum."""
 import numpy as np
 import scipy.linalg as sl
 import scipy.sparse as sp
@@ -61,10 +61,9 @@ def minimize(fg, hess, x0, maxiter=60, tol=1e-12, log=None, rebuild=()):
 
 
 def round_plane(x, H, sweeps=50):
-    """integers z near x with a small  (z - x)' H (z - x),  H = the matrix of the loss at its minimum x.  Rounding each value alone ignores that the
-    errors of values with large counts add up; here the values are fixed one after the other, the most sensitive one first, and each next one is
-    rounded around the point that makes up best for the errors made so far (nearest plane).  Then single steps of +-1 while one of them helps.
-    Never worse in this measure than rounding each value alone.  Returns z"""
+    """integers z near x with a small  (z - x)' H (z - x),  H = the matrix of the loss at its minimum x.  The most sensitive value is rounded first,
+    each next one around the point that makes up best for the errors so far (nearest plane); then single steps of +-1 while one helps.  Never
+    worse in this measure than rounding each value alone"""
     n = len(x); H = H.copy(); H[np.diag_indices(n)] += 1e-9 * np.mean(np.diag(H)) + 1e-300
     o = np.argsort(np.diag(H), kind="stable")                    # the last one is fixed first
     R = sl.cholesky(H[np.ix_(o, o)], lower=False); y = x[o]; e = np.zeros(n)

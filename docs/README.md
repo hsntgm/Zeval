@@ -527,7 +527,7 @@ The other numbers are not evaluation switches:
   times as far: +5.0 ± 9.6 (2000).
 - **E33** is the retune of all tables with `EV_PAIRS=1`, the pair table as a fixed offset, on 4.35 million positions (own games, external sets and the
   pair corpus with soft labels): +20.6 ± 9.8 against the pair build with the old tables (1810 games, 10+0.1). The explicit threat terms had counted
-  what the pair table already holds (`tuner/README.md`, section "Piece-pair values"). E34 replaces these tables.
+  what the pair table already holds. E34 replaces these tables.
 - **E34** is the retune of all tables with `EV_PPAIRS=1` (the pawn-pair values a term of the tune, from 0) and `EV_PAIRS=1`, on the same positions
   (K 2.876, prior 100, `--norm-scale asm`). Bishop pair 17 / 69, tempo 17. SPRT: see E34 above. The tables are tuned for both switches on.
 
@@ -580,6 +580,9 @@ These are not tuned by `tuner/tune.py`:
 - **Keep the eval scale.** Every retune or new term is scaled to the mean |eval| of the default (`tune.py --norm-scale asm`,
   or `EV_OSCALE`) before it is measured. A ±10 % eval scale costs about 30 Elo by itself, because the search margins are
   tuned for one scale.
+- **A lower loss is not Elo.** On one external set (1.0 and 1.2 million positions, prior 100, `--norm-scale asm`) a refit of all tables lowered the
+  held-out loss and lost at 15,000 nodes a move: 0.00058 and −37.0 ± 17.1 Elo (1000 games) after E34; 0.00066 and −40.1 ± 17.3 (1000) with
+  `EV_KZONE`; half of that change 0.00054 and −13.6 ± 11.6 (2000). A refit to labels from another evaluation: 0.00035 and −29.3 ± 16.6 (1000).
 - **Disabled code stays.** A rejected switch stays in the source with its tuned values, so that its candidate is the tested
   build.
 - **Making a switch the default.** Change its default in the header, rebuild, run `tests/t_eval.py` and

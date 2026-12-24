@@ -1,31 +1,25 @@
-"""The engine's evaluation as a LINEAR model (the form a Texel-style logistic-regression tuner needs).
+"""The evaluation as a linear model, and a bit-exact integer copy of it.  A second implementation on purpose: check_eval.py compares it with the engine.
 
-Engine eval (src/eval.asm), seen from White:
-    mg   = sum over pieces  +-(pst_mg[piece, sq] + matmg[piece])   + BP_MG * (white has >= 2 bishops) - BP_MG * (black ...)
-           + sum over the terms of the full evaluation  (count of the feature for White - count for Black) * evp_mg[term]
-    eg   = the same with pst_eg / mateg / BP_EG / evp_eg
-    ph   = min(phase, 24),   phase = sum(N 1, B 1, R 2, Q 4) over both colours
-    sf   = endgame scale factor 0..64 of the position (64 = unscaled; it depends on the position only, never on a parameter)
-    e    = trunc( (64 * mg * ph + sf * eg * (24 - ph)) / 1536 )      (truncation towards zero)
-    eval(side to move) = (e  if White to move  else  -e) + TEMPO
+White's view:
+    mg, eg = material + PST + bishop pair + the terms of the full evaluation, each (count for White - count for Black) * value
+             + fixed offsets of the position: EV_KS2, EV_PAIRS, EV_KZONE
+    ph     = min(phase, 24),  phase = sum over both colours of N 1, B 1, R 2, Q 4
+    sf     = endgame scale factor 0..64 of the side that eg favours (64 = unscaled)
+    f      = sf + (64 - sf) * ph // 24 with EV_SCMG, else 64
+    e      = trunc((f * mg * ph + sf * eg * (24 - ph)) / 1536)
+    eval   = (e if White is to move else -e) + TEMPO
 
-so the score of a position is  X . w  with
-    X = per-parameter counts (white - black), one row per position,
-    w = NF parameters x (mg, eg):  6 piece types x 64 squares (material is MERGED into the PST: pst + mat, exactly like the engine's
-        mgt / egt tables, so there is no material-vs-PST redundancy for the optimiser), the bishop pair, and the EV_N terms of the full
-        evaluation (layout TERMS below = evp in src/eval.asm),
-    and one extra scalar: tempo (not tapered, sign = side to move).
-A black piece on table square k is a white-table entry at k ^ 56 with coefficient -1 (the engine mirrors the rank); the black side of the
-full evaluation is computed on the vertically mirrored board, exactly as the engine does.  The last term, ppairs (EV_PPAIRS), lives in the
-table ppv of src/eval.asm, not in evp (see EVP_TAB).
+Parameters: NF values, each mg and eg, and the tempo.
+    0..383    6 piece types x 64 squares, rank 8 first, material included (pst + mat).  A black piece on square k counts -1 at k ^ 56
+    384       bishop pair
+    385..     TERMS: the table evp of src/eval.asm, then ppairs (EV_PPAIRS), which has its own table ppv
+The terms of Black are counted on the mirrored board.
 
-The evaluation switches of the build (src/eval.asm, bit mask EV_CFG, console command "evalcfg") decide which terms exist: CFG below, read from the
-defaults in src/eval.asm, changed with set_cfg() / set_switches().  Positions that a non-linear special evaluation handles (special = True) are not part
-of the linear model: int_eval returns None for them and extract.py leaves them out.
+CFG holds the evaluation switches (bits: EV_CFG in src/eval.asm, console command evalcfg).  It starts with the defaults of the source; set_cfg()
+and set_switches() change it.  A position of a special evaluation (EV_ENDG, EV_ENDG2) is outside the linear model: int_eval gives None, extract.py
+leaves it out, special_eval has its value.
 
-Pure python + numpy (no engine, no python-chess).  This is a second, independent implementation of the evaluation on purpose: check_eval.py compares two
-implementations; a feature dump from the engine itself would only compare the engine with itself.
-"""
+Needs numpy; with EV_KS2 also python-chess (ks2.py)."""
 import os, re
 from collections import namedtuple
 import numpy as np
@@ -95,14 +89,14 @@ TERM_GROUPS = {"mob": ["mob_n", "mob_b", "mob_r", "mob_q"],
 FLAG_BITS = ["EVAL_FULL", "EV_TUNEMODE", "EV_ENDG", "EV_SCALE", "EV_LAZY", "EV_THRMIN", "EV_THRHANG", "EV_THRPAWN", "EV_THRRESTR", "EV_THRQUEEN",
              "EV_PINS", "EV_KDANGER", "EV_PASSED2", "EV_PAWNS2", "EV_SHELTER", "EV_PBISH", "EV_PMINOR", "EV_PROOK", "EV_PQUEEN", "EV_IMBAL",
              "EV_SPACE", "EV_INIT", "EV_GRAIN", "EV_SCALE6", "EV_SCALE2", "EV_ENDG2", "EV_KLINES", "EV_SCMG",
-             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS", "EV_PPAIRS", "EV_KZONE"]                           # bit i of EV_CFG = FLAG_BITS[i]; EV_KS2 is not in the linear model
+             "EV_KS2", "EV_SCTIE", "EV_ENDG3", "EV_PAIRS", "EV_PPAIRS", "EV_KZONE"]                           # bit i of EV_CFG = FLAG_BITS[i]
 CFG = {}
 
 
-def load_cfg(asm=ASM):
+def load_cfg(asm=None):
     """the default switch values (%ifndef NAME / %define NAME value) of src/eval.asm and of the other source parts that define one (EV_PAIRS
     and EV_KZONE live in src/p1_data.asm).  The default build (magic bitboards) is assumed: p1_data.asm forces them to 0 for BB = 0"""
-    src = open(asm).read()
+    asm = asm or ASM; src = open(asm).read()
     d1 = os.path.join(os.path.dirname(os.path.abspath(asm)), "p1_data.asm")
     if os.path.exists(d1):
         src += "\n" + open(d1).read()
@@ -123,10 +117,10 @@ def load_cfg(asm=ASM):
 _DEFINES = {}
 
 
-def asm_defines(asm=ASM):
+def asm_defines(asm=None):
     """every "%define NAME n" of src/eval.asm with an integer value, the first one of each name; the file is read again only when its
     size or time stamp changes (the scale, special-endgame and EV_ENDG3 constants are read for every position)"""
-    st = os.stat(asm)
+    asm = asm or ASM; st = os.stat(asm)
     key = (st.st_mtime_ns, st.st_size)
     c = _DEFINES.get(asm)
     if c is None or c[0] != key:
@@ -137,17 +131,33 @@ def asm_defines(asm=ASM):
     return c[1]
 
 
-def asm_define(name, default, asm=ASM):
+def asm_define(name, default):
     """value of "%define NAME n" in src/eval.asm (the first one)"""
-    return asm_defines(asm).get(name, default)
+    return asm_defines().get(name, default)
 
 
-EV_LAZYT = asm_define("EV_LAZYT", 1000)
-EV_LAZYT2 = asm_define("EV_LAZYT2", 700)
-EV_SPACENPM = asm_define("EV_SPACENPM", 40)
-EV_GRAINS = asm_define("EV_GRAINS", 8)
-IN = {n: asm_define(n, d) for n, d in (("IN_PASSED", 4), ("IN_PAWNS", 6), ("IN_OUTFL", 4), ("IN_BOTH", 10), ("IN_INFIL", 12), ("IN_NONPM", 25),
-                                       ("IN_UNWIN", 21), ("IN_BIAS", 53), ("IN_MGADD", 24))}
+def load_constants():
+    """the module constants that are read from src/eval.asm once"""
+    global EV_LAZYT, EV_LAZYT2, EV_SPACENPM, EV_GRAINS, IN, KD
+    EV_LAZYT = asm_define("EV_LAZYT", 1000)
+    EV_LAZYT2 = asm_define("EV_LAZYT2", 700)
+    EV_SPACENPM = asm_define("EV_SPACENPM", 40)
+    EV_GRAINS = asm_define("EV_GRAINS", 8)
+    IN = {n: asm_define(n, d) for n, d in (("IN_PASSED", 4), ("IN_PAWNS", 6), ("IN_OUTFL", 4), ("IN_BOTH", 10), ("IN_INFIL", 12), ("IN_NONPM", 25),
+                                           ("IN_UNWIN", 21), ("IN_BIAS", 53), ("IN_MGADD", 24))}
+    KD = {n: asm_define(n, d) for n, d in (("KD_WEAK", 2), ("KD_QCHK", 6), ("KD_RCHK", 5), ("KD_BCHK", 3), ("KD_NCHK", 4), ("KD_UNSAFE", 1),
+                                           ("KD_PIN", 2), ("KD_KNDEF", 3))}
+
+
+load_constants()
+
+
+def use_asm(path):
+    """read everything (tables, constants, fixed tables) from another eval.asm"""
+    global ASM, _TABLES, _PF, _KZ
+    import ks2
+    ASM = ks2.SRC = path; _TABLES = _PF = _KZ = None
+    load_constants(); ks2.set_constants([])
 
 
 def sgn(x):
@@ -169,16 +179,14 @@ def initiative(mg, eg, aux):
     u = sgn(mg) * min(max(c + IN["IN_MGADD"], -abs(mg)), 0)
     v = sgn(eg) * max(c, -abs(eg))
     return mg + u, eg + v
+
+
 CENTER = 0x0000001818000000
 SPACE_MASK = 0x000000003C3C3C00
 
 
 def adjf(x):
     return (((x & NOT_H) << 1) | ((x & NOT_A) >> 1)) & M64
-
-
-KD = {n: asm_define(n, d) for n, d in (("KD_WEAK", 2), ("KD_QCHK", 6), ("KD_RCHK", 5), ("KD_BCHK", 3), ("KD_NCHK", 4), ("KD_UNSAFE", 1),
-                                     ("KD_PIN", 2), ("KD_KNDEF", 3))}
 
 
 def passb_on():
@@ -251,8 +259,8 @@ def term_range(name):
 
 
 def group_mask(free):
-    """free = comma list of: all, pst (all six piece tables), p n b r q k, bp, tempo, full (every term of the full evaluation),
-    mob, pawns, passed, rooks, king, pieces, or a single term name (see TERMS)  ->  boolean mask over the flat parameter vector"""
+    """boolean mask over the flat parameter vector; free = comma list of: all, pst (all six piece tables), p n b r q k, bp, tempo, a group of
+    TERM_GROUPS (full = every term), a term of TERMS"""
     m = np.zeros(NPAR, bool)
     def tapered(lo, hi):
         m[lo:hi] = True; m[NF + lo:NF + hi] = True
@@ -302,9 +310,9 @@ def _block(src, label, nxt, op="dw"):
     return vals
 
 
-def load_tables(asm=ASM):
+def load_tables(asm=None):
     """parse pst_mg / pst_eg / matmg / mateg / evp and the BP_MG / BP_EG / TEMPO defaults from src/eval.asm"""
-    src = open(asm).read()
+    src = open(asm or ASM).read()
     pst_mg = np.array(_block(src, "pst_mg", "pst_eg"), np.int64)
     pst_eg = np.array(_block(src, "pst_eg", "evp"), np.int64)
     assert pst_mg.size == NPST and pst_eg.size == NPST, (pst_mg.size, pst_eg.size)
@@ -347,7 +355,7 @@ def unflat(v):
     return np.stack([v[:NF], v[NF:2 * NF]], 1), v[TEMPO_IDX]
 
 
-def initial_flat(asm=ASM):
+def initial_flat(asm=None):
     t = load_tables(asm)
     return flat(merged_from_tables(t), t["tempo"]), t
 
@@ -1235,12 +1243,13 @@ def asm_tables():
 
 
 # ------------------------------------------------------------------------------------------------ FEN -> features
-Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2 po", defaults=[(0, 0)])   # po = the EV_PAIRS + EV_KZONE offset (mg, eg), White view
+Features = namedtuple("Features", "cols vals phase wtm npieces sf special passb aux ks2 po", defaults=[(0, 0)])   # po = EV_PAIRS + EV_KZONE (mg, eg), White's view
 
 
 def fen_features(fen):
-    """Features of one FEN (the first two fields are read): cols/vals = non-zero (white - black) counts over the NF tapered parameters, phase,
-    white to move, number of pieces, endgame scale factor sf (0..64), special (a non-linear special evaluation applies: not part of the model)"""
+    """Features of one FEN (placement, side to move and castling rights are read): cols / vals = the non-zero counts (White - Black) over the NF
+    parameters; phase; wtm; npieces; sf with the tables of src/eval.asm; special = a special evaluation applies; passb = the counts of the second
+    pass; aux = inputs of the non-linear parts; ks2, po = the fixed offsets"""
     f = fen.split()
     placement = f[0]
     cs = f[2] if len(f) > 2 else "-"
@@ -1365,9 +1374,8 @@ def mob_sums(mobf, t):
 
 
 def ks2_offset(fen, mob):
-    """EV_KS2: the score it adds (ks2.py), White's view, (mg first pass, eg first pass, mg second pass, eg second pass).  Not linear: a fixed
-    offset per position.  mob = the mg mobility sums of White and Black (mob_sums).  The feature sets carry the offset of the tables of
-    src/eval.asm (it does not follow the mobility values while they are tuned); int_eval recomputes it for other tables."""
+    """EV_KS2: the score it adds (ks2.py), White's view: mg and eg of the first pass, mg and eg of the second.  mob = the mg mobility sums of White
+    and Black (mob_sums).  A feature set holds the offset for the tables of src/eval.asm; int_eval computes it again for other tables"""
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
@@ -1383,14 +1391,14 @@ def ks2_offset(fen, mob):
 _PF = None
 
 
-def pairs_pf(asm=ASM):
+def pairs_pf():
     """pairs_pf of src/eval.asm (EV_PAIRS): numpy int array [kind][type a][type b][bucket 0..119][mg, eg]"""
     global _PF
     if _PF is None:
-        src = open(asm).read()
+        src = open(ASM).read()
         m = re.search(r";;PAIRS-BEGIN.*?;;PAIRS-END", src, re.S)
         if not m:
-            raise SystemExit("EV_PAIRS: no pairs_pf block in " + asm)
+            raise SystemExit("EV_PAIRS: no pairs_pf block in " + ASM)
         v = [int(x) for line in re.findall(r"^\s*dw\s+([-\d,]+)", m.group(0), re.M) for x in line.split(",")]
         if len(v) != 2 * 6 * 6 * 120 * 2:
             raise SystemExit(f"EV_PAIRS: pairs_pf has {len(v)} values")
@@ -1413,9 +1421,8 @@ def _pair_pieces(fen):
 
 
 def pair_offset_ref(fen):
-    """EV_PAIRS: (mg, eg) White's view the engine keeps in mgsc / egsc besides material and PST.  Written from the definition (ordered pairs of
-    pieces, tools/gen_pairs.py), not from the engine's lookup table: the check of init_pairs and pair_sum in src/p2_core.asm.  Not linear in the
-    tuned parameters: a fixed offset.  Plain loops: the reference of pair_offset"""
+    """EV_PAIRS: its share (mg, eg) of mgsc / egsc, White's view, in plain loops over the ordered pairs of pieces (definition: tools/gen_pairs.py).
+    The reference of pair_offset"""
     pf = pairs_pf()
     pcs = _pair_pieces(fen)
     mg = eg = 0
@@ -1431,7 +1438,7 @@ def pair_offset_ref(fen):
 
 
 def pair_offset(fen):
-    """pair_offset_ref with numpy (about 30 us instead of milliseconds per position): the same sum over the ordered pairs i != j"""
+    """pair_offset_ref with numpy"""
     pf = pairs_pf()
     a = np.array(_pair_pieces(fen), dtype=np.int64).reshape(-1, 4)
     n = len(a)
@@ -1451,14 +1458,14 @@ def pair_offset(fen):
 _KZ = None
 
 
-def kzone_pf(asm=ASM):
+def kzone_pf():
     """kzone_pf of src/eval.asm (EV_KZONE): numpy int array [zone 0..11][side 0 own / 1 enemy][type 0..5][square 0..63][mg, eg]"""
     global _KZ
     if _KZ is None:
-        src = open(asm).read()
+        src = open(ASM).read()
         m = re.search(r";;KZONE-BEGIN.*?;;KZONE-END", src, re.S)
         if not m:
-            raise SystemExit("EV_KZONE: no kzone_pf block in " + asm)
+            raise SystemExit("EV_KZONE: no kzone_pf block in " + ASM)
         v = [int(x) for line in re.findall(r"^\s*dw\s+([-\d,]+)", m.group(0), re.M) for x in line.split(",")]
         if len(v) != 12 * 2 * 6 * 64 * 2:
             raise SystemExit(f"EV_KZONE: kzone_pf has {len(v)} values")
@@ -1467,8 +1474,8 @@ def kzone_pf(asm=ASM):
 
 
 def kzone_offset(fen):
-    """EV_KZONE: (mg, eg) White's view the engine keeps in mgsc / egsc.  Written from the definition (tools/gen_kzone.py), not from the engine's lookup:
-    for each king the values of all pieces in the frame of that king, White's sum - Black's sum.  A fixed offset, not linear in the tuned parameters"""
+    """EV_KZONE: its share (mg, eg) of mgsc / egsc, White's view: for each king the values of all pieces in the frame of that king, White's sum -
+    Black's sum (definition: tools/gen_kzone.py)"""
     pf = kzone_pf()
     pcs = _pair_pieces(fen)
     out = [0, 0]

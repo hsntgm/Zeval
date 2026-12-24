@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Where does the static eval miss the game results in the endgame?  Groups labelled positions by material and reports, per group, how far
-the engine's eval (console command "eval") is from the results under the tuner's loss.
+"""Where does the static evaluation miss the results in the endgame?  Labelled positions by material, with the loss of tune.py per group.
 
 For every group (material signature, strong side first; pawns counted 0, 1, 2, 3+):
   n, share    positions of the group and their share of all positions read
@@ -12,9 +11,9 @@ For every group (material signature, strong side first; pawns counted 0, 1, 2, 3
 With --ab ENGINE2 the second engine's loss is printed beside it and the table is sorted by the change (n * (loss2 - loss)); negative = better.
 
 usage: python3 tuner/eg_report.py --engine ./zeval FILE.epd ... [--ab ./zeval2] [--max-pieces 4] [--min-n 300] [--top 40] [--k K]
-  FILE.epd  labelled positions as the tuner reads them (tuner/extract.py: "1-0" / "0-1" / "1/2-1/2", [1.0], a bare 0.5, ...)
+  FILE      labelled positions in the formats of extract.py, plain or .gz
   --max-pieces  only positions with at most this many pieces besides kings and pawns
-Needs numpy and scipy.  The eval is the static eval of the position (no search), so use quiet positions (the tuner's data sets are)."""
+The evaluation is the engine's `eval`, without search, so the positions should be quiet.  Needs numpy and scipy."""
 import argparse, collections, os, subprocess, sys
 import numpy as np
 from scipy.special import expit
@@ -22,7 +21,7 @@ from scipy.optimize import minimize_scalar
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 from _eng import resolve
-from extract import parse_label
+from extract import open_text, parse_label
 import model
 
 VAL = {"Q": 9, "R": 5, "B": 3, "N": 3}
@@ -31,7 +30,7 @@ VAL = {"Q": 9, "R": 5, "B": 3, "N": 3}
 def read(files, max_pieces):
     fens, y = [], []
     for path in files:
-        with open(path, errors="replace") as fh:
+        with open_text(path) as fh:
             for line in fh:
                 t = line.split()
                 if len(t) < 4 or sum(ch in "NBRQnbrq" for ch in t[0]) > max_pieces:

@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
-"""Micro tests of the Zeval tuning pipeline (bug hunting).  Every test uses an INDEPENDENT oracle (python-chess, a closed form, a hand-written
-reference) instead of re-running the code under test, so a bug that the code shares with its own model cannot hide.
+"""Micro tests of the tuning pipeline.  Every test has a reference of its own (python-chess, a closed form, a plain rewrite, an exhaustive search),
+so a bug that the code shares with its own model does not hide.
 
-  E  engine      colour mirror symmetry, tempo-only side-to-move dependence                       (needs the engine)
-  M  model       feature mirror symmetry, piece-square / phase / bishop-pair vs python-chess, table orientation sanity
-  P  pipeline    extract.py -> .npz -> tune.load -> scores()  ==  integer model on real positions (taper, sf, tempo sign, label side)
-  X  extract     parse_label table, dedupe + label average, stm-wdl, filters, group ids, per-game cap, adjudication handling
-  T  tune        scores / mse / gradient (synthetic AND real features), K fit, split, paired_ci, early stopping, CLI determinism
-  G  groups      --free masks, never_free, shadowed term names
-  A  apply       patch idempotency, read-back of random tables, text outside the tables untouched
-  N  normalise   tune.scale_to and tune.py --norm-scale (the eval scale of a retune kept at that of the start tables)
-  C  constants   intfit.py: the integer search leaves a ridge that stops coordinate descent
-  R  resolve     resolve.py: ply sampling, info parsing, PV playback, label side, filters, side file vs a separate search, resume (engine)
+  E  engine: colour symmetry, tempo                           T  tune.py, newton.py: loss, gradient, K, split, optimisers, rounding
+  M  model.py: features, orientation, fixed tables            C  integer constants: intfit.py, fit_special.py
+  P  extract -> load -> scores == the integer model           G  --free groups
+  X  extract.py: labels, filters, groups, stamps, caches      A  apply_params.py
+  R  resolve.py (with the engine)                             N  --norm-scale
 
 usage: python3 tuner/micro_tests.py [--engine ./zeval] [--n 1500] [--only PREFIX]
-exit code 0 = every test passed (INFO lines are not failures)."""
+Exit code 0 = every test passed (INFO lines are not failures)."""
 import argparse, json, os, random, re, subprocess, sys, tempfile, traceback
 import numpy as np
 import scipy.sparse as sp
@@ -489,7 +484,8 @@ def _():
     a = src.index("pst_mg:\n"); e = src.index("evp_end:"); f = src.index("\nppv:", e); h = src.index("ppv_end:", f)
     n_a = new.index("pst_mg:\n"); n_e = new.index("evp_end:"); n_f = new.index("\nppv:", n_e); n_h = new.index("ppv_end:", n_f)
     strip = lambda s: __import__("re").sub(r"(?m)^(%ifndef (BP_MG|BP_EG|TEMPO)\n%define \2\s+)-?\d+", r"\1X", s)
-    head_old = strip(src[:a]); head_new = strip(new[:n_a]).replace(note + "\n", "")
+    tuned = r"(?m)^; \(tuned by tuner/tune\.py: .*\n"                              # the note of the last tune goes with its tables
+    head_old = re.sub(tuned, "", strip(src[:a])); head_new = strip(new[:n_a]).replace(note + "\n", "")
     ok(head_old == head_new, "text before the tables changed (beyond the note and the three defines)")
     ok(src[e:f] == new[n_e:n_f] and src[h:] == new[n_h:], "text between / after the tables changed")
 
@@ -509,7 +505,7 @@ def _():
     ok(len(want) < len(lines) - 5, "the fixture must hold leaves in check")
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "q.epd"); open(p, "w").write("\n".join(lines) + "\n"); out = os.path.join(td, "q.npz")
-        run_extract(out, [p], "--qsearch", "--filter-in-check"); h = np.load(out)["hash"] if "hash" in np.load(out).files else None
+        run_extract(out, [p], "--qsearch", "--filter-in-check")
         n = len(np.load(out)["y"]); ok(n == len(set(want)), f"{n} positions stored, {len(set(want))} usable leaves")
 
 
@@ -521,7 +517,9 @@ def _():
         p = os.path.join(td, "eval.asm")
         open(p, "w").write(apply_params.patch(src, tab, "; (another tune)")); ok(extract.fixed_stamp(p) == s0, "new tables changed the stamp")
         code = open(model.__file__).read(); new = re.sub(r"(?m)^K_TUNE = [\d.]+", "K_TUNE = 9.9", code)
-        ok(new != code and extract.stamp_code(new) == extract.stamp_code(code) != code, "K_TUNE is part of the stamp")
+        ok(new != code and extract.stamp_code(new) == extract.stamp_code(code), "K_TUNE is part of the stamp")
+        ok(extract.stamp_code('"""doc"""\ndef f(x):  # why\n    """doc"""\n\n    return x + 1\n') == extract.stamp_code("def f(x):\n    return x + 1\n") != extract.stamp_code("def f(x):\n    return x + 2\n"),
+           "comments and docstrings must not count, code must")
         i = src.index("%define KS2_MGS"); open(p, "w").write(src[:i] + "%define KS2_MGS 99 ;" + src[i:]); ok(extract.fixed_stamp(p) != s0, "a KS2 constant did not change the stamp")
         e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
         out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out, np.float64)
@@ -546,6 +544,55 @@ def _():
                 if want is None: ok("NOTE" not in t, "a note without a difference: " + t)
                 else: ok(want in t and t.count("(default") == 1 and model.CFG["EV_KZONE"] == v, "note: " + t)
     finally: model.set_cfg(cfg)
+
+
+@test("X9", "extract: .gz input, --drop-adjudicated also drops games ended by the move cap; cache_key follows source, files and options")
+def _():
+    import gzip
+    fens = [fen4(f) for f in nonspecial(check_eval.positions(80, 5)) if sum(c.isalpha() for c in f.split()[0]) >= 6]; txt = "\n".join(f + " [0.25] game=a result=0" for f in fens) + "\n"
+    g = [dict(x, adj=k) for x, k in zip(_make_games(4, 9), ("win", "draw", "len", None))]
+    with tempfile.TemporaryDirectory() as td:
+        p, z = os.path.join(td, "a.epd"), os.path.join(td, "a.epd.gz"); open(p, "w").write(txt); gzip.open(z, "wt").write(txt)
+        d = []
+        for f in (p, z): run_extract(f + ".npz", [f]); d.append(np.load(f + ".npz"))
+        ok(len(d[0]["y"]) > 40 and all(np.array_equal(d[0][k], d[1][k]) for k in ("y", "indices", "data", "group")), "the .gz file gives another set")
+        ok(set(d[0]["y"]) == {0.25}, "the label must win over result=")
+        k = extract.cache_key([p], 1, 2); ok(k == extract.cache_key([p], 1, 2) and k != extract.cache_key([p], 1, 3) and k != extract.cache_key([z], 1, 2), "options / files")
+        keep = model.ASM; q = os.path.join(td, "e.asm"); open(q, "w").write(open(keep).read().replace("pst_mg:", "; x\npst_mg:", 1))
+        try: model.ASM = q; ok(k != extract.cache_key([p], 1, 2), "another source must change the key")
+        finally: model.ASM = keep
+        st = extract.work_games(([json.dumps(x) for x in g], 0, dict(cfg=model.cfg_mask(), keep_noisy=False, qsearch=False, max_cp=3000, min_pieces=6, per_game=0, seed=1, drop_adj=True)))[1]
+        ok(st["adj"] == 3, f"{st['adj']} of 3 adjudicated games dropped")
+
+
+@test("M5", "model.use_asm: tables, constants and fixed tables of another eval.asm, and back")
+def _():
+    keep = model.ASM; src = open(keep).read(); f = check_eval.positions(40, 6)[-1]; v0 = model.int_eval(f, model.load_tables()); off0 = model.pair_offset(f); b0 = model.IN["IN_BIAS"]
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "e.asm"); s = src
+        for n, x in (("IN_BIAS", 7), ("KS2_TH", 12345)): s, k = re.subn(rf"(?m)^(%ifndef {n}\n%define {n}\s+)-?\d+", rf"\g<1>{x}", s); ok(k == 1, n)
+        i, j = s.index(";;PAIRS-BEGIN"), s.index(";;PAIRS-END"); s = s[:i] + re.sub(r"(?m)^(\s*dw )(.*)$", lambda m: m[1] + ",".join("0" for _ in m[2].split(",")), s[i:j]) + s[j:]
+        open(p, "w").write(s)
+        try:
+            import ks2
+            model.use_asm(p); ok(model.IN["IN_BIAS"] == 7 and ks2.K["TH"] == 12345 and model.pair_offset(f) == (0, 0), "a value of the other file is missing")
+        finally: model.use_asm(keep)
+    ok(model.IN["IN_BIAS"] == b0 and model.pair_offset(f) == off0 and model.int_eval(f, model.load_tables()) == v0, "not restored")
+
+
+@test("A2", "apply_params: one note of the last tune, a note for a build with other switches, another number of terms is refused")
+def _():
+    t = model.load_tables(); src = open(model.ASM).read(); n = lambda d: f"; (tuned by tuner/tune.py: 2026-01-0{d}, test)"
+    s = apply_params.patch(apply_params.patch(src, t, n(1)), t, n(2)); ok(s.count("; (tuned by tuner/tune.py:") == 1 and n(2) in s, "notes pile up")
+    tab = tune.tables_json({k: t[k] for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg", "bp_mg", "bp_eg", "tempo")}); keep = model.cfg_mask(); model.load_cfg(); sw = model.cfg_text(); x = 1 - model.CFG["EV_SPACE"]; model.set_cfg(keep)
+    P = dict(tables=tab, loss=dict(asm_val=.05, rounded_val=.049), positions_train=1, positions_val=1, K=2.0, prior=1.0, free="all", switches=re.sub(r"EV_SPACE=\d", f"EV_SPACE={x}", sw))
+    with tempfile.TemporaryDirectory() as td:
+        def go(P):
+            json.dump(P, open(os.path.join(td, "p.json"), "w"))
+            return subprocess.run([sys.executable, os.path.join(HERE, "apply_params.py"), os.path.join(td, "p.json"), "--out-dir", td], capture_output=True, text=True)
+        r = go(P); ok(r.returncode == 0 and f"defaults of the source: -DEV_SPACE={x}\n" in r.stdout, r.stdout + r.stderr)
+        r = go(dict(P, switches=sw)); ok(r.returncode == 0 and "other switches" not in r.stdout, r.stdout)
+        r = go(dict(P, tables=dict(tab, evp_mg=tab["evp_mg"][1:]))); ok(r.returncode != 0 and "another set of terms" in r.stderr, r.stderr[-200:])
 
 
 @test("T9", "tune.run_newton: the exact minimum (gradient zero, not above a long L-BFGS run), penalty and frozen parameters respected")
@@ -602,6 +649,30 @@ def _():
     ok([c1[k] for k in names] != list(true), "the fixture must stop coordinate descent"); ok([c2[k] for k in names] == list(true), f"found {c2}")
 
 
+@test("C2", "fit_special: planted EG2_* constants are found again (labels without a tablebase)")
+def _():
+    import contextlib, io, math, fit_special
+    T = dict(EG2_QR=780, EG2_QEDGE=6, EG2_QCLOSE=31, EG2_RB=60, EG2_RN=15, EG2_REDGE=19, EG2_RNFAR=12); real, tbp, argv, cfg = model.eg2_consts, fit_special.tb_positions, sys.argv, model.cfg_mask()
+    def fake(_tb, classes, n, seed):
+        rnd = random.Random(f"{seed}{classes}"); out = []; t = model.load_tables(); model.eg2_consts = lambda: T
+        while len(out) < n:
+            w, b = classes[0].split("v")
+            if rnd.random() < 0.5: w, b = b, w
+            sq = rnd.sample(range(64), 4); B = chess.Board(None)
+            for q, (col, p) in zip(sq, [(True, x) for x in w] + [(False, x) for x in b]): B.set_piece_at(q, chess.Piece("PNBRQK".index(p) + 1, col))
+            B.turn = rnd.random() < 0.5
+            if not B.is_valid() or B.is_check(): continue
+            v = model.special_eval(B.fen(), t); out.append((B.fen(), 1 / (1 + math.exp(-model.K_TUNE * (v if B.turn else -v) / 400))))
+        model.eg2_consts = real; return out
+    with tempfile.TemporaryDirectory() as td:
+        o = os.path.join(td, "s.json")
+        try:
+            fit_special.tb_positions = fake; sys.argv = ["fit_special.py", "--tb", ".", "--n", "800", "--out", o]
+            with contextlib.redirect_stdout(io.StringIO()): fit_special.main()
+        finally: fit_special.tb_positions, model.eg2_consts, sys.argv = tbp, real, argv; model.set_cfg(cfg)
+        got = json.load(open(o)); ok(got == T, f"found {got}")
+
+
 # ================================================================================================== N: eval scale normalisation (tune.py --norm-scale)
 def _drift_npz(td, n=3000, seed=71, amp=1.4):
     """labels come from an eval whose TERMS (not the piece-square tables) are `amp` times larger: tuning has to grow the terms, i.e. mean|eval| drifts"""
@@ -636,7 +707,6 @@ def _mae_of_tables(npz, T):
 
 @test("N1", "tune.scale_to: exact factor (scores() is linear), mean|eval| hits the target, tiny factors are skipped, scores(c*v) == c*scores(v)")
 def _():
-    if not hasattr(tune, "scale_to"): info("N1-N4: skipped (this tune.py has no scale_to / --norm-scale)"); return
     d = synth(3000, seed=11); rng = np.random.default_rng(11); v = rng.normal(0, 30, model.NPAR)
     ok(np.allclose(tune.scores(d, 1.37 * v), 1.37 * tune.scores(d, v), rtol=1e-12, atol=1e-9), "scores() is not linear in the parameters")
     cur = float(np.mean(np.abs(tune.scores(d, v))))
@@ -650,7 +720,6 @@ def _():
 
 @test("N2", "tune.py --norm-scale asm: the drift of an un-normalised retune is removed; JSON, apply_params note and independent mean|eval| agree")
 def _():
-    if not hasattr(tune, "scale_to"): return
     with tempfile.TemporaryDirectory() as td:
         npz = _drift_npz(td); asm = tune.load(npz, np.float64); v_asm, _t = model.initial_flat()
         rc, out0, P0 = _run_tune(npz, os.path.join(td, "p0.json"), "--free", "full"); ok(rc == 0, out0[-500:])
@@ -675,7 +744,6 @@ def _():
 
 @test("N3", "tune.py --norm-scale: explicit cp target, --norm-tol skip keeps frozen parameters bit-identical, bad arguments stop")
 def _():
-    if not hasattr(tune, "scale_to"): return
     with tempfile.TemporaryDirectory() as td:
         npz = _drift_npz(td, n=2000, seed=72); t = model.load_tables()
         rc, out, P = _run_tune(npz, os.path.join(td, "a.json"), "--free", "full", "--norm-scale", "400"); ok(rc == 0, out[-500:])

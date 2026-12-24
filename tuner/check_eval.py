@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""Does the tuner's model reproduce the ENGINE's static eval exactly?  (The tuner's eval is compared with the engine's own `eval` command.)
-This is the proof that the feature extraction (piece-square counts and every term of the full evaluation), the integer truncation, the
-tempo / bishop-pair handling and - after apply_params.py + a rebuild - the written tables are right.
+"""Compare model.py with the engine's own `eval` on random positions.  0 mismatches = the feature counts, the integer arithmetic and the tables the
+engine was built with are right.  Run it before a tune and after apply_params.py + a build.
 
-usage: python3 tuner/check_eval.py [--engine ./zeval] [--asm src/eval.asm] [--n 3000] [--endgame 0] [--seed 5]
-  --engine  default: environment variable ENGINE, else ./zeval (zeval.exe on Windows), like the tests
-  --asm     the eval.asm the engine was BUILT from (default src/eval.asm): its parameter values are the model
-  --endgame N more random positions with zero to four pieces besides kings and pawns (scale rules, pawn endings, special endgames,
-            low phase), which the positions of random games reach only rarely
-  --fens F  more positions from text files, one FEN or EPD line each (the first four fields are read), e.g. the positions that
-            tests/t_mirror.py --out wrote
-The evaluation switches are taken from the engine (console command evalcfg).  Positions of a non-linear special evaluation (model.int_eval = None) are checked against model.special_eval
-and counted separately.
-Exit code 0 = 0 mismatches.   needs python-chess (random positions only)."""
+usage: python3 tuner/check_eval.py [--engine ./zeval] [--asm src/eval.asm] [--n 3000] [--endgame 0] [--seed 5] [--fens FILE ...]
+  --engine   default: found as in the tests (environment variable ENGINE, then zeval here, in the root, in dist/)
+  --asm      the eval.asm the engine was built from
+  --endgame  N more positions with up to four pieces besides kings and pawns: scale rules, pawn endings, special endgames
+  --fens     more positions from text files, one FEN or EPD line each (the first four fields are read)
+The switches come from the engine (console command evalcfg).  Positions of a special evaluation are compared with model.special_eval.
+Exit code 0 = 0 mismatches.  Needs numpy and python-chess."""
 import argparse, os, random, re, subprocess, sys
 import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,7 +39,7 @@ def positions(n, seed):
 
 
 def endgame_positions(n, seed):
-    """n random legal positions: kings, zero to four pieces and zero to six pawns, pieces and pawn files drawn at random"""
+    """n random legal positions: kings, zero to four pieces and up to eight pawns, pieces and pawn files drawn at random"""
     rnd = random.Random(seed)
     PT = {"Q": chess.QUEEN, "R": chess.ROOK, "B": chess.BISHOP, "N": chess.KNIGHT}
     out = []
@@ -91,12 +87,11 @@ def main():
     a = ap.parse_args()
     from _eng import resolve
     eng = resolve(a.engine) if a.engine else _eng.ENGINE
-    t = model.load_tables(a.asm)
+    if os.path.abspath(a.asm) != model.ASM: model.use_asm(os.path.abspath(a.asm))
+    t = model.load_tables()
     c = engine_cfg(eng)
     if c is not None:
         model.set_cfg(c)
-    if model.CFG.get("EV_PAIRS"): model.pairs_pf(a.asm)               # the fixed tables of --asm too (read once, kept by model.py)
-    if model.CFG.get("EV_KZONE"): model.kzone_pf(a.asm)
     fens = positions(a.n, a.seed) + endgame_positions(a.endgame, a.seed)
     for path in a.fens:
         fens += [" ".join(l.split()[:4]) + " 0 1" for l in open(path) if len(l.split()) >= 4]

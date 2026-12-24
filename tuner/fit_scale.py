@@ -1,46 +1,32 @@
 #!/usr/bin/env python3
-"""Fit the EV_SCALE2 constants (SC_* of src/eval.asm) to game results and tablebase verdicts.
+"""Fit the constants of EV_SCALE2 (SC_* of src/eval.asm) to labelled positions and tablebase verdicts; the tables stay.
 
-The scale factor multiplies only the eg part of the evaluation, so the tables stay fixed here (those of src/eval.asm) and only the
-constants of the rules move.  Which rule applies, and its inputs, do not depend on the constants (model.scale_kind2), so every position is
-reduced once to (mg, eg, phase, rule, inputs, label) and the fit itself is a fast numpy loop over integer constants (tuner/intfit.py),
-minimising the tuner's loss  mean (label - sigmoid(K * eval / 400))^2  (tuner/tune.py, the same K).
+The rule that applies to a position and its inputs do not depend on the constants, so every position is reduced once to mg, eg, phase, rule, inputs
+and label; the search over the integer constants (intfit.py) uses the integer arithmetic of the engine.  Loss: that of tune.py.
 
-Two kinds of positions, both White's view:
-  --data FILE ...   labelled positions of the tuner's data sets (game results); a seeded sample of --n quiet positions with a scale
-                    factor below 64 under the starting constants or with few pieces (where the rules act)
-  --tb DIR          Syzygy WDL tables: --tbn random quiet positions per class of --classes, labelled by the tablebase (win 1, draw 0.5;
-                    cursed wins / blessed losses count as draws: the engine plays under the fifty-move rule).  Weighted by --tbw.
-Positions with a special evaluation (EV_ENDG) are skipped: the scale factor does not act there.
-Validation: a fixed --val share of the positions (by a hash of the FEN) is held out; the constants are fitted on the rest, and the change
-of the held-out loss against the starting constants is reported with a bootstrap interval (positions resampled; positions of one game
-are not grouped, so the interval is a little narrow).  The evaluation is the engine's integer arithmetic (EVTOTAL: the strong side as
-there, EV_SCMG, truncation towards zero), so the fit sees exactly the values the engine computes.
-usage: fit_scale.py --engine ./zeval_scale2 --data a.epd b.epd --n 400000 --tb DIR [--tbn 2000] [--tbw 0.3] [--k K] [--seed 1]
-       [--val 0.2] [--cache fit.npz] [--out scale.json]
---engine must be a build with EV_SCALE=1 EV_SCALE2=1 (its evalcfg sets the model).  Prints the loss of the starting constants, of the v1 rules
-(EV_SCALE2=0) and of the fitted constants, per source, and writes the constants (JSON) for src/eval.asm.  Needs numpy, python-chess (for --tb)."""
-import argparse, json, math, os, random, re, subprocess, sys, zlib
+usage: python3 tuner/fit_scale.py --engine ./zeval [--data FILE ...] [--tb DIR] [--n 400000] [--tbn 2000] [--tbw 0.3] [--classes LIST] [--k K]
+                                  [--val 0.2] [--seed 1] [--workers 2] [--cache FILE.npz] [--out scale.json]
+  --engine  a build of this source with EV_SCALE and EV_SCALE2 on; it gives the switches
+  --data    labelled positions with at most six pieces besides kings and pawns; --n of them, the same share from every file
+  --tb      Syzygy WDL tables: --tbn random quiet positions per class of --classes, win 1, draw 0.5 (also cursed wins and blessed losses), weight --tbw
+  --val     held-out share, by a hash of the FEN (positions of one game are not kept together)
+  --cache   keeps the reduced positions; refused after a change of the source, the files or the options
+Printed: the loss with the rules of EV_SCALE2 0 ("v1"), without a scale factor, with the present and with the fitted constants."""
+import argparse, json, math, os, random, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
+from extract import cache_key, open_text, parse_label  # noqa: E402
+from labelled import cfg  # noqa: E402
 
 KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm", "e3")
 LIMITS = {"SC_M1": (0, 40), "SC_M2": (0, 48), "SC_OB0": (0, 64), "SC_OB1": (0, 16), "SC_OC0": (0, 64), "SC_OC1": (0, 12), "SC_OC2": (0, 12),
           "SC_RK": (0, 64), "SC_Q0": (0, 64), "SC_Q1": (0, 12), "SC_G0": (0, 64), "SC_G1": (0, 16), "SC_FL": (0, 16), "SC_G6FL": (0, 16),
           "SC_RKP": (0, 64), "SC_QKP": (0, 64), "SC_RPR": (0, 64), "SC_MPM": (0, 64)}
 CFG_MASK = None
-
-
-def parse_label(line):
-    m = re.search(r'"(1-0|0-1|1/2-1/2)"', line)
-    if m:
-        return {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[m.group(1)]
-    m = re.search(r"\[(0(?:\.0)?|0\.5|1(?:\.0)?)\]", line)
-    return float(m.group(1)) if m else None
 
 
 def reduce_position(args):
@@ -114,11 +100,11 @@ def data_positions(files, n, seed):
     rnd = random.Random(seed); keep = []; per = n // max(1, len(files))
     for path in files:
         res = []; seen = 0
-        with open(path, errors="replace") as fh:
+        with open_text(path) as fh:
             for line in fh:
                 t = line.split()
                 if len(t) < 4 or sum(ch in "nbrqNBRQ" for ch in t[0]) > 6: continue
-                lab = parse_label(line)
+                lab = parse_label(" ".join(t[4:]))
                 if lab is None: continue
                 seen += 1
                 item = (" ".join(t[:4]) + " 0 1", lab)
@@ -189,20 +175,17 @@ def main():
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--val", type=float, default=0.2)
     a = ap.parse_args()
-    out = subprocess.run([a.engine], input=b"uci\nevalcfg\nquit\n", stdout=subprocess.PIPE).stdout.decode()
-    CFG_MASK = int(re.search(r"^evalcfg (\d+)", out, re.M).group(1))
+    CFG_MASK = cfg(a.engine)
     model.set_cfg(CFG_MASK)
     if not (model.CFG.get("EV_SCALE") and model.CFG.get("EV_SCALE2")):
         raise SystemExit("--engine must be a build with EV_SCALE=1 EV_SCALE2=1")
     t = model.load_tables()
     tempo = int(t["tempo"])
+    key = cache_key(a.data, CFG_MASK, a.n, a.seed, a.tb and (a.tbn, a.tbw, a.classes, a.tb))
     if a.cache and os.path.exists(a.cache):
         z = np.load(a.cache); rows = {k: z[k] for k in z.files}
-        if "h" not in rows:
-            raise SystemExit(f"{a.cache} was written by an older fit_scale.py: delete it and reduce again")
-        if ("cfg" in rows and int(rows["cfg"][0]) != CFG_MASK) or ("cfg" not in rows and (model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"))):
-            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without a record of them, before the pair offset entered "
-                             "the reduction): delete it and reduce again")
+        if "key" not in rows or str(rows["key"][0]) != key:
+            raise SystemExit(f"{a.cache} belongs to another source, other files or other options: delete it and reduce again")
     else:
         items = [(f, y, 1.0, 0) for f, y in data_positions(a.data, a.n, a.seed)] if a.data else []
         if a.tb:
@@ -214,9 +197,9 @@ def main():
         cols = list(zip(*[r for r, _, _ in keep]))
         rows = {n: np.array(v) for n, v in zip(("mg", "eg", "ph", "wtm", "kind", "x1", "x2", "one", "sf1", "y", "h"), cols)}
         rows["wt"] = np.array([w for _, w, _ in keep]); rows["src"] = np.array([s for _, _, s in keep])
-        rows["cfg"] = np.array([CFG_MASK], np.int64)
+        rows["key"] = np.array([key])
         if a.cache: np.savez(a.cache, **rows)
-    rows.pop("cfg", None)                                   # only the cache check needs it (the arrays are per position)
+    rows.pop("key")                                         # the other arrays are per position
     n = len(rows["y"]); src = rows["src"]
     va = rows["h"] < int(round(a.val * 10000)); tr = ~va
     print(f"{n} positions: data {int((src == 0).sum())}, tablebase {int((src == 1).sum())}; by rule: "

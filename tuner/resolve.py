@@ -1,31 +1,19 @@
 #!/usr/bin/env python3
-"""Own training positions: random positions of self-play games, each searched to a fixed depth by the engine, the moves of its principal
-variation played on the board; the end of the PV is the training position, the game result its label.  The point is that the positions
-are ones the engine itself reaches when it is allowed to play on.
+"""Self-play games -> training positions the engine reaches in its own search.
 
-usage: python3 tuner/resolve.py --engine zeval.exe GAMES.jsonl [...] --out own.epd [--depth 12] [--per-game 10] [--min-plies 20]
-          [--workers N] [--seed 1] [--hash 16] [--drop-adj] [--max-cp 2000] [--no-qsearch]
+usage: python3 tuner/resolve.py --engine ./zeval GAMES ... --out own.epd [--depth 12] [--per-game 10] [--min-plies 20] [--max-cp 2000]
+          [--workers N] [--seed 1] [--hash 16] [--drop-adj] [--no-qsearch]
+GAMES: files of gen_data.py / tests/match.py --save-games, folders (their *.jsonl) or patterns.  Games with an engine failure and games shorter than
+--min-plies are skipped, with --drop-adj the adjudicated ones too.
 
-Input: game files of tests/match.py --save-games / tuner/gen_data.py (one JSON game per line; the recorded plies are engine moves, the
-opening is not part of them).  A folder stands for its *.jsonl files; patterns (sp_*.jsonl) are expanded here, so they work in cmd too.  Games with an engine failure (adj "fail") and games with fewer than --min-plies recorded plies are
-skipped; --drop-adj also skips adjudicated games (win / draw / move cap: their labels partly come from the engine's own score).
-Per game, --per-game distinct plies are drawn (seeded by --seed, the file name and the line: a run is reproducible).
-For each drawn position: "ucinewgame", "go depth D"; the PV of the last completed depth is played on a python-chess board, each move
-checked for legality (an illegal move ends the playback; a PV cut short by a TT hit is played as far as it goes).  Zeval's PV has no
-quiescence moves, and about a fifth of the PV ends lie inside an exchange: the end position is then resolved to the end of its
-capture-only quiescence PV with the evaluation of the engine build (tuner/extract.py qsearch_leaf, the switches read from the engine with
-"evalcfg"; needs numpy).  --no-qsearch skips this (then use tuner/extract.py --qsearch later).
-Kept: end positions not in check, not game over, |score| below --max-cp (no mate scores).
+From every game --per-game plies are drawn (reproducible: --seed, file name, line).  Each position is searched to --depth, the PV is played on the
+board as far as its moves are legal, and a position inside an exchange is played out with the captures-only quiescence search of extract.py
+(--no-qsearch: not).  The end position is kept unless it is in check, ends the game or the score is --max-cp or more.
 
-Output (--out): one line per position, "FEN [result] game=FILE:LINE" with the result from White's view (the format tuner/extract.py
-reads; game= keeps the positions of one game in one group for the train / validation split); duplicates stay (extract.py merges them
-and averages their labels).  Side file <out>.info (tab separated): source file, line, ply, PV length,
-depth-D score (White's view), quiescence plies, end FEN.  Progress file <out>.done: one line per finished game; a stopped run continues where it stopped
-when started again with the same arguments (a game cut off mid-way is redone: at worst its positions appear twice, with one label).
-At the end: kept / dropped counts, the share of each result, and the piece-count histogram of the kept positions (phase balance).
-
-Speed per worker (one core): depth 12 about 17 positions/s, the python quiescence search about 10/s, together about 6/s; 1,000,000
-positions on 10 workers about 5 hours.  Needs python-chess and numpy (pip install chess numpy).  Windows and Linux."""
+Output, one line per position:  FEN [result] game=FILE:LINE   (White's view).  Next to it
+  OUT.info   source file, line, ply, PV moves, score (White's view), quiescence moves, end FEN
+  OUT.done   the finished games: the same command goes on where it stopped (a game cut off in the middle is done again)
+Needs numpy and python-chess."""
 import argparse, glob, json, os, random, sys, time, zlib
 from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))

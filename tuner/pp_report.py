@@ -1,31 +1,19 @@
 #!/usr/bin/env python3
-"""Is there a signal for pawn-pawn pair values in the data?  An offline check before any engine code (docs/README.md, section 2.5).
+"""Would a table of pawn-pawn pairs add to the evaluation?  EV_PAIRS leaves these pairs out.  Layout 2 of this check became EV_PPAIRS.
 
-The piece-pair table of EV_PAIRS leaves pawn-pawn pairs out, and its key (relative position only) cannot hold them: two enemy pawns would
-cancel.  This report fits a pawn-pair table WITH the rank of the pawn on top of the current evaluation and measures what it adds:
+The current evaluation is a fixed offset, K is fixed, the pair values are fitted on the training games, and the change of the loss is reported on
+the validation games (negative = better) with a bootstrap over games, for all positions and per source file:
+  A  the pawn terms of the model (doubled, isolated, supported, phalanx) refitted: the control
+  B  layout 1 alone,  C  layout 1 with the pawn terms;   D  layout 2 alone,  E  layout 2 with the pawn terms
+The number to read is C - A or E - A.  Read game results and other labels apart.
 
-  slot = ((enemy * 2 + |df|) * 7 + (r - 1)) * 7 + (dr + 3)        196 slots, each with an mg and an eg value
-    for every pawn of a side (seen from that side: r = its rank 1..6 counted from the side's 2nd rank), and every pawn within one file
-    (df -1, 0, +1) and three ranks (dr -3 .. +3) of it; enemy = the other pawn belongs to the opponent.  A pair of own pawns is counted once
-    (from the pawn on the lower file, or on the same file from the lower one); an enemy pair is counted from each side's pawn.
-    Value for White = sum over White's pawns - sum over Black's pawns (Black seen on the mirrored board), tapered like every other term.
+Layout 1 (196 slots): ((enemy * 2 + |df|) * 7 + (r - 1)) * 7 + (dr + 3); r = rank 1..6 of the pawn seen from its side (0 = first rank), the other pawn at
+  most one file (df) and three ranks (dr) away.  A pair of own pawns counts once, an enemy pair once from each side.
+Layout 2 (942 slots): every pawn pair, model.pp_slot_own / pp_slot_enemy.
 
-Fits on the training games, with the current evaluation as a fixed offset (K fixed), and reports on the validation games:
-  A  the four pawn-structure terms of the model (doubled, isolated, supported, phalanx) refitted alone  (control)
-  B  the pawn-pair table of layout 1 alone,  C  with the pawn terms:  the gain of layout 1 beyond the current terms is C - A
-  D  the pawn-pair table of layout 2 alone,  E  with the pawn terms:  the gain of layout 2 beyond the current terms is E - A
-with a paired bootstrap over games for each, for all validation positions and for each source file apart.  Layout 2 (942 slots, the
-layout of EV_PPAIRS, tuner/model.py pp_slot_own / pp_slot_enemy) takes every pawn pair of the board: file difference 0, 1, 2 or more,
-the ranks of both pawns and the file (folded by the left-right mirror).
-
-Data: an .npz from tuner/extract.py --pawns (the pawn bitboards are needed), extracted with the switches of the engine.
-usage: python3 tuner/pp_report.py DATA.npz [--layout both] [--val 0.05] [--seed 1] [--max-n 2000000] [--l2 1.0] [--k K] [--iters 300]
-                                  [--boot 400] [--out pp.json]
-       python3 tuner/pp_report.py --selftest          (the vectorised features against the plain definition, no data needed)
-Reading it: a gain C - A (or E - A) that is negative with an interval that excludes 0, on the own games as well as on the other sources, is a signal worth
-an engine term (for scale: the E33 retune moved the validation loss by -0.00073).  Soft labels (a reference engine's evaluation) and game
-results are different targets: read the sources apart.  A table that helps only the training games is over-fit:
-raise --l2 or use more positions."""
+usage: python3 tuner/pp_report.py DATA.npz [--layout 1|2|both] [--val 0.05] [--seed 1] [--max-n 2000000] [--l2 1.0] [--k K] [--iters 300]
+                                  [--boot 400] [--out pp.json]            DATA: extract.py --pawns
+       python3 tuner/pp_report.py --selftest                              the features against the plain definition, no data needed"""
 import argparse, json, os, sys, time
 import numpy as np
 import scipy.sparse as sp

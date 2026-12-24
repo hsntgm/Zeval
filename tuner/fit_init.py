@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Fit the EV_INIT constants (IN_* of src/eval.asm) to game results.
+"""Fit the constants of EV_INIT (IN_* of src/eval.asm) to labelled positions; the tables stay.
 
-The initiative / complexity correction is not linear in its constants, so tune.py cannot fit it.  Its inputs do not depend on the constants:
-the linear part of the evaluation (mg, eg with the tables of src/eval.asm), the phase, the scale factor for either strong side, and the seven
-features (passed pawns, pawns, outflanking, infiltration, pawns on both flanks, no pieces, almost unwinnable).  Every position is reduced to
-them once; the fit is then a numpy loop over integer constants from zero (all zero = no correction; tuner/intfit.py), minimising the
-tuner's loss  mean (label - sigmoid(K * eval / 400))^2  with the engine's integer arithmetic (tuner/model.py initiative, EVTOTAL).
+Every position is reduced to its mg, eg, phase, scale factors and the seven inputs of the correction; the search over the integer constants
+(intfit.py) starts from zero and uses the integer arithmetic of the engine.  Loss: that of tune.py.
 
-Positions: a seeded reservoir sample of --n labelled positions from the given files (equal share per file, the same filters as extract.py:
-at least --min-pieces pieces, positions with a special evaluation left out).  A fixed --val share is held out (by a hash of the FEN) and
-reported with a bootstrap interval of the loss change against "no correction".  The constants are correlated (the bias against the value
-per pawn), so the search also moves all of them together: coordinate descent alone stops early.
-usage: fit_init.py --engine ./zeval --data a.epd b.epd [--n 1000000] [--k K] [--min-pieces 6] [--val 0.05] [--seed 1]
-       [--workers 2] [--cache init.npz] [--out in.json]
---engine: any build of the source (its evalcfg sets the switches of the model; EV_INIT itself is applied here).  Needs numpy."""
-import argparse, json, math, os, random, re, subprocess, sys, zlib
+usage: python3 tuner/fit_init.py --engine ./zeval --data FILE ... [--n 1000000] [--k K] [--min-pieces 6] [--val 0.05] [--seed 1] [--workers 2]
+                                 [--cache FILE.npz] [--out init.json]
+  --engine  a build of this source; it gives the switches
+  --n       size of a random sample, the same share from every file
+  --val     held-out share, by a hash of the FEN (positions of one game are not kept together)
+  --cache   keeps the reduced positions; refused after a change of the source, the files or the options"""
+import argparse, json, math, os, random, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
-from extract import parse_label  # noqa: E402  (the label formats of extract.py)
+from extract import cache_key, open_text, parse_label  # noqa: E402
+from labelled import cfg  # noqa: E402
 
 NAMES = ("IN_PASSED", "IN_PAWNS", "IN_OUTFL", "IN_BOTH", "IN_INFIL", "IN_NONPM", "IN_UNWIN", "IN_BIAS", "IN_MGADD")
 LIMIT = 400
@@ -59,7 +56,7 @@ def sample(files, n, seed, min_pieces):
     rnd = random.Random(seed); keep = []; per = n // max(1, len(files))
     for path in files:
         res = []; seen = 0
-        with open(path, errors="replace") as fh:
+        with open_text(path) as fh:
             for line in fh:
                 t = line.split()
                 if len(t) < 4 or sum(ch.isalpha() for ch in t[0]) < min_pieces:
@@ -116,17 +113,16 @@ def main():
     ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--boot", type=int, default=200)
     a = ap.parse_args()
-    out = subprocess.run([a.engine], input=b"uci\nevalcfg\nquit\n", stdout=subprocess.PIPE).stdout.decode()
-    mask = int(re.search(r"^evalcfg (\d+)", out, re.M).group(1))
+    mask = cfg(a.engine)
     model.set_cfg(mask)
+    key = cache_key(a.data, mask, a.n, a.seed, a.min_pieces, a.val)
     print("switches of the model: " + model.cfg_text() + "  (EV_INIT applied by this fit)", flush=True)
     tempo = int(model.load_tables()["tempo"])
     cols = ("mg", "eg", "ph", "wtm", "sfw", "sfb", "npass", "pawns", "outfl", "infil", "both", "nonpm", "unwin", "y")
     if a.cache and os.path.exists(a.cache):
         z = np.load(a.cache); R = {k: z[k] for k in z.files}
-        if ("cfg" in R and int(R["cfg"][0]) != mask) or ("cfg" not in R and (model.CFG.get("EV_PAIRS") or model.CFG.get("EV_KZONE"))):
-            raise SystemExit(f"{a.cache} was reduced with other evaluation switches (or, without a record of them, before the pair offset entered "
-                             "the reduction): delete it and reduce again")
+        if "key" not in R or str(R["key"][0]) != key:
+            raise SystemExit(f"{a.cache} belongs to another source, other files or other options: delete it and reduce again")
         print(f"cache {a.cache}: {len(R['y'])} positions", flush=True)
     else:
         items = sample(a.data, a.n, a.seed, a.min_pieces)
@@ -136,10 +132,10 @@ def main():
         keep = [(r, f) for r, (f, _) in zip(red, items) if r is not None]
         R = {n: np.array(v, dtype=np.float64 if n == "y" else np.int64) for n, v in zip(cols, zip(*[r for r, _ in keep]))}
         R["val"] = np.array([(zlib.crc32(f.encode()) % 10000) < a.val * 10000 for _, f in keep])
-        R["cfg"] = np.array([mask], np.int64)
+        R["key"] = np.array([key])
         if a.cache:
             np.savez(a.cache, **R)
-    R.pop("cfg", None)                                      # only the cache check needs it (the arrays are per position)
+    R.pop("key")                                            # the other arrays are per position
     R["tempo"] = tempo
     tr = {k: (v[~R["val"]] if isinstance(v, np.ndarray) else v) for k, v in R.items()}
     va = {k: (v[R["val"]] if isinstance(v, np.ndarray) else v) for k, v in R.items()}
@@ -148,7 +144,7 @@ def main():
           f"both flanks {int(R['both'].sum())}, infiltration {int(R['infil'].sum())}", flush=True)
     L = lambda S, c: float(sq_err(S, c, a.k).mean())
     hand = {k: model.IN[k] for k in NAMES}
-    for tag, c in (("EV_INIT off", None), ("hand-set IN_* (asm)", hand)):
+    for tag, c in (("EV_INIT off", None), ("IN_* of the source", hand)):
         print(f"{tag:22s} train {L(tr, c):.6f}  validation {L(va, c):.6f}", flush=True)
     def show(tag, l, c):
         print(f"{tag:22s} train {l:.6f}  validation {L(va, c):.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True)
@@ -160,7 +156,7 @@ def main():
     def ci(d):
         bs = [d[rng.integers(0, len(d), len(d))].mean() for _ in range(a.boot)]
         return float(d.mean()), float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))
-    for tag, d in (("fitted - off", d_off), ("fitted - hand-set", d_hand)):
+    for tag, d in (("fitted - off", d_off), ("fitted - source", d_hand)):
         m, lo, hi = ci(d)
         print(f"validation {tag:18s} {m:+.6f}  95 % [{lo:+.6f}, {hi:+.6f}]  " + ("significant" if hi < 0 else "not significant"), flush=True)
     changed_eval = float((evals(va, c) != evals(va, None)).mean())

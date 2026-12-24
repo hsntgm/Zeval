@@ -1,28 +1,17 @@
 #!/usr/bin/env python3
-"""Texel tuning of the engine's eval terms (material + PST, the terms of the full evaluation, bishop pair, tempo) - logistic regression on game results.
+"""Tune the evaluation on a feature set of extract.py.
 
-Method (Texel-style tuning of a linear eval):
-  * the eval is linear in its parameters, the per-position feature counts are extracted ONCE (extract.py), the eval is never run again
-  * prediction  p = sigmoid(K * eval / 400)  (White's view),  loss = mean (result - p)^2
-  * K is fitted ONCE on the starting parameters (so the eval scale stays near that of the engine; --norm-scale does the rest), then fixed
-  * gradient over the whole data set every epoch, Adam, early stopping on a held-out set
-Additions for a small, self-generated data set:
-  * --prior P : L2 pull of every parameter towards its starting value, strength = P pseudo-observations (a parameter that the data
-    hardly sees stays near its starting value instead of drifting).  --prior-sweep 0,10,30,100 runs several and picks the best validation loss
-  * validation split by GAME (positions of one game are never in both sets), early stopping, best-validation parameters returned
-  * --free all|pst|p,n,b,r,q,k|bp|tempo|full|mob|pawns|passed|rooks|king|pieces|<term> : tune only some terms, the rest stay at their value
-    (= "tune around the other terms").  First run:  --free bp,tempo  (low risk), then all
-  * --lam : blend the game result with the engine's own search score as the training target (0 = pure result)
-  * rounding to integers: the rounding errors make up for each other (round_best), and the loss of the ROUNDED parameters is reported (= what
-    the engine will really use)
-  * --optimizer lbfgs : same objective, quasi-Newton (far fewer passes over the data)
-  * --optimizer newton : same objective, second order (newton.py): the exact minimum in five to ten passes, no early stopping
+    p = sigmoid(K * eval / 400),   loss = mean (label - p)^2 + prior        (White's view)
 
-usage: python3 tuner/tune.py data.npz --out params.json [--prior 30] [--free all] [--optimizer adam|lbfgs|newton] [--epochs 3000]
-                         [--lr 1.0] [--val 0.05] [--k K] [--lam 0] [--from-zero] [--seed 1] [--asm src/eval.asm] [--norm-scale asm|CP]
-                         [--bootstrap B]   (--lr-end, --eval-every, --patience, --norm-tol: see --help)
-needs numpy + scipy."""
-import argparse, json, math, os, sys, time
+K is fitted on the start tables (src/eval.asm) and then fixed.  The prior pulls every free parameter towards its start value with the weight of P
+observations.  Training and validation positions never share a game.  The tuned values are rounded together (round_best); every loss that
+counts is reported for the rounded values, the ones the engine will use.
+
+usage: python3 tuner/tune.py DATA.npz --out params.json [--free all] [--optimizer newton] [--prior 30 | --prior-sweep 100,300] [--norm-scale asm]
+  --free       comma list of all, pst, p n b r q k, bp, tempo, full, a term group or a term (tuner/README.md, step 3)
+  --optimizer  newton: the exact minimum in five to ten passes, needs a prior;  lbfgs, adam (default): with early stopping on the validation loss
+Result: params.json for apply_params.py, and one params_prior<P>.json per prior of a sweep.  Needs numpy and scipy."""
+import argparse, json, os, sys, time
 import numpy as np
 import scipy.sparse as sp
 from scipy.special import expit
@@ -357,20 +346,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data"); ap.add_argument("--out", default="params.json")
     ap.add_argument("--asm", default=model.ASM)
-    ap.add_argument("--prior", type=float, default=None, help="pseudo-observations pulling every parameter towards its START value (default 30; 0 with --from-zero)"); ap.add_argument("--prior-sweep", default="")
+    ap.add_argument("--prior", type=float, default=None, help="pseudo-observations pulling every parameter towards its START value (default 30; 0 with --from-zero)"); ap.add_argument("--prior-sweep", default="", help="comma list: tune with each prior, keep the one with the lowest validation loss")
     ap.add_argument("--free", default="all")
     ap.add_argument("--optimizer", choices=("adam", "lbfgs", "newton"), default="adam")
     ap.add_argument("--epochs", type=int, default=3000); ap.add_argument("--lr", type=float, default=1.0); ap.add_argument("--lr-end", type=float, default=0.02)
     ap.add_argument("--eval-every", type=int, default=10); ap.add_argument("--patience", type=int, default=30)
     ap.add_argument("--val", type=float, default=0.05); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--k", type=float, default=0.0, help="fixed K (default: fitted on the starting parameters)")
-    ap.add_argument("--bootstrap", type=int, default=0, help="runs with <= 50 free parameters: B game-resampled refits -> mean / sd of every tuned value (is the change significant?)")
-    ap.add_argument("--lam", type=float, default=0.0, help="target = (1-lam)*result + lam*sigmoid(Kcp*search_cp/400)  (needs game data with scores)")
-    ap.add_argument("--from-zero", action="store_true", help="start the FREE parameters from zero (needs --k); parameters that are not free keep their asm value; the default prior is then 0 (a prior towards zero would only shrink the eval)")
+    ap.add_argument("--bootstrap", type=int, default=0, help="with at most 50 free parameters: B refits on resampled games, mean and sd of every value")
+    ap.add_argument("--lam", type=float, default=0.0, help="target = (1 - lam) * label + lam * sigmoid(K2 * search score / 400); needs game data in every position")
+    ap.add_argument("--from-zero", action="store_true", help="start the free parameters from zero (needs --k); the default prior is then 0")
     ap.add_argument("--norm-scale", default="", metavar="asm|CP",
-                    help="after tuning, rescale the whole eval by one factor so that mean|eval| over the training positions equals that of the START tables ('asm') or a number "
-                         "of cp.  The search margins (RFP / futility / razor / NMP / delta, SPSA T0..T19, T58) are tuned for one eval scale; a tuned eval that is larger or smaller "
-                         "costs Elo by itself, which hides the gain of the tuning in an SPRT")
+                    help="rescale the tuned eval so that mean|eval| over the training positions is that of the start tables (asm) or CP: the margins of the search "
+                         "are tuned for one scale")
     ap.add_argument("--norm-tol", type=float, default=0.005, help="--norm-scale is skipped when the factor is within this distance of 1 (default 0.005 = 0.5 %%)")
     a = ap.parse_args()
     t_start = time.time()
@@ -395,7 +383,7 @@ def main():
         v0 = np.where(free, 0.0, v_asm)                    # free parameters start at zero, the others stay as in the asm
         if a.prior is None:
             a.prior = 0.0
-        elif a.prior > 0 or a.prior_sweep:
+        if a.prior > 0 or a.prior_sweep:
             log("NOTE: --from-zero with a prior > 0: the prior pulls the free parameters towards ZERO (their start), i.e. it shrinks the eval.")
     if a.prior is None:
         a.prior = 30.0
@@ -523,7 +511,7 @@ def main():
             log("  (a change below ~2 sd is not distinguishable from noise: generate more games before trusting it)")
 
     out = {"format": "zeval-tuner-1", "K": K, "prior": P, "optimizer": a.optimizer, "epochs_best": ep, "positions_train": train.n, "positions_val": val.n,
-           "free": a.free, "lam": a.lam, "from_zero": bool(a.from_zero), "data": os.path.basename(a.data),
+           "free": a.free, "switches": model.cfg_text(), "lam": a.lam, "from_zero": bool(a.from_zero), "data": os.path.basename(a.data),
            "mean_abs_eval": {"asm": mae_asm, "tuned": mae_new},
            "scale": {"norm_scale": a.norm_scale, "applied": bool(scale_applied), "factor_applied": scale_ratio, "mean_abs_eval_tuned_float": cur_abs,
                      "factor_to_asm_scale": to_asm, "oscale_1024_to_asm": int(round(1024 * to_asm))},
