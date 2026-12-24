@@ -58,6 +58,10 @@ method (`--optimizer newton`, the one used below). Several safeguards are there 
 - an L2 prior pulls every parameter towards its starting value,
 - the loss is also evaluated with the rounded integer values the engine will actually use.
 
+The engine stores integers. Rounded one by one, values with large counts (`pp_king_us_w` is multiplied by the king distance and a weight
+of the rank) would move the evaluation by many cp, so `tune.py` rounds them together: the most sensitive value first, and every next one
+around the point that makes up best for the errors so far (`newton.round_plane`).
+
 A lower loss only means that the evaluation predicts results better. Whether it plays better is decided by an SPRT
 match (step 5).
 
@@ -72,7 +76,7 @@ Run every command from the root of the checkout. On Windows, use `python` and ba
 the tests do: `ENGINE`, then `zeval` in the current folder, in the root, then in `dist/`. The others take `--engine` where they
 need one. Every script lists all of its options with `--help`.
 
-Generated files go into `tuner/data/`, which git ignores.
+Generated files go into `tuner/data/`, which git ignores (only the two `tables_*.epd.gz` are in the repository).
 
 ## Files
 
@@ -87,7 +91,7 @@ Generated files go into `tuner/data/`, which git ignores.
 | `resolve.py` | Turns self-play games into training positions: positions searched to a fixed depth, PV played out, labelled with the game result. |
 | `extract.py` | Game files and labelled position files to a feature set (`.npz`); `--pawns` also stores the pawn bitboards and the source file of each position for `pp_report.py`; `--boards` stores all 12 piece bitboards as well (for `cand_report.py`); `--ks2-inputs` the inputs of the king safety core (for `fit_ks2.py`). |
 | `tune.py` | The tuner. |
-| `newton.py`, `intfit.py` | The minimisers: second order for `tune.py --optimizer newton` and `fit_ks2.py`; integer constants for `fit_scale.py` and `fit_init.py`. |
+| `newton.py`, `intfit.py` | The minimisers: second order for `tune.py --optimizer newton` and `fit_ks2.py`, and the rounding of the tables; integer constants for `fit_scale.py` and `fit_init.py`. |
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
 | `fit_scale.py`, `fit_special.py`, `fit_init.py`, `fit_ks2.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative, king safety core). |
 | `fit_tables.py`, `fit_tables.c` | Fit the table of `EV_KZONE` or `EV_PAIRS` (section "Fitting the big tables"); `--selftest` needs no data. Needs a C compiler. |
@@ -105,7 +109,7 @@ Run these once on a new checkout and again after any change to the evaluation or
 
 ```sh
 python3 tuner/check_eval.py              # "0 mismatches"                         (a few seconds)
-python3 tuner/micro_tests.py             # "36 of 36 passed"                      (about 2 minutes)
+python3 tuner/micro_tests.py             # "37 of 37 passed"                      (about 2 minutes)
 python3 tuner/selftest.py --build        # "SELFTEST PASSED"; omit --build on Windows (about 4 minutes)
 ```
 
@@ -187,7 +191,6 @@ python3 tuner/extract.py tuner/data/mix.npz tuner/data/own.epd external.epd     
 - `--drop-adjudicated` keeps only games that reached a real end.
 - The last line reports the positions, duplicates merged and games. The `stats` line counts what was dropped. Many
   `bad` lines mean a label format that was not recognised.
-
 - Lines without a `game=` tag count as a game of their own, so positions of one game can land on both sides of the validation split.
 
 A feature set belongs to the evaluation it was extracted with. Extract again after any change to the terms, the switches, the
@@ -222,7 +225,7 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
 
 - **`--prior-sweep`** tries several prior strengths. Each prior is a number of pseudo-observations pulling a parameter
   towards its starting value. For every prior, the tuner prints the validation loss and a bootstrap interval over the
-  validation games. The best prior goes to `p_all.json`, the others to `p_all_prior<P>.json`.
+  validation games. The best prior goes to `p_all.json`, and every prior to `p_all_prior<P>.json`.
   - The "suggestion" line names the largest prior that cannot be told apart from the best one. That one overfits less.
   - With little data (under about 100,000 positions), only large priors (2000 to 6000) help.
   - For runs with a few thousand games, use `--val 0.1` to `0.2`.
@@ -230,7 +233,7 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
   current tables. The search compares the evaluation with absolute centipawn margins (futility, razoring, null move,
   ...). A tuned evaluation that is a few percent larger or smaller loses Elo for that reason alone, and the SPRT would
   measure the scale shift instead of the tuning. Leave it out only if you plan to retune the search margins afterwards. The factor
-  is applied before the values are rounded; the line `mean|eval| of the rounded ENGINE tables` shows what is left of it.
+  is applied before the values are rounded; the line `mean|eval| of the rounded ENGINE tables` shows the scale of the result.
 - **`--free`** selects which parameters move; all others keep their values. You can give:
   - `all`, `pst`, one piece table (`p`, `n`, `b`, `r`, `q`, `k`), `bp`, `tempo` or `full`;
   - a term group: `mob`, `mob_pins`, `pawns`, `passed`, `rooks`, `king`, `pieces`, `threats`, `kdanger`, `passed2`,
@@ -243,7 +246,7 @@ python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p_all.json \
   `shelter`, `pieces2`, `imbalance` and `space`. A newly added term is usually tuned alone first, with everything else fixed.
 - **Other options:**
   - `--optimizer newton` reaches the minimum in 5 to 10 passes over the data (1.04 million positions, prior 100, two cores: 33 s; Adam
-    297 s and L-BFGS 975 s, both still above it). It has no early stopping, so it needs a prior.
+    297 s and L-BFGS 975 s, both still above it). It has no early stopping, so it needs a prior (`tune.py` warns without one).
   - `--from-zero` starts the free parameters at 0; it needs `--k`.
   - `--lam 0.3` blends the engine's own search score into the target; K is fitted to the blend. It needs game data from source A.
   - `--seed` chooses the validation split.
@@ -262,7 +265,8 @@ python3 tests/t_eval.py --engine zeval_tuned               # symmetry, increment
 
 - the file has no baseline from `tune.py`;
 - the rounded values have a worse validation loss than the current tables;
-- the average |eval| collapsed or exploded (outside 0.5x to 2x).
+- the average |eval| collapsed or exploded (outside 0.5x to 2x);
+- a table entry is larger than 3000 cp.
 
 `--force` overrides the gate. The gate only stops broken output; it says nothing about strength.
 
@@ -293,6 +297,8 @@ python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --games 20
 - A lower loss is no prediction of the match. On the evaluation after E34, a refit of all tables on 1.04 million positions of one external
   set, prior 100, `--norm-scale asm`, lowered the held-out loss by 0.00058 (clearly outside its interval) and lost 37.0 ± 17.1 Elo (1000
   games, 15,000 nodes a move); a refit to the static evaluation of another engine lowered that loss by 0.00035 and lost 29.3 ± 16.6.
+  With `EV_KZONE` and the tables rounded together the same data gave 0.00066 and −40.1 ± 17.3 (1000 games); half of that change gave 0.00054 and
+  −13.6 ± 11.6 (2000). Half a step still lost, so the next try should change the data, not the step.
 - If it passes, apply the values again and make them the default.
 - If it fails, change the data or the prior and try again. A failed tune is more often a data or weighting problem than
   a bad term.
@@ -302,7 +308,8 @@ python3 tests/match.py zeval_tuned dist/zeval --tc 10+0.1 --workers 8 --games 20
 | Line | What to look for |
 |---|---|
 | `sanity: correlation(...)` | Clearly positive. Negative means the labels are from the wrong side. |
-| `start / tuned, float / tuned, rounded (ENGINE)` | Training and validation loss. The validation loss of the rounded values must go down. If the training loss falls and the validation loss does not, there is too little data or the prior is too small. A rounded loss well above the float one is lost to rounding: values of a few cp with large counts (`pp_king_us_w`, `pp_king_us2_w`) carry most of it. |
+| `start / tuned, float / tuned, rounded (ENGINE)` | Training and validation loss. The validation loss of the rounded values must go down. If the training loss falls and the validation loss does not, there is too little data or the prior is too small. The rounded loss should be close to the float one. |
+| `rounding: training loss ...` | The loss with every value rounded alone and with the errors made up for, and how far values moved for it (`ROUND_PRIOR` holds them near the float value). |
 | `EV_PAIRS + EV_KZONE offset` | The fixed tables in this feature set, and the start loss with and without them. A missing name means the set was extracted without that table. |
 | `validation loss change of the ROUNDED tables` | A 95 % interval over the validation games. An interval that contains 0 means the change is noise. |
 | `eval scale` / `mean\|eval\|` | How much the overall scale of the evaluation moved. Judge scale by this line, not by `K`: K also rises when the evaluation simply predicts better. |
@@ -448,7 +455,7 @@ python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
 
 For the piece pairs: `-DEV_PAIRS=0`, `pairs`, `tools/gen_pairs.py tuner/weights/pairs.f64 1` (about 3 minutes, 2 GB).
 
-**Data** (not in the repository; source: `CREDITS.md`). Format: `FEN [label] game=NAME result=R set=val`, see `labelled.py`.
+**Data** (`tuner/data/`; source: `CREDITS.md`). Format: `FEN [label] game=NAME result=R set=val`, see `labelled.py`.
 
 | File | Positions | SHA-256 |
 |---|---|---|

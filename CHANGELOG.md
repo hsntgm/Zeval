@@ -166,6 +166,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `tune.py` no longer calls a lower validation loss an improvement of the engine. `micro_tests.py`: X6 .. X8, T9, T10 and C1 are new.
 - `tune.py` names the switches of a feature set that differ from the defaults of the source, instead of printing the whole list. The hash
   of a feature set leaves out `K_TUNE`; a set that already holds a hash has to be extracted again.
+- `tune.py` rounds the tables together instead of one by one (`round_best`, `newton.round_plane`): the most sensitive value first, every
+  next one around the point that makes up best for the errors so far. Rounded alone, `pp_king_us_w` and `pp_king_us2_w` moved the
+  evaluation by about 10 cp (RMS). A tune of all tables on 1.17 million positions, prior 100, `--norm-scale asm`: gain on the validation
+  games 0.00066 instead of 0.00046 (0.00067 before the rounding), mean |eval| on target instead of 1.4 % above. `micro_tests.py`: T11.
+- `apply_params.py` refuses a table entry beyond 3000 cp, and `tune.py` warns about `--optimizer newton` without a prior: on 5000 positions
+  such a tune gave entries of 143,000 cp (refused before too, for its validation loss).
 
 ## 1.3 (2026-12-15)
 

@@ -11,7 +11,8 @@ SAFETY GATE: params.json is refused (nothing is written) unless
   * it carries the asm baseline written by tune.py (loss.asm_val; a params.json of an older tuner has none),
   * the validation loss of its ROUNDED tables is not worse than the loss of the asm tables as given (so a collapsed / all-zero / over-fitted
     result - e.g. --from-zero on too little data - cannot be applied by accident), and
-  * the mean |eval| did not collapse or explode (tuned / asm within 0.5 .. 2.0).
+  * the mean |eval| did not collapse or explode (tuned / asm within 0.5 .. 2.0), and
+  * no table entry is larger than 3000 cp (a parameter that the data does not determine, in a tune without a prior).
 The gate only protects against broken output; whether a tuned eval is BETTER is decided by the SPRT alone.
 Afterwards: rebuild (build/build.bat on Windows, sh build/build.sh on Linux) and run  python3 tuner/check_eval.py --engine <new exe>
 (the written tables are read back from the file and compared with the intended values first).
@@ -62,6 +63,9 @@ def patch(src, tab, note):
     return new
 
 
+VMAX = 3000                     # cp; the largest entry of a sane table is a few hundred (the engine stores int16)
+
+
 def gate(P, tab):
     """list of reasons why params P must not be applied (empty = fine)"""
     why = []
@@ -75,6 +79,9 @@ def gate(P, tab):
         ratio = m["tuned"] / m["asm"]
         if not 0.5 <= ratio <= 2.0:
             why.append(f"mean |eval| changed by a factor {ratio:.2f} (allowed 0.5 .. 2.0): the eval collapsed or exploded")
+    big = max((int(np.abs(np.asarray(v)).max()) for v in (tab or {}).values()), default=0)
+    if big > VMAX:
+        why.append(f"a table entry of {big} cp (allowed {VMAX}): the data does not determine it - use a prior")
     return why
 
 

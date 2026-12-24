@@ -241,6 +241,8 @@ def t_gate(workdir):
     check(bool(apply_params.gate(zero, None)), "gate: a collapsed eval (mean |eval| 0) is refused")
     old = {"tables": {}}
     check(bool(apply_params.gate(old, None)), "gate: a params.json without baseline (old tuner) is refused")
+    check(not apply_params.gate(base, {"evp_mg": np.array([434, -434]), "tempo": 17}) and bool(apply_params.gate(base, {"evp_mg": np.array([0, -3001]), "tempo": 17})),
+          "gate: a table entry beyond 3000 cp is refused")
     # through the CLI: refused -> src untouched; --force -> written
     t = model.load_tables()
     tab = {k: (t[k].tolist() if isinstance(t[k], np.ndarray) else t[k]) for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg", "bp_mg", "bp_eg", "tempo")}

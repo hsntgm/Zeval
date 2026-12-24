@@ -560,6 +560,24 @@ def _():
     ok(np.array_equal(obj.full(x)[~free], v0[~free]), "a frozen parameter moved")
 
 
+@test("T11", "newton.round_plane: close to the best integers (exhaustive search), never above plain rounding; tune.round_best on a value with large counts")
+def _():
+    import itertools, newton
+    rng = np.random.default_rng(8); tot = np.zeros(3); grid = np.array(list(itertools.product(range(-3, 4), repeat=4)), float)
+    for _k in range(60):
+        A = rng.normal(size=(40, 4)) * np.array([1, 1, 6, 25]) + rng.normal(size=(40, 1)) * np.array([4, 0, 6, 25]); H = A.T @ A; x = rng.normal(0, 20, 4)
+        cost = lambda z: float((z - x) @ H @ (z - x))
+        E = np.rint(x) + grid - x; best = np.einsum("ij,jk,ik->i", E, H, E).min(); z = newton.round_plane(x, H)
+        ok(np.array_equal(z, np.rint(z)), "not integers"); ok(cost(z) <= cost(np.rint(x)) + 1e-6, "worse than plain rounding"); tot += [best, cost(z), cost(np.rint(x))]
+    ok(tot[1] < 1.3 * tot[0] and tot[1] < 0.6 * tot[2], f"best {tot[0]:.0f}, round_plane {tot[1]:.0f}, plain {tot[2]:.0f}")
+    d = synth(4000, 200, 31); v0, t = model.initial_flat(); lo = model.term_range("pp_king_us_w")[0]; a = model.term_range("passed")[0]
+    n = rng.integers(0, 4, d.n).astype(float); X = d.X.tolil(); X[:, lo] = (n * 20 + rng.integers(-3, 4, d.n))[:, None]; X[:, a] = n[:, None]; d.X = X.tocsr(); d.ph[:] = 1.0
+    v = v0.copy(); v[lo] += 0.45; v[a] += 0.3; d = tune.Data(d.X, d.ph, d.stm, d.y, d.cp, d.grp); d.y = expit(2.0 * tune.scores(d, v) / 400)
+    w, T, f0, f1 = tune.round_best(d, v, t, 2.0); e = lambda q: float(np.std(tune.scores(d, q) - tune.scores(d, v)))
+    ok(f1 < 0.1 * f0 and e(w) < 0.35 * e(tune.round_flat(v, t)[0]), f"loss {f0:.2e} -> {f1:.2e}, error {e(tune.round_flat(v, t)[0]):.2f} -> {e(w):.2f} cp")
+    ok(np.array_equal(tune.round_best(d, v0.copy(), t, 2.0)[0], v0), "integers were changed")
+
+
 @test("T10", "tune.py --lam: K belongs to the blended target")
 def _():
     d = synth(4000, 200, 5); rng = np.random.default_rng(3); v0, _t = model.initial_flat(); s = tune.scores(d, v0)

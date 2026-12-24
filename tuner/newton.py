@@ -1,4 +1,4 @@
-"""Second-order minimiser of the tuner's loss, shared by tune.py (--optimizer newton) and fit_ks2.py.
+"""Second-order minimiser of the tuner's loss, shared by tune.py (--optimizer newton) and fit_ks2.py; rounding to integers (round_plane).
 
 The loss  f(x) = mean (target - sigmoid(K * s(x) / 400))^2 + penalty  has the Gauss-Newton matrix  H = J' diag(h) J + penalty,
 h = 2 (p (1 - p))^2 (K / 400)^2 / n,  with J = d s / d x, one row per position.  The parameters differ by a factor of 10^5 in how often they
@@ -58,3 +58,25 @@ def minimize(fg, hess, x0, maxiter=60, tol=1e-12, log=None, rebuild=()):
         if 0.5 * dec < tol:
             break
     return x, f, k
+
+
+def round_plane(x, H, sweeps=50):
+    """integers z near x with a small  (z - x)' H (z - x),  H = the matrix of the loss at its minimum x.  Rounding each value alone ignores that the
+    errors of values with large counts add up; here the values are fixed one after the other, the most sensitive one first, and each next one is
+    rounded around the point that makes up best for the errors made so far (nearest plane).  Then single steps of +-1 while one of them helps.
+    Never worse in this measure than rounding each value alone.  Returns z"""
+    n = len(x); H = H.copy(); H[np.diag_indices(n)] += 1e-9 * np.mean(np.diag(H)) + 1e-300
+    o = np.argsort(np.diag(H), kind="stable")                    # the last one is fixed first
+    R = sl.cholesky(H[np.ix_(o, o)], lower=False); y = x[o]; e = np.zeros(n)
+    for i in range(n - 1, -1, -1):
+        c = y[i] - (R[i, i + 1:] @ e[i + 1:]) / R[i, i]
+        e[i] = np.rint(c) - y[i]
+    z = np.empty(n); z[o] = np.rint(y + e)
+    cost = lambda q: float((q - x) @ (H @ (q - x)))
+    if cost(np.rint(x)) < cost(z): z = np.rint(x)
+    d = np.diag(H); g = H @ (z - x)
+    for _ in range(sweeps * n):
+        gain = d - 2.0 * np.abs(g); i = int(np.argmin(gain))     # change of the cost of the best +-1 step of every value
+        if gain[i] >= -1e-12 * d[i]: break
+        s = -np.sign(g[i]); z[i] += s; g += s * H[:, i]
+    return z

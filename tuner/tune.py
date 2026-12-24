@@ -13,7 +13,8 @@ Additions for a small, self-generated data set:
   * --free all|pst|p,n,b,r,q,k|bp|tempo|full|mob|pawns|passed|rooks|king|pieces|<term> : tune only some terms, the rest stay at their value
     (= "tune around the other terms").  First run:  --free bp,tempo  (low risk), then all
   * --lam : blend the game result with the engine's own search score as the training target (0 = pure result)
-  * rounding to integers is evaluated (loss of the ROUNDED parameters = what the engine will really use)
+  * rounding to integers: the rounding errors make up for each other (round_best), and the loss of the ROUNDED parameters is reported (= what
+    the engine will really use)
   * --optimizer lbfgs : same objective, quasi-Newton (far fewer passes over the data)
   * --optimizer newton : same objective, second order (newton.py): the exact minimum in five to ten passes, no early stopping
 
@@ -270,6 +271,8 @@ def tune_once(train, val, K, v0, free, P, a, log, targ_tr=None, targ_va=None):
     val_loss = lambda x: vobj(x)[0]
     x0 = v0[obj.idx].copy()
     log(f"prior {P:g} pseudo-observations  (curvature {curv:.3e} per cp^2 on the summed loss);  free parameters: {len(obj.idx)} of {NPAR}")
+    if a.optimizer == "newton" and P <= 0 and len(obj.idx) > 50:
+        log("WARNING: --optimizer newton without a prior: parameters that the data does not determine can become arbitrarily large. Use --prior")
     run = {"adam": run_adam, "lbfgs": run_lbfgs, "newton": run_newton}[a.optimizer]
     # few free parameters (e.g. --free bp,tempo): no overfitting possible, the validation set is just noise -> converge fully, no early stopping
     a.final_only = len(obj.idx) <= 50
@@ -306,6 +309,28 @@ def round_flat(v, t):
     T = model.tables_from_merged(w, tempo, t)
     w2 = model.merged_from_tables({**T, "matmg": t["matmg"], "mateg": t["mateg"]})
     return model.flat(w2, T["tempo"]), T
+
+
+ROUND_PRIOR = 3000.0            # pseudo-observations that hold a value near its float value while round_best makes up for rounding errors
+
+
+def round_best(d, v, t, K, target=None, cache=None):
+    """like round_flat, but the rounding errors make up for each other (newton.round_plane): integers whose evaluation is close to that of v on the
+    positions of d.  A value with large counts (pp_king_us_w: weight of the rank x distance) moves the evaluation by many cp when it is rounded
+    alone.  The plain rounding is kept if it has the lower loss.  cache: a dict that keeps the matrix for the next call on the same data.
+    Returns (flat vector, tables, loss of the plain rounding on d, loss of the result on d)"""
+    vr, T = round_flat(v, t)
+    f0 = mse(d, scores(d, vr), K, target)
+    free = np.abs(v - np.rint(v)) > 1e-9                                    # after --norm-scale also the parameters that were not tuned
+    if not free.any(): return vr, T, f0, f0
+    obj = Objective(d, K, v, free, prior_curvature(d, scores(d, v), K, ROUND_PRIOR)); key = obj.idx.tobytes()
+    H = cache.get(key) if cache is not None else None
+    if H is None:
+        H = obj.gauss_newton(v[obj.idx])
+        if cache is not None: cache.clear(); cache[key] = H
+    w = v.copy(); w[obj.idx] = newton.round_plane(v[obj.idx], H)
+    w, Tw = round_flat(w, t); f1 = mse(d, scores(d, w), K, target)
+    return (w, Tw, f0, f1) if f1 < f0 else (vr, T, f0, f0)
 
 
 def scale_to(d, v, target, tol=0.0):
@@ -446,13 +471,16 @@ def main():
         else:
             log(f"--norm-scale: factor {scale_ratio:.4f} is within {a.norm_tol:g} of 1: not applied (the parameters stay exactly as tuned)")
 
-    vr, T = round_flat(v, t)
+    hc = {}
+    vr, T, f_plain, f_best = round_best(train, v, t, K, tgt_tr, hc)
     log("\n                              train       validation")
     log(f"start (asm as given)       {base_tr:.6f}    {base_va:.6f}")
     log(f"tuned, float               {mse(train, scores(train, v), K, tgt_tr):.6f}    {mse(val, scores(val, v), K, tgt_va):.6f}")
     log(f"tuned, rounded (ENGINE)    {mse(train, scores(train, vr), K, tgt_tr):.6f}    {mse(val, scores(val, vr), K, tgt_va):.6f}")
+    log(f"rounding: training loss {f_plain:.6f} with every value rounded alone, {f_best:.6f} with the errors made up for; {int((np.abs(vr - v) > 1).sum())} values end more than 1 cp from the float value, "
+        f"at most {np.abs(vr - v).max():.1f}")
     if scale_applied:
-        vr_raw, _T = round_flat(v_raw, t)
+        vr_raw = round_best(train, v_raw, t, K, tgt_tr, hc)[0]
         log(f"tuned, rounded, NOT normalised {mse(train, scores(train, vr_raw), K, tgt_tr):.6f}    {mse(val, scores(val, vr_raw), K, tgt_va):.6f}   (the price of --norm-scale = the difference to the line above)")
     s_all = scores(train, vr)
     if tgt_abs is not None:
@@ -512,7 +540,7 @@ def main():
         for vl_, P_, v_, ep_ in results:
             cur_ = float(np.mean(np.abs(scores(train, v_))))
             vs_, r_, app_ = scale_to(train, v_, tgt_abs, a.norm_tol) if tgt_abs is not None else (v_, 1.0, False)
-            vr_, T_ = round_flat(vs_, t)
+            vr_, T_, _f0, _f1 = round_best(train, vs_, t, K, tgt_tr, hc)
             dm_, dlo_, dhi_ = paired_ci(*game_sums(val, vr_, v_asm, K, tgt_va), seed=a.seed)
             o2 = dict(out, prior=P_, epochs_best=ep_,
                       mean_abs_eval={"asm": mae_asm, "tuned": float(np.mean(np.abs(scores(train, vr_))))},
