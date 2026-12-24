@@ -15,6 +15,7 @@ import argparse, os, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import labelled, model
+from extract import need_files, out_file
 
 SIZE = {"kzone": 12 * 2 * 6 * 64, "pairs": 2 * 6 * 6 * 120}
 FLAG = {"kzone": "EV_KZONE", "pairs": "EV_PAIRS"}
@@ -88,7 +89,8 @@ def main():
     ap.add_argument("--test", nargs="+", default=[]); ap.add_argument("--out", required=True); ap.add_argument("--l2", type=float, default=3e-10)
     ap.add_argument("--steps", type=int, default=200); ap.add_argument("--threads", type=int, default=2); ap.add_argument("--val", type=float, default=0.05)
     a = ap.parse_args()
-    if not os.path.isdir(os.path.dirname(os.path.abspath(a.out))): ap.error(f"no folder for {a.out}")
+    if a.steps < 1: ap.error("--steps must be at least 1")
+    a.out = out_file(a.out); need_files(*a.data, *a.test)
     bit = model.FLAG_BITS.index(FLAG[a.table])
     if labelled.cfg(a.engine) >> bit & 1: raise SystemExit(f"{a.engine} has the table already: build it with -D{FLAG[a.table]}=0")
     w = fit(a.table, a.data, a.test, a.engine, a.l2, a.steps, a.threads, a.val); write(a.table, w, a.out)

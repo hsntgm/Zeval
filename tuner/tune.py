@@ -11,14 +11,14 @@ usage: python3 tuner/tune.py DATA.npz --out params.json [--free all] [--optimize
   --free       comma list of all, pst, p n b r q k, bp, tempo, full, a term group or a term (tuner/README.md, step 3)
   --optimizer  newton: the exact minimum in five to ten passes, needs a prior;  lbfgs, adam (default): with early stopping on the validation loss
 Result: params.json for apply_params.py, and one params_prior<P>.json per prior of a sweep.  Needs numpy and scipy."""
-import argparse, json, os, sys, time
+import argparse, json, os, sys, time, zipfile
 import numpy as np
 import scipy.sparse as sp
 from scipy.special import expit
 from scipy.optimize import minimize_scalar, minimize
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model, newton
+import extract, model, newton
 from model import NF, NPAR, TEMPO_IDX
 
 
@@ -50,8 +50,9 @@ class Data:
 
 
 def load(path, dtype):
-    z = np.load(path)
-    n = len(z["y"])
+    extract.need_files(path)
+    try: z = np.load(path); n = len(z["y"])
+    except (ValueError, KeyError, IndexError, TypeError, EOFError, zipfile.BadZipFile): raise SystemExit(f"{path} is not a feature set of tuner/extract.py")
     X = sp.csr_matrix((z["data"].astype(dtype), z["indices"].astype(np.int32), z["indptr"]), shape=(n, NF))
     ph = np.minimum(z["phase"], 24).astype(np.float64) / 24.0
     if "cfg" in z.files and int(z["cfg"][0]) != model.cfg_mask():
@@ -59,7 +60,6 @@ def load(path, dtype):
         print(f"NOTE: {path}: extracted with other switches than the defaults of the source: " +
               ", ".join(f"{n}={model.CFG[n]} (default {was.get(n, 0)})" for n in model.FLAG_BITS if model.CFG[n] != was.get(n, 0)) + "; the tune is for such a build")
     if "stamp" in z.files:
-        import extract
         if str(z["stamp"][0]) != extract.fixed_stamp():
             msg = f"{path}: src/eval.asm (outside the tuned tables), model.py or ks2.py changed since the extraction: the stored offsets and scale factors are out of date"
             if not os.environ.get("TUNE_STALE_OK"): raise SystemExit(msg + " - extract it again (TUNE_STALE_OK=1 in the environment uses it anyway)")
@@ -363,6 +363,12 @@ def main():
     a = ap.parse_args()
     t_start = time.time()
     log = lambda s: print(s, flush=True)
+    a.out = extract.out_file(a.out); extract.need_files(a.data, a.asm)                       # before the work, not after it
+    try: priors = [float(x) for x in a.prior_sweep.split(",") if x.strip()]
+    except ValueError: raise SystemExit(f"--prior-sweep: a comma list of numbers, not '{a.prior_sweep}'")
+    try: norm_ok = a.norm_scale in ("", "asm") or float(a.norm_scale) > 0
+    except ValueError: norm_ok = False
+    if not norm_ok: raise SystemExit("--norm-scale: 'asm' or a positive number (mean|eval| in cp over the training positions)")
 
     v0, t = model.initial_flat(a.asm)
     d = load(a.data, np.float64)
@@ -417,7 +423,7 @@ def main():
     const = float(np.var(train.y))
     log(f"start loss  train {base_tr:.6f}  validation {base_va:.6f}   (constant predictor: {const:.6f})")
 
-    priors = [float(x) for x in a.prior_sweep.split(",")] if a.prior_sweep else [a.prior]
+    priors = priors or [a.prior]
     results = []
     for P in priors:
         log(f"\n=== prior {P:g}")
@@ -448,9 +454,7 @@ def main():
         f"  (= --norm-scale asm;  a dev switch that scales the eval by N/1024 would be N = {int(round(1024 * to_asm))})")
     tgt_abs = None
     if a.norm_scale:
-        try: tgt_abs = mae_asm_train if a.norm_scale == "asm" else float(a.norm_scale)
-        except ValueError: tgt_abs = -1.0
-        if not tgt_abs > 0: raise SystemExit("--norm-scale: 'asm' or a positive number (mean|eval| in cp over the training positions)")
+        tgt_abs = mae_asm_train if a.norm_scale == "asm" else float(a.norm_scale)
     v_raw = v; scale_applied = False; scale_ratio = 1.0
     if tgt_abs is not None:
         v, scale_ratio, scale_applied = scale_to(train, v, tgt_abs, a.norm_tol)

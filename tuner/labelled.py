@@ -5,11 +5,11 @@ One position per line, plain text or .gz:   FEN LABEL [game=NAME] [result=1|0.5|
   game     positions of one game stay on one side of the validation split; without it a line is a game of its own
   result   the game result, when the label is something else
   set=val  a validation position.  A file without this token gets a split by a hash of the game names"""
-import gzip, re, subprocess, zlib
+import gzip, re, shutil, subprocess, zlib
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from extract import parse_label
+from extract import need_files, parse_label
 
 Labelled = namedtuple("Labelled", "fens board ph stm y result val game")        # y = label, result = game result (nan: unknown), game = number of the game
 CODE = {c: i for i, c in enumerate("PNBRQKpnbrqk")}
@@ -32,6 +32,7 @@ def boards(fens):
 
 
 def load(path, val=0.05):
+    need_files(path)
     fens, y, res, tag, val_set, bad = [], [], [], [], [], 0
     with (gzip.open if path.endswith(".gz") else open)(path, "rt") as f:
         for n, line in enumerate(f):
@@ -48,20 +49,26 @@ def load(path, val=0.05):
     return Labelled(fens, b, ph, stm, np.array(y, np.float32), np.array(res), v, game)
 
 
+def need_engine(engine):
+    if not shutil.which(engine): raise SystemExit(f"engine not found: {engine}")
+
+
 def evals(engine, d, threads=2):
     """the static evaluation (console command eval) of every position, White's view"""
+    need_engine(engine)
     def run(ix):
         o = subprocess.run([engine], input="uci\n" + "".join(f"position fen {d.fens[i]}\neval\n" for i in ix) + "quit\n", capture_output=True, text=True).stdout
         v = [int(l[5:]) for l in o.splitlines() if l.startswith("eval ")]
         if len(v) != len(ix): raise SystemExit(f"{engine}: {len(v)} evaluations for {len(ix)} positions")
         return np.array(v, float)
     n = len(d.fens)
-    with ThreadPoolExecutor(threads) as t:
+    with ThreadPoolExecutor(max(1, threads)) as t:
         return np.concatenate(list(t.map(run, np.array_split(np.arange(n), n // 20000 + 1)))) * d.stm
 
 
 def cfg(engine):
     """the evaluation switches of an engine (console command evalcfg)"""
+    need_engine(engine)
     o = subprocess.run([engine], input="uci\nevalcfg\nquit\n", capture_output=True, text=True).stdout
     m = re.search(r"^evalcfg (\d+)", o, re.M)
     if not m: raise SystemExit(f"{engine}: no answer to evalcfg")

@@ -21,7 +21,7 @@ import scipy.sparse as sp
 from scipy.optimize import minimize
 from scipy.special import expit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import ks2, model, newton, tune
+import extract, ks2, model, newton, tune
 from model import NF, NPAR, TEMPO_IDX
 
 NW = len(ks2.INPUTS)
@@ -120,7 +120,7 @@ def solve(P, log=None):
 
 def selftest():
     """gradient against finite differences, and a planted set of constants found again from labels without noise; exit code 1 on a failure"""
-    import random, chess, extract
+    import random, chess
     rnd = random.Random(5); fens = []
     while len(fens) < 4000:
         b = chess.Board()
@@ -162,6 +162,7 @@ def main():
     a = ap.parse_args()
     if a.selftest: selftest()
     if not a.data: ap.error("DATA.npz is needed (or --selftest)")
+    a.out = extract.out_file(a.out)
     d = tune.load(a.data, np.float64); z = np.load(a.data)
     if "ks2in" not in z.files: raise SystemExit(f"{a.data}: no king safety inputs - extract with tuner/extract.py --ks2-inputs")
     C = z["ks2in"]; iv = tune.val_rows(d.grp, a.val, a.seed); tr, va = d.subset(np.where(~iv)[0]), d.subset(np.where(iv)[0]); Ct, Cv = C[~iv], C[iv]

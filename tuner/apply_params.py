@@ -4,14 +4,16 @@ Material stays; the tuned piece-square values are written minus the material.
 
 usage: python3 tuner/apply_params.py params.json [--force]         patch src/eval.asm (the original is saved as tuner/eval.asm.orig)
        python3 tuner/apply_params.py params.json --out-dir DIR     write DIR/eval.asm, src/ stays as it is
-       python3 tuner/apply_params.py --revert                      restore the saved original
+       python3 tuner/apply_params.py --revert [--force]            restore the saved original
+       --src FILE                                                  another eval.asm; its original is saved as FILE.orig
 Refused unless --force is given:
   * a file without the loss of the start tables,
   * rounded tables with a higher validation loss than the start tables,
   * a mean |eval| outside 0.5 .. 2 times that of the start tables,
   * a table entry beyond 3000 cp (a value that the data does not determine).
 The gate stops broken output; whether the tables play better is for a match to say.  The written tables are read back and compared.
-The original is saved again only when the source is not the file that the last patch wrote (its SHA-256: tuner/eval.asm.orig.written)."""
+The original is saved again only when the source is not the file that the last patch wrote (its SHA-256: tuner/eval.asm.orig.written).
+--revert refuses when the source changed after the last patch (an edit, an update by git): it would undo that too."""
 import argparse, hashlib, json, os, re, shutil, sys, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -80,15 +82,20 @@ def gate(P, tab):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("params", nargs="?"); ap.add_argument("--src", default=model.ASM)
     ap.add_argument("--out-dir", default=""); ap.add_argument("--revert", action="store_true")
     ap.add_argument("--force", action="store_true", help="apply although the safety gate refuses")
     a = ap.parse_args()
-    backup = os.path.join(HERE, "eval.asm.orig")
+    if not os.path.isfile(a.src): raise SystemExit(f"{a.src}: no such file")
+    backup = os.path.join(HERE, "eval.asm.orig") if os.path.abspath(a.src) == os.path.abspath(model.ASM) else a.src + ".orig"
     written = backup + ".written"                                          # SHA-256 of the file the last in-place patch wrote
     if a.revert:
         if not os.path.exists(backup): raise SystemExit("no saved original")
+        now = open(a.src).read()
+        if now == open(backup).read(): print(a.src, "is the original already"); return
+        if not a.force and (not os.path.exists(written) or open(written).read().strip() != sha256(now)):
+            raise SystemExit(f"{a.src} changed after the last patch: nothing restored (--force restores {backup} and drops these changes)")
         shutil.copyfile(backup, a.src)
         if os.path.exists(written): os.remove(written)
         print("restored", a.src); return

@@ -8,18 +8,19 @@ usage: python3 tuner/fit_scale.py --engine ./zeval [--data FILE ...] [--tb DIR] 
                                   [--val 0.2] [--seed 1] [--workers 2] [--cache FILE.npz] [--out scale.json]
   --engine  a build of this source with EV_SCALE and EV_SCALE2 on; it gives the switches
   --data    labelled positions with at most six pieces besides kings and pawns; --n of them, the same share from every file
-  --tb      Syzygy WDL tables: --tbn random quiet positions per class of --classes, win 1, draw 0.5 (also cursed wins and blessed losses), weight --tbw
+  --tb      folder of Syzygy WDL tables: --tbn random quiet positions per class of --classes, win 1, draw 0.5 (also cursed wins and blessed
+            losses), weight --tbw.  The default classes need tables of up to five men
   --val     held-out share, by a hash of the FEN (positions of one game are not kept together)
   --cache   keeps the reduced positions; refused after a change of the source, the files or the options
 Printed: the loss with the rules of EV_SCALE2 0 ("v1"), without a scale factor, with the present and with the fitted constants."""
-import argparse, json, math, os, random, sys, zlib
+import argparse, json, math, os, random, re, sys, zlib
 import numpy as np
 from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
-from extract import cache_key, open_text, parse_label  # noqa: E402
+from extract import cache_key, need_files, open_text, out_file, parse_label  # noqa: E402
 from labelled import cfg  # noqa: E402
 
 KINDS = ("z", "m1", "m2", "ob", "oc", "rk", "q", "g", "rp", "qp", "rpr", "mpm", "e3")
@@ -67,10 +68,13 @@ def init_worker(mask):
 def tb_positions(tbdir, classes, n, seed):
     import chess, chess.syzygy
     PT = {"K": chess.KING, "Q": chess.QUEEN, "R": chess.ROOK, "B": chess.BISHOP, "N": chess.KNIGHT, "P": chess.PAWN}
-    tb = chess.syzygy.open_tablebase(tbdir)
-    out = []
+    if not os.path.isdir(tbdir): raise SystemExit(f"--tb {tbdir}: no such folder")
     for cls in classes:
-        rnd = random.Random(f"{seed}-{cls}"); got = 0; tries = 0
+        if not re.fullmatch("K[QRBNP]*vK[QRBNP]*", cls): raise SystemExit(f"--classes: '{cls}' is not a class such as KRPvKR")
+    tb = chess.syzygy.open_tablebase(tbdir); missing = []
+
+    def draw(cls, n):
+        out = []; rnd = random.Random(f"{seed}-{cls}"); got = 0; tries = 0
         while got < n and tries < 60 * n:
             tries += 1
             w, b = cls.split("v")
@@ -92,7 +96,12 @@ def tb_positions(tbdir, classes, n, seed):
             res = 0.5 if abs(wdl) < 2 else (1.0 if wdl > 0 else 0.0)        # side to move -> White's view
             if board.turn == chess.BLACK: res = 1.0 - res
             out.append((board.fen(), res)); got += 1
-    return out
+        return out
+    for cls in classes:                                                          # one position of each class first: are all tables there?
+        try: draw(cls, 1)
+        except chess.syzygy.MissingTableError: missing.append(cls)
+    if missing: raise SystemExit(f"--tb {tbdir}: no WDL table for {', '.join(missing)}")
+    return [x for cls in classes for x in draw(cls, n)]
 
 
 def data_positions(files, n, seed):
@@ -166,7 +175,7 @@ def boot_change(rows, sfa, sfb, K, tempo, mask, n=200, seed=1):
 
 def main():
     global CFG_MASK
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", required=True); ap.add_argument("--data", nargs="*", default=[]); ap.add_argument("--n", type=int, default=400000)
     ap.add_argument("--tb", default=""); ap.add_argument("--tbn", type=int, default=2000); ap.add_argument("--tbw", type=float, default=0.3)
     ap.add_argument("--classes", default="KRvKB,KRvKN,KBvKP,KNvKP,KQvKR,KQvKP,KRvKP,KPvKP,KRPvKR,KRPvKB,KRPvKN,KBPvKB,KBPvKN,KNPvKB,KNPvKN,"
@@ -175,6 +184,8 @@ def main():
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--val", type=float, default=0.2)
     a = ap.parse_args()
+    a.out = out_file(a.out); a.cache = out_file(a.cache, ".npz"); need_files(*a.data)
+    if not a.data and not a.tb: ap.error("--data or --tb is needed")
     CFG_MASK = cfg(a.engine)
     model.set_cfg(CFG_MASK)
     if not (model.CFG.get("EV_SCALE") and model.CFG.get("EV_SCALE2")):
@@ -191,9 +202,10 @@ def main():
         if a.tb:
             items += [(f, y, a.tbw, 1) for f, y in tb_positions(a.tb, a.classes.split(","), a.tbn, a.seed)]
         print(f"{len(items)} positions to reduce", flush=True)
-        with Pool(a.workers, initializer=init_worker, initargs=(CFG_MASK,)) as pool:
+        with Pool(max(1, a.workers), initializer=init_worker, initargs=(CFG_MASK,)) as pool:
             red = pool.map(reduce_position, [(f, y) for f, y, _, _ in items], chunksize=500)
         keep = [(r, w, src) for r, (_, _, w, src) in zip(red, items) if r is not None]
+        if not keep: raise SystemExit("no usable position")
         cols = list(zip(*[r for r, _, _ in keep]))
         rows = {n: np.array(v) for n, v in zip(("mg", "eg", "ph", "wtm", "kind", "x1", "x2", "one", "sf1", "y", "h"), cols)}
         rows["wt"] = np.array([w for _, w, _ in keep]); rows["src"] = np.array([s for _, _, s in keep])
@@ -209,7 +221,7 @@ def main():
         parts = []
         for part, pm in (("train", tr), ("validation", va)):
             for name, m in (("all", np.ones(n, bool)), ("data", src == 0), ("tb", src == 1)):
-                if (m & pm).any(): parts.append(f"{part} {name} {loss(rows, sf, a.k, tempo, m & pm):.6f}")
+                if rows["wt"][m & pm].sum() > 0: parts.append(f"{part} {name} {loss(rows, sf, a.k, tempo, m & pm):.6f}")
         print(f"{tag:22s} " + "  ".join(parts), flush=True)
     print(f"held out for validation: {int(va.sum())} of {n} positions (--val {a.val})", flush=True)
     report("v1 rules (EV_SCALE2=0)", rows["sf1"].astype(float))
@@ -220,7 +232,7 @@ def main():
                             log=lambda tag, l, c: print(f"{tag}: train loss {l:.6f}  " + " ".join(f"{k[3:]}={v}" for k, v in c.items()), flush=True))
     report("fitted constants", sf_of(rows, c).astype(float))
     for name, m in (("all", np.ones(n, bool)), ("data", src == 0), ("tb", src == 1)):
-        if (m & va).any():
+        if rows["wt"][m & va].sum() > 0:
             d, lo, hi = boot_change(rows, sf_of(rows, c0), sf_of(rows, c), a.k, tempo, m & va)
             print(f"validation {name:4s}: fitted - starting constants {d:+.6f} [{lo:+.6f}, {hi:+.6f}]", flush=True)
     for i, k in enumerate(KINDS):

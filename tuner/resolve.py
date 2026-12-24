@@ -8,7 +8,7 @@ GAMES: files of gen_data.py / tests/match.py --save-games, folders (their *.json
 
 From every game --per-game plies are drawn (reproducible: --seed, file name, line).  Each position is searched to --depth, the PV is played on the
 board as far as its moves are legal, and a position inside an exchange is played out with the captures-only quiescence search of extract.py
-(--no-qsearch: not).  The end position is kept unless it is in check, ends the game or the score is --max-cp or more.
+(--no-qsearch: not).  That search uses src/eval.asm, so the engine must be built from this source.  The end position is kept unless it is in check, ends the game or the score is --max-cp or more.
 
 Output, one line per position:  FEN [result] game=FILE:LINE   (White's view).  Next to it
   OUT.info   source file, line, ply, PV moves, score (White's view), quiescence moves, end FEN
@@ -168,14 +168,18 @@ def main():
         paths += [x for x in got if x not in paths]
     if len({os.path.basename(x) for x in paths}) != len(paths): raise SystemExit("two game files with the same name (the progress file keys on the name)")
     if a.per_game < 1 or a.depth < 1: raise SystemExit("--per-game and --depth must be at least 1")
-    evalcfg = None
+    from _eng import need_engine, resolve as eng_cmd
+    from extract import out_file
+    a.out = out_file(a.out); eng = need_engine(eng_cmd(a.engine)); evalcfg = None
     if not a.no_qsearch:
         try: import numpy  # noqa: F401
         except ImportError: raise SystemExit("the quiescence resolution needs numpy (pip install numpy), or use --no-qsearch")
-        from _eng import resolve as eng_cmd
-        import check_eval
-        evalcfg = check_eval.engine_cfg(eng_cmd(a.engine))
+        import check_eval, model
+        evalcfg = check_eval.engine_cfg(eng)
         if evalcfg is None: raise SystemExit(f"{a.engine}: no evalcfg answer (not a Zeval build?); use --no-qsearch")
+        model.set_cfg(evalcfg); fens = check_eval.positions(200, 1); t = model.load_tables()       # the quiescence search reads src/eval.asm, not the engine
+        n = sum(m is not None and m != e for e, m in zip(check_eval.engine_evals(eng, fens), (model.int_eval(f, t) for f in fens)))
+        if n: raise SystemExit(f"{a.engine}: another evaluation than src/eval.asm ({n} of {len(fens)} positions): build the engine from this source, or use --no-qsearch")
     cfg = {"engine": a.engine, "hash": a.hash, "depth": a.depth, "per_game": a.per_game, "seed": a.seed, "max_cp": a.max_cp, "evalcfg": evalcfg}
     args_line = json.dumps({**{k: cfg[k] for k in ("depth", "per_game", "seed", "max_cp", "evalcfg")}, "min_plies": a.min_plies, "drop_adj": a.drop_adj})
     donef = a.out + ".done"; done = set()
@@ -194,7 +198,7 @@ def main():
     tot = {"drawn": 0, "kept": 0, "check": 0, "over": 0, "mate": 0, "nopv": 0}
     t0 = time.time(); ng = 0
     with open(a.out, "a") as fo, open(a.out + ".info", "a") as fi, open(donef, "a") as fd, \
-            Pool(a.workers, initializer=_init, initargs=(cfg,)) as pool:
+            Pool(max(1, a.workers), initializer=_init, initargs=(cfg,)) as pool:
         for src, line, out, info, cnt in pool.imap_unordered(work, games(paths, done, a.min_plies, a.drop_adj, skip), chunksize=4):
             for l in out: fo.write(l + "\n")
             for l in info: fi.write(l + "\n")

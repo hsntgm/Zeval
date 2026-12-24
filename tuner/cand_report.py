@@ -27,8 +27,8 @@ import scipy.sparse as sp
 from scipy.optimize import minimize
 from scipy.special import expit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import model, tune
-from pp_report import popcount, flip
+import extract, model, tune
+from pp_report import popcount, flip, whole_games
 
 SCALE = 1e5
 U = np.uint64
@@ -359,6 +359,12 @@ def main():
         selftest()
     if not a.data:
         ap.error("DATA.npz is needed (or --selftest)")
+    wanted = [c.strip() for c in a.cand.split(",") if c.strip()]
+    known = ["closed:" + k for k in ("mix", "cnt", "ram", "open")] + ["cand", "siberia", "over", "all"] + ["group:" + g for g in GROUPS]
+    for c in wanted:
+        if c not in known: ap.error(f"--cand: unknown candidate '{c}' (known: {', '.join(known)})")
+    if not wanted or not a.pieces or set(a.pieces) - set("NBRQ"): ap.error("--cand needs a candidate, --pieces letters of NBRQ")
+    a.out = extract.out_file(a.out); extract.need_files(a.data)
     t0 = time.time()
     z = np.load(a.data)
     if "boards" not in z.files:
@@ -366,12 +372,9 @@ def main():
     d = tune.load(a.data, np.float32)
     B = z["boards"].astype(np.uint64); src = z["src"].astype(np.int64); names = [str(x) for x in z["src_names"]]
     if a.max_n and d.n > a.max_n:
-        u, inv = np.unique(d.grp, return_inverse=True)
-        keep = np.random.default_rng(a.seed).permutation(len(u))[: max(1, int(len(u) * a.max_n / d.n))]
-        sel = np.where(np.isin(inv, keep))[0]
+        sel = whole_games(d.grp, a.max_n, a.seed)
         d = d.subset(sel); B, src = B[sel], src[sel]
     print(f"{a.data}: {d.n} positions, switches {model.cfg_text()}  [{time.time() - t0:.0f}s]", flush=True)
-    wanted = [c.strip() for c in a.cand.split(",") if c.strip()]
     gnames = [c[6:] for c in wanted if c.startswith("group:")]
     v0, _ = model.initial_flat()
     v0 = v0.copy()

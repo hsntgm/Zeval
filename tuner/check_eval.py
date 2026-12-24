@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
 import model
 import _eng
+from extract import need_files
 
 FIXED = [chess.STARTING_FEN, "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1", "4k3/8/8/8/8/8/8/4KQ2 b - - 0 1", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
          "4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1", "QQQQQQQQ/QQQQQQQQ/8/3k4/8/8/8/4K3 w - - 0 1", "2b1kb2/8/8/8/8/8/8/2B1KB2 b - - 0 1",
@@ -77,7 +78,7 @@ def engine_evals(engine, fens):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", default="")
     ap.add_argument("--asm", default=model.ASM)
     ap.add_argument("--n", type=int, default=3000)
@@ -85,8 +86,7 @@ def main():
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--fens", nargs="+", default=[])
     a = ap.parse_args()
-    from _eng import resolve
-    eng = resolve(a.engine) if a.engine else _eng.ENGINE
+    eng = _eng.need_engine(_eng.resolve(a.engine) if a.engine else _eng.ENGINE); need_files(a.asm, *a.fens)
     if os.path.abspath(a.asm) != model.ASM: model.use_asm(os.path.abspath(a.asm))
     t = model.load_tables()
     c = engine_cfg(eng)

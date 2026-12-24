@@ -275,16 +275,16 @@ def t_freeze(npz, workdir):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", default=""); ap.add_argument("--n", type=int, default=40000); ap.add_argument("--build", action="store_true")
     a = ap.parse_args()
-    eng = resolve(a.engine) if a.engine else _eng.ENGINE
-    wd = tempfile.mkdtemp(prefix="tunertest_")
+    eng = _eng.need_engine(resolve(a.engine)) if a.engine else _eng.ENGINE
+    wd = tempfile.mkdtemp(prefix="tunertest_"); skipped = ""
     try:
         if os.path.exists(eng[0]) or shutil.which(eng[0]):
             t_model(eng)
         else:
-            print("SKIP model test: engine not found")
+            skipped = "  (without the model test: no engine found)"; print("SKIP model test: engine not found")
         t_qsearch()
         t_gradient()
         npz, res = t_recovery(a.n, wd)
@@ -300,7 +300,7 @@ def main():
         t_from_zero(npz, wd)
     finally:
         shutil.rmtree(wd, ignore_errors=True)
-    print("\nSELFTEST", "FAILED: " + "; ".join(fails) if fails else "PASSED")
+    print("\nSELFTEST", "FAILED: " + "; ".join(fails) if fails else "PASSED" + skipped)
     sys.exit(1 if fails else 0)
 
 

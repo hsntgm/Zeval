@@ -82,7 +82,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 
 A full run (the release workflow, the weekly run, or a manual run with `full`) adds the long variants of `ci_invariants.sh`, the
-tuner self-test, the `tables` job and the tablebase checks of the Windows job. The same checks run by hand:
+tests of the tuner, the `tables` job and the tablebase checks of the Windows job. The same checks run by hand:
 
 ```sh
 sh tools/ci_invariants.sh [--full] [--part P]       # about 45 minutes on two cores for all parts

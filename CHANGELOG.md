@@ -145,6 +145,15 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- Every option of every script tested. `apply_params.py --revert` could put the original of another `--src` file into `src/eval.asm`, and it dropped changes
+  made after the patch: each source now has an original of its own, and `--revert` refuses after a later change (`--force`).
+- `fit_init.py`, `fit_scale.py`: a `--cache` name without `.npz` was written but never read.
+- `resolve.py` refuses an engine whose evaluation is not that of `src/eval.asm`. `cand_report.py` refuses an unknown candidate; it was skipped without a word.
+- `pp_report.py`, `cand_report.py`: `--max-n` is an upper limit; the random choice of games could exceed it.
+- `selftest.py` ends with an error when the engine of `--engine` is missing; it said PASSED.
+- Every script checks its files, folders and options before the work: a missing output folder ended `tune.py` and `extract.py` after it. `--help` shows the
+  description everywhere.
+- `tools/ci_invariants.sh --full`: also `micro_tests.py` (new: X10, C3, A3, G4, R3) and `pp_report.py --selftest`.
 - `fit_init.py`, `fit_scale.py`: a `--cache` file is refused after a change of the source, the input files or the options. It was used with the old
   tables before, so constants fitted again after a retune belonged to the evaluation before it. The same for `extract.py --cache-dir` after a change of
   `extract.py` itself.

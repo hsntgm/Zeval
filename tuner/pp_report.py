@@ -20,7 +20,7 @@ import scipy.sparse as sp
 from scipy.optimize import minimize
 from scipy.special import expit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import model, tune
+import extract, model, tune
 
 NS = 196
 SCALE = 1e5                     # the loss is about 0.06 and its changes about 1e-5: scaled for the optimiser
@@ -209,6 +209,12 @@ def describe2(i):
     return _DESC2.get(i, f"slot {i}")
 
 
+def whole_games(grp, max_n, seed):
+    """rows of a random choice of games that together have at most max_n positions (one game at least)"""
+    _, inv, cnt = np.unique(grp, return_inverse=True, return_counts=True); order = np.random.default_rng(seed).permutation(len(cnt))
+    return np.where(np.isin(inv, order[: max(1, int(np.searchsorted(np.cumsum(cnt[order]), max_n, "right")))]))[0]
+
+
 def describe(i):
     dr = i % 7 - 3; r = (i // 7) % 7 + 1; adf = (i // 49) % 2; enemy = i // 98
     return f"{'enemy' if enemy else 'own  '} |df| {adf} rank {r + 1} dr {dr:+d}"
@@ -229,6 +235,7 @@ def main():
         selftest()
     if not a.data:
         ap.error("DATA.npz is needed (or --selftest)")
+    a.out = extract.out_file(a.out); extract.need_files(a.data)
     t0 = time.time()
     z = np.load(a.data)
     if "wpawn" not in z.files:
@@ -239,10 +246,8 @@ def main():
         src = z["src"].astype(np.int64); names = [str(x) for x in z["src_names"]]
     else:                                                       # older file: self-play game= groups against the rest
         src = (z["group"] < (1 << 62)).astype(np.int64); names = ["game= groups", "other"]
-    if a.max_n and d.n > a.max_n:                               # whole games, seeded
-        u, inv = np.unique(d.grp, return_inverse=True)
-        keep = np.random.default_rng(a.seed).permutation(len(u))[: max(1, int(len(u) * a.max_n / d.n))]
-        sel = np.where(np.isin(inv, keep))[0]
+    if a.max_n and d.n > a.max_n:
+        sel = whole_games(d.grp, a.max_n, a.seed)
         d = d.subset(sel); wp, bp, src = wp[sel], bp[sel], src[sel]
     print(f"{a.data}: {d.n} positions, evaluation switches {model.cfg_text()}  [{time.time() - t0:.0f}s]", flush=True)
     Ps = Ps2 = None

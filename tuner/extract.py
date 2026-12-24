@@ -45,6 +45,18 @@ def open_text(path):
     return gzip.open(path, "rt", errors="replace") if path.endswith(".gz") else open(path, errors="replace")
 
 
+def out_file(path, ext=""):
+    """the path of a result with its extension; stops before the work when it cannot be written"""
+    if path and not path.endswith(ext): path += ext
+    if path and (os.path.isdir(path) or not os.path.isdir(os.path.dirname(os.path.abspath(path)))): raise SystemExit(f"{path}: no such folder")
+    return path
+
+
+def need_files(*paths):
+    for p in paths:
+        if not os.path.exists(p) or os.path.isdir(p): raise SystemExit(f"{p}: no such file")
+
+
 def key_hash(fen):
     f = fen.split()
     k = " ".join(f[:4])
@@ -377,9 +389,9 @@ def main():
     ap.add_argument("out"); ap.add_argument("inputs", nargs="*")
     ap.add_argument("--sources", default="", help="csv: path,wdl_from_side_to_move(0/1),limit   (limit = input lines: games for .jsonl, positions for EPD)")
     ap.add_argument("--stm-wdl", action="store_true"); ap.add_argument("--limit", type=int, default=0, help="first N input LINES of every file (jsonl: N games; EPD: N positions)")
-    ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--max-cp", type=int, default=3000)
-    ap.add_argument("--per-game", type=int, default=0, help="keep at most N random positions per game (0 = all)")
-    ap.add_argument("--drop-adjudicated", action="store_true", help="only games that were played to their end")
+    ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--max-cp", type=int, default=3000, help="game files: |score| below N")
+    ap.add_argument("--per-game", type=int, default=0, help="game files: keep at most N random positions per game (0 = all)")
+    ap.add_argument("--drop-adjudicated", action="store_true", help="game files: only games that were played to their end")
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--switches", default="", help="evaluation switches of the engine to be tuned, e.g. EV_SPACE=1,EV_KZONE=0 (default: the defaults of "
                     "the source; must match the build that the tuned values go into)")
@@ -393,11 +405,14 @@ def main():
     ap.add_argument("--ks2-inputs", action="store_true", help="also store the inputs of the king safety core (ks2in, n x 46) for tuner/fit_ks2.py")
     ap.add_argument("--boards", action="store_true", help="also store all 12 piece bitboards (boards, n x 12); implies --pawns (tuner/cand_report.py)")
     a = ap.parse_args()
-    a.pawns = a.pawns or a.boards
+    a.pawns = a.pawns or a.boards; a.out = out_file(a.out, ".npz")
+    for x in a.switches.split(","):
+        if x.strip() and not re.fullmatch(r"\w+(=[01])?", x.strip()): raise SystemExit(f"--switches: '{x.strip()}' is not NAME=0 or NAME=1")
     model.set_switches(a.switches)
     print(f"evaluation switches: {model.cfg_text()}")
     srcs = [(p, a.stm_wdl, a.limit) for p in a.inputs]
     if a.sources:
+        need_files(a.sources)
         for ln in open(a.sources):
             ln = ln.strip()
             if not ln or ln.startswith("#"): continue
@@ -405,9 +420,10 @@ def main():
             srcs.append((c[0], len(c) > 1 and c[1] == "1", int(c[2]) if len(c) > 2 else 0))
     if not srcs:
         raise SystemExit("no input files")
+    need_files(*[p for p, _, _ in srcs])
     t0 = time.time(); parts = []; tot = {}
     stamp = code_stamp() if a.cache_dir else ""
-    with Pool(a.workers) as pool:
+    with Pool(max(1, a.workers)) as pool:
         base = 0
         for si, (path, stm, limit) in enumerate(srcs):
             is_games = re.search(r"\.jsonl?(\.gz)?$", path) is not None
@@ -423,7 +439,7 @@ def main():
             n = 0
             for arr, st in pool.imap(fn, jobs):
                 if a.pawns:
-                    arr["src"] = np.full(len(arr["y"]), si, np.uint8)      # the source of each position, for per-source reports
+                    arr["src"] = np.full(len(arr["y"]), si, np.uint16)      # the source of each position, for per-source reports
                 parts.append(arr); n += len(arr["y"])
                 for k, v in st.items(): tot[k] = tot.get(k, 0) + v
             print(f"{path}: {n} positions  [{time.time() - t0:.0f}s]", flush=True)

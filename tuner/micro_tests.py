@@ -600,6 +600,77 @@ def _():
         r = go(dict(P, tables=dict(tab, evp_mg=tab["evp_mg"][1:]))); ok(r.returncode != 0 and "another set of terms" in r.stderr, r.stderr[-200:])
 
 
+def cli(script, *a):
+    r = subprocess.run([sys.executable, os.path.join(HERE, script + ".py"), *map(str, a)], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+@test("X10", "every script: a wrong path or argument stops it before the work, with a message and not with a traceback")
+def _():
+    with tempfile.TemporaryDirectory() as td:
+        p = lambda *x: os.path.join(td, *x)
+        fens = [fen4(f) for f in nonspecial(check_eval.positions(700, 8)) if sum(c.isalpha() for c in f.split()[0]) >= 6]
+        open(p("a.epd"), "w").write("\n".join(f"{f} [{(i % 3) / 2}]" for i, f in enumerate(fens)) + "\n"); E = ENG[0]; bad = p("no", "x")
+        rc, o = cli("extract", p("d"), p("a.epd"), "--boards"); ok(rc == 0 and os.path.exists(p("d.npz")) and "d.npz" in o, "OUT without .npz: " + o[-200:]); D = p("d.npz")
+        for x in (("extract", bad, p("a.epd")), ("extract", p("n"), p("a.epd"), p("none")), ("extract", p("n"), "--sources", p("none")), ("extract", p("n"), p("a.epd"), "--switches", "EV_SPACE=x"),
+                  ("tune", D, "--out", bad), ("tune", p("none")), ("tune", p("a.epd")), ("tune", D, "--norm-scale", "as"), ("tune", D, "--norm-scale", "-1"), ("tune", D, "--prior-sweep", "1,x"), ("tune", D, "--asm", bad),
+                  ("fit_ks2", D, "--out", bad), ("fit_ks2", D), ("pp_report", D, "--out", bad), ("pp_report", bad), ("cand_report", D, "--out", bad), ("cand_report", D, "--cand", "cand,sibera"),
+                  ("cand_report", D, "--cand", "group:foo"), ("cand_report", D, "--cand", "closed:cnt", "--pieces", "X"), ("pairs_report", bad),
+                  ("fit_scale", "--engine", E), ("fit_scale", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_scale", "--engine", bad, "--data", p("a.epd")), ("fit_scale", "--engine", E, "--data", bad),
+                  ("fit_scale", "--engine", E, "--tb", td), ("fit_scale", "--engine", E, "--tb", bad), ("fit_scale", "--engine", E, "--tb", td, "--classes", "KXvK"), ("fit_special", "--tb", td), ("fit_special", "--tb", td, "--out", bad),
+                  ("fit_init", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_init", "--engine", bad, "--data", p("a.epd")), ("fit_init", "--engine", E, "--data", bad), ("fit_init", "--engine", E, "--data", p("a.epd"), "--val", 0),
+                  ("fit_tables", "kzone", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_tables", "kzone", "--engine", bad, "--data", p("a.epd"), "--out", p("w")), ("fit_tables", "kzone", "--engine", E, "--data", bad, "--out", p("w")),
+                  ("fit_tables", "kzone", "--engine", E, "--data", p("a.epd"), "--out", p("w"), "--steps", 0), ("engine_report", "--engines", E, bad, "--data", p("a.epd")), ("engine_report", "--engines", E, "--data", bad),
+                  ("eg_report", "--engine", bad, p("a.epd")), ("eg_report", "--engine", E, "--ab", bad, p("a.epd")), ("eg_report", "--engine", E, bad), ("check_eval", "--engine", bad), ("check_eval", "--engine", E, "--fens", bad),
+                  ("check_eval", "--engine", E, "--asm", bad), ("resolve", "--engine", bad, p("a.epd"), "--out", p("r")), ("resolve", "--engine", E, p("a.epd"), "--out", bad), ("apply_params", bad), ("apply_params", p("a.epd"), "--src", bad),
+                  ("selftest", "--engine", bad)):
+            rc, o = cli(*x); ok(rc != 0 and "Traceback" not in o and "Warning" not in o and "newton" not in o and "epoch" not in o, f"{x[0]} {' '.join(map(str, x[1:]))}: exit code {rc}\n{o[-300:]}")
+        ok(not os.path.exists(p("n.npz")), "extract.py wrote a file although an input is missing")
+
+
+@test("C3", "fit_init / fit_scale --cache: the file is used again, also when its name has no .npz")
+def _():
+    with tempfile.TemporaryDirectory() as td:
+        d = os.path.join(td, "a.epd"); open(d, "w").write("\n".join(f"{fen4(f)} [{(i % 3) / 2}]" for i, f in enumerate(check_eval.positions(900, 9))) + "\n")
+        for s in ("fit_init", "fit_scale"):
+            x = (s, "--engine", ENG[0], "--data", d, "--val", ".3", "--cache", os.path.join(td, s)); a, b = cli(*x), cli(*x)
+            ok(a[0] == b[0] == 0 and "to reduce" in a[1] and "to reduce" not in b[1], f"{s}: {b[1][:300]}"); ok(a[1].splitlines()[-1] == b[1].splitlines()[-1], f"{s}: another result from the cache")
+
+
+@test("A3", "apply_params --revert: only the file it patched, not after a later change of the source; --src has an original of its own")
+def _():
+    t = model.load_tables(); tab = tune.tables_json({k: t[k] for k in ("pst_mg", "pst_eg", "evp_mg", "evp_eg", "bp_mg", "bp_eg", "tempo")}); src = open(model.ASM).read()
+    P = dict(tables=dict(tab, tempo=tab["tempo"] + 1), loss=dict(asm_val=.05, rounded_val=.049), positions_train=1, positions_val=1, K=2.0, prior=1.0, free="all"); main_backup = os.path.join(HERE, "eval.asm.orig")
+    had = os.path.exists(main_backup) and open(main_backup).read()
+    with tempfile.TemporaryDirectory() as td:
+        j, f = os.path.join(td, "p.json"), os.path.join(td, "e.asm"); json.dump(P, open(j, "w")); open(f, "w").write(src); rd = lambda: open(f).read()
+        ok(cli("apply_params", j, "--src", f)[0] == 0 and rd() != src, "not patched"); ok(cli("apply_params", "--revert", "--src", f)[0] == 0 and rd() == src, "not restored"); ok(cli("apply_params", "--revert", "--src", f)[0] == 0 and rd() == src, "second revert")
+        cli("apply_params", j, "--src", f); mine = rd() + "; an edit\n"; open(f, "w").write(mine)
+        rc, o = cli("apply_params", "--revert", "--src", f); ok(rc != 0 and rd() == mine and "Traceback" not in o, "a later change was dropped"); ok(cli("apply_params", "--revert", "--src", f, "--force")[0] == 0 and rd() == src, "--force")
+    ok((os.path.exists(main_backup) and open(main_backup).read()) == had, "the original of src/eval.asm was touched")
+
+
+@test("G4", "pp_report / cand_report --max-n: whole games, never more positions than asked for")
+def _():
+    from pp_report import whole_games
+    g = np.random.default_rng(3).integers(0, 400, 9000)
+    for m in (50, 900, 5000):
+        r = whole_games(g, m, 1); k = np.unique(g[r]); ok(m * .8 - 40 < len(r) <= m and np.array_equal(r, np.where(np.isin(g, k))[0]), f"{len(r)} rows for {m}")
+
+
+@test("R3", "resolve.py refuses an engine whose evaluation is not that of src/eval.asm (its quiescence search reads the source)")
+def _():
+    real, argv, cfg = check_eval.engine_evals, sys.argv, model.cfg_mask()
+    with tempfile.TemporaryDirectory() as td:
+        g = os.path.join(td, "g.jsonl"); open(g, "w").write("")
+        try:
+            check_eval.engine_evals = lambda e, f: [v + 1 for v in real(e, f)]; sys.argv = ["resolve.py", "--engine", ENG[0], g, "--out", os.path.join(td, "o.epd"), "--workers", "1"]
+            try: resolve.main(); said = ""
+            except SystemExit as e: said = str(e)
+        finally: check_eval.engine_evals, sys.argv = real, argv; model.set_cfg(cfg)
+        ok("another evaluation" in said and not os.path.exists(os.path.join(td, "o.epd")), f"accepted: {said}")
+
+
 @test("T9", "tune.run_newton: the exact minimum (gradient zero, not above a long L-BFGS run), penalty and frozen parameters respected")
 def _():
     d = synth(6000, 300, 21); v0, _t = model.initial_flat(); free = model.group_mask("n,b,mob,tempo"); s0 = tune.scores(d, v0)
@@ -840,10 +911,11 @@ def _():
 # ================================================================================================== main
 def main():
     global ENG, N
-    ap = argparse.ArgumentParser(); ap.add_argument("--engine", default=""); ap.add_argument("--n", type=int, default=1500); ap.add_argument("--only", default="")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--engine", default=""); ap.add_argument("--n", type=int, default=1500); ap.add_argument("--only", default="", help="only the tests whose tag starts with PREFIX")
     a = ap.parse_args(); N = a.n
     import _eng
-    ENG = _eng.resolve(a.engine) if a.engine else _eng.ENGINE
+    ENG = _eng.need_engine(_eng.resolve(a.engine) if a.engine else _eng.ENGINE)
     c = check_eval.engine_cfg(ENG)
     if c is not None: model.set_cfg(c)
     sel = [t for t in TESTS if not a.only or t[0].startswith(a.only)]

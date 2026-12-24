@@ -2,7 +2,7 @@ name: CI
 
 # Every push (any branch) and every pull request into main: build both executables, run the quick tests, the checks with test builds
 # (tools/ci_invariants.sh) and the Windows scripts on a Windows runner.  With "full" (the release workflow calls this workflow with it;
-# the weekly run has it; a manual run can set it): the full variants, the tuner self-test and the tablebase checks with real Syzygy files.
+# the weekly run has it; a manual run can set it): the full variants, the tests of the tuner and the tablebase checks with real Syzygy files.
 # Changes to documentation only do not start it.
 on:
   push:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: 'full variants, tuner self-test and the tablebase checks'
+        description: 'full variants, tests of the tuner and the tablebase checks'
         type: boolean
         default: false
   workflow_call:

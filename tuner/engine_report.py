@@ -36,6 +36,8 @@ def main():
     ap.add_argument("--engines", nargs="+", required=True); ap.add_argument("--data", nargs="+", required=True); ap.add_argument("--phases", action="store_true")
     ap.add_argument("--val-only", action="store_true"); ap.add_argument("--threads", type=int, default=2)
     a = ap.parse_args()
+    for e in a.engines: labelled.need_engine(e)
+    labelled.need_files(*a.data)
     for spec in a.data:
         d = labelled.load(spec); m = d.val if a.val_only else np.ones(len(d.y), bool); E = [labelled.evals(e, d, a.threads)[m] for e in a.engines]
         ph, stm, game = d.ph[m].astype(float), d.stm[m].astype(float), d.game[m]

@@ -5,10 +5,10 @@
 #
 # usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]
 #   default  the quick variants of the long scripts (about 45 minutes on two cores)
-#   --full   their full variants, and the tuner self-test (needs scipy; the release workflow)
+#   --full   their full variants, and the tests of the tuner (needs scipy; the release workflow)
 #   --part   one share of the checks (CI runs the parts as parallel jobs): smp = Lazy SMP, thread units and the table;
 #            search = search and move generation invariants, all golden references; eval = the evaluation; flags = every
-#            documented build flag and candidate; tuner = the tuner self-test (with --full only).  Default: all.
+#            documented build flag and candidate; tuner = the tests of the tuner (with --full only).  Default: all.
 # Logs: one file per check in $CI_LOGS (default: a temporary folder, printed at the end).
 FULL=0; PART=all
 while [ $# -gt 0 ]; do
@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$PART" in all|smp|search|eval|flags|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
-[ "$PART" = tuner ] && [ $FULL = 0 ] && { echo "ci_invariants.sh: --part tuner runs only with --full (the tuner self-test); without it nothing would be checked" >&2; exit 2; }
+[ "$PART" = tuner ] && [ $FULL = 0 ] && { echo "ci_invariants.sh: --part tuner runs only with --full (the tests of the tuner); without it nothing would be checked" >&2; exit 2; }
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 cd "$ROOT" || exit 2
@@ -127,7 +127,9 @@ fi
 if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"
   run tunerself  python3 tuner/selftest.py --engine "$B/zeval_one" --build
+  run tunermicro python3 tuner/micro_tests.py --engine "$B/zeval_one"
   run candself   python3 tuner/cand_report.py --selftest
+  run ppself     python3 tuner/pp_report.py --selftest
   run ks2self    python3 tuner/fit_ks2.py --selftest
   run tabself    python3 tuner/fit_tables.py --selftest
 fi

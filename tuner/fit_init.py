@@ -17,7 +17,7 @@ from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
-from extract import cache_key, open_text, parse_label  # noqa: E402
+from extract import cache_key, need_files, open_text, out_file, parse_label  # noqa: E402
 from labelled import cfg  # noqa: E402
 
 NAMES = ("IN_PASSED", "IN_PAWNS", "IN_OUTFL", "IN_BOTH", "IN_INFIL", "IN_NONPM", "IN_UNWIN", "IN_BIAS", "IN_MGADD")
@@ -105,7 +105,7 @@ def sq_err(R, c, K):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", required=True); ap.add_argument("--data", nargs="+", required=True)
     ap.add_argument("--n", type=int, default=1000000); ap.add_argument("--k", type=float, default=model.K_TUNE)
     ap.add_argument("--min-pieces", type=int, default=6); ap.add_argument("--val", type=float, default=0.05)
@@ -113,6 +113,7 @@ def main():
     ap.add_argument("--cache", default=""); ap.add_argument("--out", default="")
     ap.add_argument("--boot", type=int, default=200)
     a = ap.parse_args()
+    a.out = out_file(a.out); a.cache = out_file(a.cache, ".npz"); need_files(*a.data)
     mask = cfg(a.engine)
     model.set_cfg(mask)
     key = cache_key([__file__] + a.data, mask, a.n, a.seed, a.min_pieces, a.val)
@@ -127,9 +128,10 @@ def main():
     else:
         items = sample(a.data, a.n, a.seed, a.min_pieces)
         print(f"{len(items)} positions to reduce", flush=True)
-        with Pool(a.workers, initializer=init_worker, initargs=(mask,)) as pool:
+        with Pool(max(1, a.workers), initializer=init_worker, initargs=(mask,)) as pool:
             red = pool.map(reduce_position, items, chunksize=1000)
         keep = [(r, f) for r, (f, _) in zip(red, items) if r is not None]
+        if not keep: raise SystemExit("no usable position")
         R = {n: np.array(v, dtype=np.float64 if n == "y" else np.int64) for n, v in zip(cols, zip(*[r for r, _ in keep]))}
         R["val"] = np.array([(zlib.crc32(f.encode()) % 10000) < a.val * 10000 for _, f in keep])
         R["key"] = np.array([key])
@@ -140,6 +142,7 @@ def main():
     tr = {k: (v[~R["val"]] if isinstance(v, np.ndarray) else v) for k, v in R.items()}
     va = {k: (v[R["val"]] if isinstance(v, np.ndarray) else v) for k, v in R.items()}
     n = len(R["y"])
+    if not len(tr["y"]) or not len(va["y"]): raise SystemExit("--val: no position is left for training or validation")
     print(f"{n} positions (validation {int(R['val'].sum())}); unwin {int(R['unwin'].sum())}, no pieces {int(R['nonpm'].sum())}, "
           f"both flanks {int(R['both'].sum())}, infiltration {int(R['infil'].sum())}", flush=True)
     L = lambda S, c: float(sq_err(S, c, a.k).mean())

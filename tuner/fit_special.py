@@ -9,6 +9,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, intfit  # noqa: E402
+from extract import out_file  # noqa: E402
 from fit_scale import tb_positions  # noqa: E402
 
 LIMITS = {"EG2_QR": (0, 3000), "EG2_QEDGE": (0, 100), "EG2_QCLOSE": (0, 100), "EG2_RB": (0, 400), "EG2_RN": (0, 400), "EG2_REDGE": (0, 60),
@@ -16,10 +17,10 @@ LIMITS = {"EG2_QR": (0, 3000), "EG2_QEDGE": (0, 100), "EG2_QCLOSE": (0, 100), "E
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tb", required=True); ap.add_argument("--n", type=int, default=4000)
     ap.add_argument("--k", type=float, default=model.K_TUNE); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--out", default="")
-    a = ap.parse_args()
+    a = ap.parse_args(); a.out = out_file(a.out)
     model.load_cfg(); model.CFG["EV_ENDG"] = 1; model.CFG["EV_ENDG2"] = 1
     t = model.load_tables(); tempo = int(t["tempo"])
     rows = []

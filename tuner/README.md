@@ -30,7 +30,7 @@ Check the tools on a new checkout and after every change of the evaluation or th
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "41 of 41 passed", 2 minutes
+python3 tuner/micro_tests.py          # "46 of 46 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -59,7 +59,8 @@ python3 tuner/gen_data.py --engine dist/zeval --tc 2+0.02 --book auto --no-draw-
 python3 tuner/resolve.py --engine dist/zeval tuner/data/own --out tuner/data/own.epd --depth 12 --per-game 10 --workers 8
 ```
 
-`resolve.py` does about 6 positions per second and worker. Started again with the same arguments it goes on where it stopped.
+`resolve.py` does about 6 positions per second and worker. Started again with the same arguments it goes on where it stopped. The engine must
+be built from this source: the end of an exchange is played out with the tables of `src/eval.asm`.
 
 **C. Position files**, plain or `.gz`, one position per line. The label is White's expected score; `--stm-wdl` if it is that of the side to move.
 
@@ -126,7 +127,7 @@ python3 tuner/apply_params.py --revert && sh build/build.sh        # dist/zeval 
 ```
 
 `apply_params.py` refuses tables with a higher validation loss, a mean |eval| outside 0.5 to 2 times the present one or an entry beyond 3000 cp;
-`--force` writes them anyway. It changes `src/eval.asm` in place; `--revert` restores it. `tests/t_golden.py` reports differences now, as it should.
+`--force` writes them anyway. It changes `src/eval.asm` in place; `--revert` restores it, unless the file changed since. `tests/t_golden.py` reports differences now, as it should.
 
 ### 5. Match
 
@@ -175,6 +176,7 @@ python3 tuner/fit_init.py    --engine dist/zeval --data a.epd b.epd --out init.j
 - They print the loss before and after and write JSON; nothing changes the source. Test the values with flags,
   `NASMFLAGS="-DKS2_WN=52 -DKS2_WB=60" sh build/build.sh` (`fit_ks2.py` prints the line; `EV_INIT` also needs `-DEV_INIT=1`), and edit the
   `%define` lines when they become the default.
+- The Syzygy WDL tables: `tools/get_syzygy.sh DIR` (3 to 5 men). With 3 and 4 men only, `fit_special.py` runs, and `fit_scale.py` with a shorter `--classes`.
 - K is `K_TUNE` of `model.py`; `fit_ks2.py` fits its own.
 - `fit_ks2.py --k-phase`: for labels that are not game results. `--with pst,bp,full`: moves the tables next to the constants.
 - `--cache FILE` (`fit_scale.py`, `fit_init.py`) keeps the reduced positions for the next run.

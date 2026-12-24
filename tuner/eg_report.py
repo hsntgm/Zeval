@@ -20,8 +20,8 @@ from scipy.special import expit
 from scipy.optimize import minimize_scalar
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
-from _eng import resolve
-from extract import open_text, parse_label
+from _eng import need_engine, resolve
+from extract import need_files, open_text, parse_label
 import model
 
 VAL = {"Q": 9, "R": 5, "B": 3, "N": 3}
@@ -70,17 +70,18 @@ def group(board):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+"); ap.add_argument("--engine", required=True); ap.add_argument("--ab", default="")
     ap.add_argument("--max-pieces", type=int, default=4); ap.add_argument("--min-n", type=int, default=300)
     ap.add_argument("--top", type=int, default=40); ap.add_argument("--k", type=float, default=model.K_TUNE)
     a = ap.parse_args()
+    need_files(*a.files); ea, eb = need_engine(resolve(a.engine)), need_engine(resolve(a.ab)) if a.ab else None
     fens, y = read(a.files, a.max_pieces)
     if not fens:
         raise SystemExit("no labelled positions")
     K = a.k
-    ea = evals(resolve(a.engine), fens)
-    eb = evals(resolve(a.ab), fens) if a.ab else None
+    ea = evals(ea, fens)
+    eb = evals(eb, fens) if eb else None
     G = collections.defaultdict(list)
     sign = np.empty(len(fens))
     for i, f in enumerate(fens):
