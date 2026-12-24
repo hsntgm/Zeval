@@ -15,5 +15,8 @@ tactics/SHA256SUMS.txt -text
 tests/golden_*.json -text
 tests/ordering_ref_*.json -text
 
+# fitted weights (float64)
+*.f64 binary
+
 # built files, in case one is ever added by hand
 *.exe binary

@@ -21,6 +21,7 @@ evaluation becomes part of the engine only after it is written into `src/eval.as
 - [Adding an evaluation term](#adding-an-evaluation-term)
 - [Troubleshooting](#troubleshooting)
 - [Piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`)](#piece-pair-and-king-zone-values-ev_pairs-ev_kzone)
+- [Fitting the big tables](#fitting-the-big-tables)
 - [Pawn-pair values (`EV_PPAIRS`)](#pawn-pair-values-ev_ppairs)
 - [Candidate check (`cand_report.py`)](#candidate-check-cand_reportpy)
 
@@ -89,6 +90,10 @@ Generated files go into `tuner/data/`, which git ignores.
 | `newton.py`, `intfit.py` | The minimisers: second order for `tune.py --optimizer newton` and `fit_ks2.py`; integer constants for `fit_scale.py` and `fit_init.py`. |
 | `apply_params.py` | Writes tuned values into `src/eval.asm`, with a safety gate and `--revert`. |
 | `fit_scale.py`, `fit_special.py`, `fit_init.py`, `fit_ks2.py` | Fit the constants that are not linear parameters (endgame scale rules, special endgames, initiative, king safety core). |
+| `fit_tables.py`, `fit_tables.c` | Fit the table of `EV_KZONE` or `EV_PAIRS` (section "Fitting the big tables"); `--selftest` needs no data. Needs a C compiler. |
+| `engine_report.py` | Compares the static evaluation of builds on labelled positions, against the labels and the game results. |
+| `labelled.py` | Reads the labelled positions of these two. |
+| `weights/` | The unrounded weights of `pairs_pf` and `kzone_pf` (float64, centipawns, 100 %). |
 | `eg_report.py` | Endgame groups (material) of labelled positions: share, loss, the eval factor that fits the results best; `--ab` compares two engines. |
 | `pairs_report.py` | Do the piece-pair and king-zone tables (`EV_PAIRS`, `EV_KZONE`, together) predict the results: loss with and without them, own games and external sets apart, game bootstrap, alpha scan. |
 | `pp_report.py` | Offline check of pawn-pawn pair values, which the piece-pair table leaves out (section "Pawn-pair values"); layout 2 is the term `EV_PPAIRS`; `--selftest` needs no data. |
@@ -411,7 +416,7 @@ A term that is a product of two features cannot be tuned directly. Express it as
 | Test | `tests/t_pairs.py` | `tests/t_kzone.py` |
 | Tables of `src/eval.asm` tuned with it | yes (E33, E34) | not yet |
 
-Both are on in the default build. They were fitted apart (`docs/README.md`, section 2.4), and no script of this folder changes them:
+Both are on in the default build. They are fitted apart (next section), and `tune.py` does not change them:
 they are fixed offsets in `mgsc` / `egsc`, and the tuner tunes the other parameters on an evaluation that contains them. `eval_sums`,
 `int_eval`, `fit_scale.py`, `fit_init.py` and `check_eval.py` see the same evaluation as the engine; `apply_params.py` never touches
 the two tables. `-DEV_KZONE=0` and `--switches EV_KZONE=0` leave one out (`EV_PAIRS` the same way); the build and
@@ -428,6 +433,46 @@ the feature set must have the same switches.
 - A retune with the pair offset moves the threat terms (`thr_minor`, `thr_rook`, `threat_pawn`) a long way: the pair table already holds
   the geometry of an attacked piece, so this is the double count being undone, not over-fit. The refitted K falls too (the pairs add
   spread that the labels reward only partly): judge the scale by mean |eval|.
+
+## Fitting the big tables
+
+`fit_tables.py` fits `kzone_pf` or `pairs_pf` (about 18,000 values each) with the rest of the evaluation fixed. That many values need
+dense labels, an expected score for every position; game results alone are too noisy.
+
+```sh
+sh tests/build1.sh /tmp/base -DEV_KZONE=0                                       # the engine without the table
+python3 tuner/fit_tables.py kzone --engine /tmp/base --data tuner/data/tables_main.epd.gz \
+        --test tuner/data/tables_test.epd.gz --out tuner/weights/kzone.f64      # about 1 minute
+python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
+```
+
+For the piece pairs: `-DEV_PAIRS=0`, `pairs`, `tools/gen_pairs.py tuner/weights/pairs.f64 1` (about 3 minutes, 2 GB).
+
+**Data** (not in the repository; source: `CREDITS.md`). Format: `FEN [label] game=NAME result=R set=val`, see `labelled.py`.
+
+| File | Positions | SHA-256 |
+|---|---|---|
+| `tables_main.epd.gz` | 1,400,000 | `4c6cdbfdd86f0601109857a1ae5a76d4ee3b040b7d2ffbbb459a4832f89b42b5` |
+| `tables_test.epd.gz` | 154,629 | `c48b3624916e8112fc831dff17d86a0d37e24c5a7934eb96aaf0d6f76936cddc` |
+
+**Shipped tables**
+
+| | `kzone_pf` | `pairs_pf` |
+|---|---|---|
+| Fit | the commands above, on the tables of E34 | before this script, on the tables of E25; a new fit gives a similar table, not the same |
+| Loss: training / validation / test | 0.033163 / 0.032391 / 0.035377 | |
+| Strength | 70 % | 70 % |
+
+**Tried for `kzone_pf`:** `--l2` 1e-9 and 3e-9 (worse than 3e-10; smaller values not tried), 20 and 32 zones (no gain), half of the data
+(a fifth less gain on the test file), separate tables with and without an enemy queen (a fifth more gain; not built), strength 100 % (`docs/README.md`, E42).
+
+**Order of a refit**, one part at a time: `fit_tables.py`, then `fit_ks2.py` and the other constants, then `tune.py`. Check each step with
+`engine_report.py` on positions that no fit has used, then with a match at fixed nodes, then with the SPRT. Drop a step that is worse in
+the label or in the result line.
+
+```sh
+python3 tuner/engine_report.py --engines dist/zeval /tmp/new --data tuner/data/tables_test.epd.gz
+```
 
 ## Pawn-pair values (`EV_PPAIRS`)
 

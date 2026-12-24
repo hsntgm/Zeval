@@ -129,6 +129,7 @@ if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   run tunerself  python3 tuner/selftest.py --engine "$B/zeval_one" --build
   run candself   python3 tuner/cand_report.py --selftest
   run ks2self    python3 tuner/fit_ks2.py --selftest
+  run tabself    python3 tuner/fit_tables.py --selftest
 fi
 [ "$n" -gt 0 ] || { echo "ci_invariants.sh: part $PART: no check ran" >&2; exit 1; }
 echo "ci_invariants.sh: part $PART: $n checks passed (logs: $LOGS)"

@@ -145,6 +145,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- New `tuner/fit_tables.py` (with `fit_tables.c`): fits the table of `EV_KZONE` or `EV_PAIRS`; it reproduces `kzone_pf`. `--selftest` also in
+  `tools/ci_invariants.sh --full`. `tuner/weights/` holds the unrounded weights of both tables.
+- New `tuner/engine_report.py`: compares the static evaluation of builds on labelled positions.
 - `check_eval.py --asm` reads the piece-pair and king-zone tables of that file too, not only the tuned tables.
 - New `tuner/cand_report.py`: offline check of evaluation candidates (closedness, candidate passers, a knight far from both kings, overloaded
   pieces, the groups of terms that are off by default) on top of the current evaluation, with a control and a bootstrap per source; the
