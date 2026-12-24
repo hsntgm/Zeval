@@ -36,5 +36,7 @@ tuner/eval.asm.orig.written
 
 # local test builds
 zeval_tuned.exe
+/zeval_tuned
+/zeval_nokz
 zeval_see
 zeval_ppverify

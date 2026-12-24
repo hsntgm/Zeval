@@ -10,7 +10,7 @@ usage: python3 tuner/fit_tables.py kzone|pairs --engine ENGINE --data FILE [FILE
   --l2      weight decay (3e-10), to be judged by the validation loss
   --steps   Adam steps (200)
   --val     share of the games for validation (0.05), for files without set=val
-Workflow: tuner/README.md, "Fitting the big tables"."""
+Workflow: tuner/README.md, "Piece-pair and king-zone tables"."""
 import argparse, os, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

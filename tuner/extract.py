@@ -297,13 +297,14 @@ def fixed_stamp(asm=None):
 
 
 def stamp_code(text):
-    """Python code without comments, docstrings, blanks and the line of K_TUNE: no stored value depends on them"""
-    out = []; start = True
-    for t in tokenize.generate_tokens(io.StringIO(re.sub(r"(?m)^K_TUNE = .*\n", "", text)).readline):
-        if t.type in (tokenize.COMMENT, tokenize.NL): continue
-        if not (t.type == tokenize.STRING and start): out.append(t.string.strip())
-        start = t.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING)
-    return re.sub(r"\s+", "", "".join(out))                              # the same text whatever way a Python version splits an f-string
+    """Python code without comments, docstrings, empty lines and the line of K_TUNE: no stored value depends on them"""
+    L = io.StringIO(re.sub(r"(?m)^K_TUNE = .*\n", "", text)).readlines(); cut = []; start = True
+    for t in tokenize.generate_tokens(iter(L).__next__):
+        if t.type == tokenize.COMMENT or (t.type == tokenize.STRING and start): cut.append((t.start, t.end))
+        if t.type not in (tokenize.COMMENT, tokenize.NL): start = t.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT)
+    for (r, c), (r2, c2) in reversed(cut):
+        L[r - 1:r2] = [L[r - 1][:c] + L[r2 - 1][c2:]]
+    return "\n".join(x.rstrip() for x in "".join(L).split("\n") if x.strip())
 
 
 def code_stamp():
@@ -319,7 +320,7 @@ def code_stamp():
 
 
 def cache_key(files, *options):
-    """what the reduced positions of fit_init.py / fit_scale.py (--cache) depend on: the source, the input files and the options"""
+    """what the reduced positions of fit_init.py / fit_scale.py (--cache) depend on: the source, files (the fit script and its input) and the options"""
     h = hashlib.sha1((code_stamp() + repr(options)).encode())
     for f in files:
         st = os.stat(f); h.update(f"{os.path.abspath(f)} {st.st_size} {st.st_mtime_ns}".encode())

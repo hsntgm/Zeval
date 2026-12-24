@@ -201,7 +201,7 @@ of the table; `tuner/weights/` holds the unrounded values of both shipped tables
 | Tried without gain | `--l2` 1e-9 and 3e-9, 20 and 32 zones | |
 | Tests | `tests/t_kzone.py` | `tests/t_pairs.py` |
 
-Data, source in `CREDITS.md`, format in `labelled.py`: `tables_main.epd.gz` 1,400,000 positions, SHA-256
+Data, source in `THIRD_PARTY_NOTICES.md`, format in `labelled.py`: `tables_main.epd.gz` 1,400,000 positions, SHA-256
 `4c6cdbfdd86f0601109857a1ae5a76d4ee3b040b7d2ffbbb459a4832f89b42b5`; `tables_test.epd.gz` 154,629 positions,
 `c48b3624916e8112fc831dff17d86a0d37e24c5a7934eb96aaf0d6f76936cddc`. Their labels are not game results and have no tempo in them: not for `tune.py`.
 

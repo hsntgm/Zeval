@@ -181,7 +181,7 @@ def main():
         raise SystemExit("--engine must be a build with EV_SCALE=1 EV_SCALE2=1")
     t = model.load_tables()
     tempo = int(t["tempo"])
-    key = cache_key(a.data, CFG_MASK, a.n, a.seed, a.tb and (a.tbn, a.tbw, a.classes, a.tb))
+    key = cache_key([__file__] + a.data, CFG_MASK, a.n, a.seed, a.tb and (a.tbn, a.tbw, a.classes, a.tb))
     if a.cache and os.path.exists(a.cache):
         z = np.load(a.cache); rows = {k: z[k] for k in z.files}
         if "key" not in rows or str(rows["key"][0]) != key:

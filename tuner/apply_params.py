@@ -65,7 +65,7 @@ def gate(P, tab):
     why = []
     L = P.get("loss", {})
     if "asm_val" not in L or "rounded_val" not in L:
-        why.append("no baseline in this params.json cannot tell whether it beats the asm tables")
+        why.append("no baseline in this params.json: cannot tell whether it beats the asm tables")
     elif L["rounded_val"] > L["asm_val"] + 1e-9:
         why.append(f"validation loss of the rounded tables {L['rounded_val']:.6f} is WORSE than that of the asm tables {L['asm_val']:.6f}")
     m = P.get("mean_abs_eval")
@@ -124,10 +124,11 @@ def main():
         print(f"apply_params: note: mean |eval| of the tuned tables is {m['tuned'] / m['asm']:.3f} x that of the asm tables.  The search margins (RFP, futility, razor, NMP, delta; SPSA T0..T19, T58) "
               f"are tuned for the old scale: such a shift alone costs Elo and hides the gain of the tuning in an SPRT.  "
               f"Run tune.py with --norm-scale asm (or re-tune the margins with SPSA) before measuring.")
-    if P.get("switches", model.cfg_text()) != model.cfg_text():
-        was = dict(x.split("=") for x in P["switches"].split(", "))
+    was = dict(x.split("=") for x in P.get("switches", model.cfg_text()).split(", "))
+    diff = [f"-D{n}={was.get(n, 0)}" for n in model.FLAG_BITS if str(was.get(n, 0)) != str(model.CFG[n])]      # a switch the file does not know: off
+    if diff:
         print("apply_params: note: tuned for a build with other switches than the defaults of the source: "
-              + ", ".join(f"-D{n}={was[n]}" for n in model.FLAG_BITS if was.get(n) != str(model.CFG[n])))
+              + ", ".join(diff))
     src = open(a.src).read()
     note = (f"; (tuned by tuner/tune.py: {time.strftime('%Y-%m-%d')}, {P['positions_train'] + P['positions_val']} positions, K {P['K']:.3f}, prior {P['prior']:g}, free '{P['free']}';"
             f" the tables below are pst = tuned(pst + material) - material, BP {tab['bp_mg']}/{tab['bp_eg']}, tempo {tab['tempo']})")

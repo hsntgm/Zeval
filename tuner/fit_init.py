@@ -115,7 +115,7 @@ def main():
     a = ap.parse_args()
     mask = cfg(a.engine)
     model.set_cfg(mask)
-    key = cache_key(a.data, mask, a.n, a.seed, a.min_pieces, a.val)
+    key = cache_key([__file__] + a.data, mask, a.n, a.seed, a.min_pieces, a.val)
     print("switches of the model: " + model.cfg_text() + "  (EV_INIT applied by this fit)", flush=True)
     tempo = int(model.load_tables()["tempo"])
     cols = ("mg", "eg", "ph", "wtm", "sfw", "sfb", "npass", "pawns", "outfl", "infil", "both", "nonpm", "unwin", "y")

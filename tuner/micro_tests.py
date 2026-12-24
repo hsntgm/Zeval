@@ -520,6 +520,9 @@ def _():
         ok(new != code and extract.stamp_code(new) == extract.stamp_code(code), "K_TUNE is part of the stamp")
         ok(extract.stamp_code('"""doc"""\ndef f(x):  # why\n    """doc"""\n\n    return x + 1\n') == extract.stamp_code("def f(x):\n    return x + 1\n") != extract.stamp_code("def f(x):\n    return x + 2\n"),
            "comments and docstrings must not count, code must")
+        body = "def f(a):\n    x = 0\n    if a:\n        x = 1\n%sx = 2\n    return x\n"
+        ok(extract.stamp_code(body % (8 * " ")) != extract.stamp_code(body % (4 * " ")) and extract.stamp_code('x = "a b"\n') != extract.stamp_code('x = "ab"\n'),
+           "a line moved out of its block and a blank in a string must count")
         i = src.index("%define KS2_MGS"); open(p, "w").write(src[:i] + "%define KS2_MGS 99 ;" + src[i:]); ok(extract.fixed_stamp(p) != s0, "a KS2 constant did not change the stamp")
         e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
         out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out, np.float64)
@@ -591,6 +594,8 @@ def _():
             json.dump(P, open(os.path.join(td, "p.json"), "w"))
             return subprocess.run([sys.executable, os.path.join(HERE, "apply_params.py"), os.path.join(td, "p.json"), "--out-dir", td], capture_output=True, text=True)
         r = go(P); ok(r.returncode == 0 and f"defaults of the source: -DEV_SPACE={x}\n" in r.stdout, r.stdout + r.stderr)
+        r = go(dict(P, switches=", ".join(w for w in sw.split(", ") if not w.startswith("EV_KZONE="))))       # written before the switch existed
+        ok(r.returncode == 0 and "defaults of the source: -DEV_KZONE=0\n" in r.stdout, r.stdout + r.stderr[-200:])
         r = go(dict(P, switches=sw)); ok(r.returncode == 0 and "other switches" not in r.stdout, r.stdout)
         r = go(dict(P, tables=dict(tab, evp_mg=tab["evp_mg"][1:]))); ok(r.returncode != 0 and "another set of terms" in r.stderr, r.stderr[-200:])
 
