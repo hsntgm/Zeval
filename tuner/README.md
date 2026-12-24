@@ -23,14 +23,15 @@ games, positions -> extract.py -> d.npz -> tune.py -> params.json -> apply_param
 
 - Python 3.8 or newer: `pip install numpy scipy chess`. A build of the engine: `sh build/build.sh` (Windows: `build\build.bat`).
 - Run everything from the root of the checkout. An engine is given with its path: `dist/zeval`, `./zeval_tuned`. Windows: `python`, backslashes, `.exe`.
-- `tune.py` needs about 3 GB of RAM per million positions, a feature set about 300 MB on disk.
+- A feature set needs about 300 MB on disk per million positions. `tune.py` and `fit_ks2.py` read it in blocks: 5.2 million positions took 1.5 GB of RAM
+  in `tune.py`. `extract.py` needs about 0.7 GB per million. Do not write a set again while it is in use.
 - `--help` lists the options of a script. Output goes to `tuner/data/`, which git ignores (only `tables_*.epd.gz` are in the repository).
 
 Check the tools on a new checkout and after every change of the evaluation or the scripts:
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "46 of 46 passed", 4 minutes
+python3 tuner/micro_tests.py          # "47 of 47 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -250,7 +251,8 @@ The number to read in the last two is the gain beyond the control, and its inter
 | `NOTE: ... other switches than the defaults` and no switch was meant | the defaults changed: extract again |
 | `another set of terms` | the evaluation has other terms than the file: extract and tune again |
 | `SAFETY GATE refuses` | more data or a larger prior |
-| out of memory | `--limit` or `--per-game` in `extract.py` |
+| out of memory | `extract.py` without `--compress` (a packed set is not read in blocks), then `--limit` or `--per-game` |
+| `... was changed, moved or removed while it was in use` | the feature set was written again during the run: start again |
 
 ## Files
 
@@ -259,6 +261,7 @@ The number to read in the last two is the gain beyond the control, and its inter
 | `model.py`, `ks2.py` | the evaluation in Python: features, integer copy, reader of `src/eval.asm`; king safety core |
 | `extract.py`, `tune.py`, `apply_params.py` | the pipeline |
 | `gen_data.py`, `resolve.py` | training data |
+| `counts.py` | reads the counts of a feature set in blocks |
 | `newton.py`, `intfit.py` | minimiser and rounding of the tables; integer search for constants |
 | `fit_ks2.py`, `fit_scale.py`, `fit_special.py`, `fit_init.py` | constants |
 | `fit_tables.py`, `fit_tables.c`, `labelled.py`, `weights/` | big tables: fit, reader of the positions, unrounded weights |

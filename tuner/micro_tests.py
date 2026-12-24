@@ -2,7 +2,7 @@
 """Micro tests of the tuning pipeline.  Every test has a reference of its own (python-chess, a closed form, a plain rewrite, an exhaustive search),
 so a bug that the code shares with its own model does not hide.
 
-  E  engine: colour symmetry, tempo                           T  tune.py, newton.py: loss, gradient, K, split, optimisers, rounding
+  E  engine: colour symmetry, tempo                           T  tune.py, newton.py, counts.py: loss, gradient, K, split, optimisers, rounding
   M  model.py: features, orientation, fixed tables            C  integer constants: intfit.py, fit_special.py
   P  extract -> load -> scores == the integer model           G  --free groups
   X  extract.py: labels, filters, groups, stamps, caches      A  apply_params.py
@@ -10,13 +10,13 @@ so a bug that the code shares with its own model does not hide.
 
 usage: python3 tuner/micro_tests.py [--engine ./zeval] [--n 1500] [--only PREFIX]
 Exit code 0 = every test passed (INFO lines are not failures)."""
-import argparse, json, os, random, re, subprocess, sys, tempfile, traceback
+import argparse, itertools, json, os, random, re, subprocess, sys, tempfile, traceback
 import numpy as np
 import scipy.sparse as sp
 import chess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "tests"))
-import model, tune, extract, check_eval, apply_params, resolve, intfit
+import model, counts, tune, extract, check_eval, apply_params, resolve, intfit
 from scipy.special import expit
 
 TESTS = []; FAILS = []; INFOS = []
@@ -57,9 +57,14 @@ def run_extract(out, inputs, *args):
     return r.stdout.decode()
 
 
+def load_all(path):
+    """tune.load with the counts in memory, for a file that goes away before they are used"""
+    d = tune.load(path); d.X = counts.Counts.of(d.X.csr()); return d
+
+
 def row_dict(d, i):
-    a, b = d.X.indptr[i], d.X.indptr[i + 1]
-    return {int(c): int(round(v)) for c, v in zip(d.X.indices[a:b], d.X.data[a:b])}
+    x = d.X[[i]].csr()
+    return {int(c): int(round(v)) for c, v in zip(x.indices, x.data)}
 
 
 def feat_dict(fen):
@@ -164,7 +169,7 @@ def _():
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "a.epd"); open(p, "w").write("\n".join(f"{f}; [{lab(i)}]" for i, f in enumerate(fens)) + "\n")
         out = os.path.join(td, "d.npz"); run_extract(out, [p], "--min-pieces", "0")
-        d = tune.load(out, np.float64)
+        d = load_all(out)
     ok(d.n == len(fens), f"rows {d.n} != positions {len(fens)}")
     v0, t = model.initial_flat(); s = tune.scores(d, v0)
     worst = 0.0; bad = []
@@ -207,7 +212,7 @@ def _epd_extract(lines, *args):
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "a.epd"); open(p, "w").write("\n".join(lines) + "\n")
         out = os.path.join(td, "d.npz"); txt = run_extract(out, [p], *args)
-        return tune.load(out, np.float64), txt
+        return load_all(out), txt
 
 
 @test("X2", "extract (EPD): duplicates merged + labels averaged, --stm-wdl flip, min-pieces, special excluded, comments skipped")
@@ -242,7 +247,7 @@ def _():
         open(p1, "w").write("\n".join(lines + [f"{'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq -'} 0 3; [0.0]"]) + "\n")
         open(p2, "w").write("\n".join([f"{'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -'} 0 1; [0.5]", f"{quiet.replace(' w ', ' b ')} 0 1; [0.5]"]) + "\n")
         out = os.path.join(td, "d.npz"); txt = run_extract(out, [p1, p2], "--filter-in-check", "--min-pieces", "0")
-        d = tune.load(out, np.float64)
+        d = load_all(out)
     ok(d.n == 4, f"3 positions of file 1 (one in check) + 2 of file 2 -> 4 rows expected, got {d.n}\n{txt[-300:]}")
     ok(len(np.unique(d.grp)) == 4, f"groups collide across files: {sorted(d.grp)}")
 
@@ -281,7 +286,7 @@ def _():
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "g.jsonl"); open(p, "w").write("\n".join(json.dumps(g) for g in games) + "\n")
             out = os.path.join(td, "d.npz"); run_extract(out, [p], *(["--drop-adjudicated"] if drop else []))
-            d = tune.load(out, np.float64)
+            d = load_all(out)
         seen = {}; exp = []
         for gi, fen, res in _expected_game_rows(games, drop):
             k = fen4(fen)
@@ -301,7 +306,7 @@ def _():
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "g.jsonl"); open(p, "w").write("\n".join(json.dumps(g) for g in games) + "\n")
         out = os.path.join(td, "d.npz"); run_extract(out, [p], "--per-game", str(cap), "--max-cp", "200")
-        d = tune.load(out, np.float64)
+        d = load_all(out)
     cands = {fen4(f) for _, f, _ in _expected_game_rows(games, max_cp=200)}
     per = np.bincount(np.unique(d.grp, return_inverse=True)[1])
     ok(per.max() <= cap, f"a game contributes {per.max()} > {cap} positions")
@@ -321,7 +326,7 @@ def synth(n=3000, ngames=300, seed=0):
 @test("T1", "tune.scores / mse == dense row-by-row formula  (taper, sf scaling, tempo sign)")
 def _():
     d = synth(); rng = np.random.default_rng(1); v = rng.normal(0, 40, model.NPAR); s = tune.scores(d, v)
-    X = d.X.toarray(); mg, eg, tempo = v[:model.NF], v[model.NF:2 * model.NF], v[model.TEMPO_IDX]
+    X = d.X.csr().toarray(); mg, eg, tempo = v[:model.NF], v[model.NF:2 * model.NF], v[model.TEMPO_IDX]
     mf = model.mg_factor(d.sf.astype(np.int64), np.rint(d.ph * 24).astype(np.int64))
     ref = d.ph * mf / 64.0 * (X @ mg) + (1 - d.ph) * d.sf / 64.0 * (X @ eg) + d.stm * tempo
     ok(np.allclose(s, ref, atol=1e-9), f"max diff {np.abs(s - ref).max()}")
@@ -525,9 +530,9 @@ def _():
            "a line moved out of its block and a blank in a string must count")
         i = src.index("%define KS2_MGS"); open(p, "w").write(src[:i] + "%define KS2_MGS 99 ;" + src[i:]); ok(extract.fixed_stamp(p) != s0, "a KS2 constant did not change the stamp")
         e = os.path.join(td, "a.epd"); open(e, "w").write("\n".join(fen4(f) + " [0.5]" for f in nonspecial(check_eval.positions(60, 3))) + "\n")
-        out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out, np.float64)
+        out = os.path.join(td, "a.npz"); run_extract(out, [e]); tune.load(out)
         z = dict(np.load(out)); z["stamp"] = np.array(["0" * 40]); np.savez(out, **z)
-        try: tune.load(out, np.float64)
+        try: tune.load(out)
         except SystemExit: return
         else: raise AssertionError("tune.load accepted a feature set of another source")
 
@@ -542,7 +547,7 @@ def _():
             out = os.path.join(td, "a.npz"); v = 1 - src["EV_KZONE"]
             for sw, want in ((",".join(f"{k}={x}" for k, x in src.items()), None), (",".join(f"{k}={v if k == 'EV_KZONE' else x}" for k, x in src.items()), f"EV_KZONE={v} (default {1 - v})")):
                 run_extract(out, [e], "--switches", sw); model.load_cfg(); buf = io.StringIO()
-                with contextlib.redirect_stdout(buf): tune.load(out, np.float64)
+                with contextlib.redirect_stdout(buf): tune.load(out)
                 t = buf.getvalue()
                 if want is None: ok("NOTE" not in t, "a note without a difference: " + t)
                 else: ok(want in t and t.count("(default") == 1 and model.CFG["EV_KZONE"] == v, "note: " + t)
@@ -694,11 +699,44 @@ def _():
         ok(np.array_equal(z, np.rint(z)), "not integers"); ok(cost(z) <= cost(np.rint(x)) + 1e-6, "worse than plain rounding"); tot += [best, cost(z), cost(np.rint(x))]
     ok(tot[1] < 1.3 * tot[0] and tot[1] < 0.6 * tot[2], f"best {tot[0]:.0f}, round_plane {tot[1]:.0f}, plain {tot[2]:.0f}")
     d = synth(4000, 200, 31); v0, t = model.initial_flat(); lo = model.term_range("pp_king_us_w")[0]; a = model.term_range("passed")[0]
-    n = rng.integers(0, 4, d.n).astype(float); X = d.X.tolil(); X[:, lo] = (n * 20 + rng.integers(-3, 4, d.n))[:, None]; X[:, a] = n[:, None]; d.X = X.tocsr(); d.ph[:] = 1.0
+    n = rng.integers(0, 4, d.n).astype(float); X = d.X.csr().tolil(); X[:, lo] = (n * 20 + rng.integers(-3, 4, d.n))[:, None]; X[:, a] = n[:, None]; d.X = X.tocsr(); d.ph[:] = 1.0
     v = v0.copy(); v[lo] += 0.45; v[a] += 0.3; d = tune.Data(d.X, d.ph, d.stm, d.y, d.cp, d.grp); d.y = expit(2.0 * tune.scores(d, v) / 400)
     w, T, f0, f1 = tune.round_best(d, v, t, 2.0); e = lambda q: float(np.std(tune.scores(d, q) - tune.scores(d, v)))
     ok(f1 < 0.1 * f0 and e(w) < 0.35 * e(tune.round_flat(v, t)[0]), f"loss {f0:.2e} -> {f1:.2e}, error {e(tune.round_flat(v, t)[0]):.2f} -> {e(w):.2f} cp")
     ok(np.array_equal(tune.round_best(d, v0.copy(), t, 2.0)[0], v0), "integers were changed")
+
+
+@test("T12", "counts.Counts: products, rows, columns == scipy for sorted, mixed, repeated and no rows, from memory, a file and a packed file; a changed file stops")
+def _():
+    rng = np.random.default_rng(8); n, nf = 1000, 300; keep = counts.BLOCK, counts.THREADS
+    S = sp.random(n, nf, 0.05, "csr", random_state=4, data_rvs=lambda k: rng.integers(-300, 300, k)).astype(np.int16)
+    S = sp.vstack([S[:200], sp.csr_matrix((130, nf), dtype=np.int16), S[330:]], format="csr")              # empty positions, more than a block of them
+    rows = {"all": None, "sorted": np.flatnonzero(rng.random(n) < 0.9), "few": np.array([3, 64, 999]), "mixed": rng.permutation(n)[:700], "repeated": rng.integers(0, n, 1500),
+            "repeated, sorted": np.sort(rng.integers(0, n, 1500)), "mask": rng.random(n) < 0.3, "none": np.zeros(0, int), "one block": np.arange(64, 128), "empty ones": np.arange(200, 330)}
+    with tempfile.TemporaryDirectory() as td:
+        f, p = os.path.join(td, "a.npz"), os.path.join(td, "p.npz"); arr = dict(first=np.arange(7), data=S.data, indices=S.indices.astype(np.int16), indptr=S.indptr.astype(np.int64))
+        np.savez(f, **arr); np.savez_compressed(p, **arr); got = {}
+        for name in (f, p):
+            z = np.load(name); a, b = counts.stored(name, z, "data"), counts.stored(name, z, "indices"); got[name] = counts.Counts(a, b, z["indptr"], nf)
+            ok(isinstance(a, counts.FileArray) == (name == f), "which file is read in blocks")
+        try:
+            for (src, X), counts.BLOCK, counts.THREADS in itertools.product((("scipy", counts.Counts.of(S)), ("file", got[f]), ("packed", got[p])), (64, 999, 1000, 5000), (1, 3)):
+                for name, r in rows.items():
+                    Y, R = (X, S) if r is None else (X[r], S[r]); R = R.astype(float); what = f"{src}, {name}, block {counts.BLOCK}"; ok(Y.shape == R.shape, what)
+                    W, w, G = rng.normal(size=(nf, 2)), rng.normal(size=nf), rng.normal(size=(R.shape[0], 3)); cols = rng.permutation(nf)[:40]
+                    ok(np.array_equal(Y @ W, R @ W) and np.array_equal(Y @ w, R @ w), what + ": X @ W"); ok(np.allclose(Y.tdot(G), R.T @ G, rtol=1e-12, atol=1e-9), what + ": X' @ G")
+                    ok((Y.csr() != R).nnz == 0 and (Y.csr(cols, np.float32) != R[:, cols]).nnz == 0, what + ": csr")
+                    ok(np.array_equal(Y.lens(), np.diff(R.indptr)) and np.array_equal(Y.occurs(), np.bincount(R.indices, minlength=nf)), what + ": lens, occurs")
+                    if R.shape[0] > 5:
+                        q = rng.integers(0, R.shape[0], 90); ok(np.array_equal(Y[q] @ W, R[q] @ W), what + ": rows of rows")
+        finally: counts.BLOCK, counts.THREADS = keep
+        for change in (lambda: np.savez(f, **dict(arr, first=np.arange(9))), lambda: os.remove(f)):
+            change()
+            try: got[f] @ np.zeros((nf, 2)); raise AssertionError("a changed file was read")
+            except SystemExit as e: ok("while it was in use" in str(e), str(e))
+        np.savez(f, **arr); b = bytearray(open(f, "rb").read()); b[b.index(S.data.tobytes()[:64]) + 40] ^= 1; open(f, "wb").write(b)
+        try: tune.load(f); raise AssertionError("a damaged file was loaded")
+        except SystemExit as e: ok("is not a feature set" in str(e), str(e))
 
 
 @test("T10", "tune.py --lam: K belongs to the blended target")
@@ -711,7 +749,7 @@ def _():
         out = os.path.join(td, "l.json")
         r = subprocess.run([sys.executable, os.path.join(HERE, "tune.py"), p, "--out", out, "--free", "tempo", "--lam", "0.7", "--val", "0.2", "--epochs", "20"], capture_output=True, text=True)
         ok(r.returncode == 0, r.stdout[-300:] + r.stderr[-300:]); K = json.load(open(out))["K"]
-        tr, _va = tune.split(tune.load(p, np.float64), 0.2, 1); st = tune.scores(tr, v0); Kc = tune.fit_k(tr, tr.cp, tr.y); want = tune.fit_k(tr, st, 0.3 * tr.y + 0.7 * expit(Kc * tr.cp / 400))
+        tr, _va = tune.split(tune.load(p), 0.2, 1); st = tune.scores(tr, v0); Kc = tune.fit_k(tr, tr.cp, tr.y); want = tune.fit_k(tr, st, 0.3 * tr.y + 0.7 * expit(Kc * tr.cp / 400))
         ok(abs(K / want - 1) < 1e-3, f"K {K:.4f}, the blended target wants {want:.4f}")
 
 
@@ -759,7 +797,7 @@ def _drift_npz(td, n=3000, seed=71, amp=1.4):
         seen.add(k); fens.append(k)
     fens = fens[:n]
     pre = os.path.join(td, "pre.epd"); open(pre, "w").write("\n".join(f"{f}; [0.5]" for f in fens) + "\n")
-    run_extract(os.path.join(td, "pre.npz"), [pre], "--min-pieces", "0"); d = tune.load(os.path.join(td, "pre.npz"), np.float64)
+    run_extract(os.path.join(td, "pre.npz"), [pre], "--min-pieces", "0"); d = tune.load(os.path.join(td, "pre.npz"))
     v0, _t = model.initial_flat(); v1 = v0.copy()
     for lo, hi in ((model.EVP0, model.NF), (model.NF + model.EVP0, 2 * model.NF)): v1[lo:hi] *= amp
     y = expit(tune.scores(d, v1) / 400.0)
@@ -775,7 +813,7 @@ def _run_tune(npz, out, *args):
 
 def _mae_of_tables(npz, T):
     """mean|eval| of the tables of a params.json over the data: independent of tune.py's own bookkeeping (tables -> merged values -> scores)"""
-    d = tune.load(npz, np.float64); t = model.load_tables()
+    d = tune.load(npz); t = model.load_tables()
     tab = {k: (np.array(v, np.int64) if isinstance(v, list) else int(v)) for k, v in T.items()}
     w = model.merged_from_tables({**tab, "matmg": t["matmg"], "mateg": t["mateg"]})
     return float(np.mean(np.abs(tune.scores(d, model.flat(w, tab["tempo"])))))
@@ -797,7 +835,7 @@ def _():
 @test("N2", "tune.py --norm-scale asm: the drift of an un-normalised retune is removed; JSON, apply_params note and independent mean|eval| agree")
 def _():
     with tempfile.TemporaryDirectory() as td:
-        npz = _drift_npz(td); asm = tune.load(npz, np.float64); v_asm, _t = model.initial_flat()
+        npz = _drift_npz(td); asm = tune.load(npz); v_asm, _t = model.initial_flat()
         rc, out0, P0 = _run_tune(npz, os.path.join(td, "p0.json"), "--free", "full"); ok(rc == 0, out0[-500:])
         rc, out1, P1 = _run_tune(npz, os.path.join(td, "p1.json"), "--free", "full", "--norm-scale", "asm"); ok(rc == 0, out1[-500:])
         base = float(np.mean(np.abs(tune.scores(asm, v_asm))))
@@ -904,7 +942,7 @@ def _():
             ok(extract.qsearch_leaf(b).fen() == f0, f"a resolved position is not quiet for the quiescence search: {f0}")
             ok(int(t[5]) >= 0 and t[6] == f0, f"side file: quiescence plies / end FEN {t[5:]} vs {f0}")
         npz = os.path.join(td, "q.npz"); run_extract(npz, [out2])
-        d = tune.load(npz, np.float64)
+        d = tune.load(npz)
         ok(d.n > 0 and len(np.unique(d.grp)) == len({t[1] for t in q}), f"groups {len(np.unique(d.grp))} != games {len({t[1] for t in q})} (game= tag)")
 
 
@@ -926,7 +964,7 @@ def main():
     for tag, name, fn in sel:
         try:
             fn(); print(f"PASS {tag:3s} {name}", flush=True)
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             FAILS.append(tag)
             msg = str(e) if isinstance(e, AssertionError) else "".join(traceback.format_exception_only(type(e), e)).strip()
             print(f"FAIL {tag:3s} {name}\n       -> {msg[:700]}", flush=True)

@@ -15,7 +15,7 @@ from scipy.optimize import minimize_scalar
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("data"); ap.add_argument("--val", type=float, default=0.05); ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--boot", type=int, default=400)
 a = ap.parse_args()
-d = tune.load(a.data, np.float64)
+d = tune.load(a.data)
 if not np.any(d.off_po): raise SystemExit(f"{a.data}: extracted without EV_PAIRS and EV_KZONE: nothing to report")
 v0, t = model.initial_flat()
 train, val = tune.split(d, a.val, a.seed)

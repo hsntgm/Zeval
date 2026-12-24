@@ -26,6 +26,11 @@ def gram(Z, D, h):
     return np.block([[A, B], [B.T, D.T @ hD]])
 
 
+def gram_parts(part, n, size=20000):
+    """the matrix of gram() over n rows, added up from parts to save memory; part(slice) -> Z, D, h of these rows"""
+    return sum(gram(*part(slice(i, min(n, i + size)))) for i in range(0, n, size))
+
+
 def minimize(fg, hess, x0, maxiter=60, tol=1e-12, log=None, rebuild=()):
     """fg(x) -> (f, gradient); hess(x) -> Gauss-Newton matrix including the penalty; rebuild = iterations that build it again.
     Stops when the predicted decrease of a step falls below tol.  Returns (x, f, iterations)"""

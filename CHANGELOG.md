@@ -149,6 +149,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `tune.py` and `fit_ks2.py` need much less memory: the new `tuner/counts.py` reads the counts of a feature set in blocks, on all cores, instead of
+  holding them two times as float64. 1.3 million positions: 0.75 GB instead of 4.0 GB, 5.2 million: 1.5 GB. Same tables. `extract.py` no longer
+  holds its arrays twice when it joins them. `micro_tests.py`: T12 is new.
 - Every option of every script tested. `apply_params.py --revert` could put the original of another `--src` file into `src/eval.asm`, and it dropped changes
   made after the patch: each source now has an original of its own, and `--revert` refuses after a later change (`--force`).
 - `fit_init.py`, `fit_scale.py`: a `--cache` name without `.npz` was written but never read.

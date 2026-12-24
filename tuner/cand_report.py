@@ -369,7 +369,7 @@ def main():
     z = np.load(a.data)
     if "boards" not in z.files:
         raise SystemExit(f"{a.data}: no piece bitboards - extract with tuner/extract.py --boards")
-    d = tune.load(a.data, np.float32)
+    d = tune.load(a.data)
     B = z["boards"].astype(np.uint64); src = z["src"].astype(np.int64); names = [str(x) for x in z["src_names"]]
     if a.max_n and d.n > a.max_n:
         sel = whole_games(d.grp, a.max_n, a.seed)
@@ -454,13 +454,13 @@ def main():
                     print("    " + ch + " class 0..8  mg " + " ".join(f"{x:6.1f}" for x in w[j * 9:j * 9 + 9]) + "\n      " + " " * 11 + "eg " + " ".join(f"{x:6.1f}" for x in w[nc + j * 9:nc + j * 9 + 9]))
             results[c] = run(f"closedness {kind} ({letters})", M, C, show)
     if "cand" in wanted:
-        M = cand_features(B); Q = d.X[:, term_cols(CONTROL_CAND)].astype(np.float32).tocsr()
+        M = cand_features(B); Q = d.X.csr(term_cols(CONTROL_CAND), np.float32)
         def show(w):
             for nm, o in (("mg", 0), ("eg", 12)):
                 print(f"    {nm}  flag 0 (rank 2..6) " + " ".join(f"{x:6.1f}" for x in w[o:o + 5]) + "   flag 1 " + " ".join(f"{x:6.1f}" for x in w[o + 6:o + 11]))
         results["cand"] = run("candidate passers", M, Q, show)
     if "over" in wanted:
-        M = over_features(B); Q = d.X[:, term_cols(CONTROL_THREAT)].astype(np.float32).tocsr()
+        M = over_features(B); Q = d.X.csr(term_cols(CONTROL_THREAT), np.float32)
         results["over"] = run("overloaded pieces", M, Q,
                               lambda w: print("    mg " + " ".join(f"{x:6.1f}" for x in w[:4]) + "   eg " + " ".join(f"{x:6.1f}" for x in w[4:])))
     if "siberia" in wanted:
@@ -468,21 +468,21 @@ def main():
         results["siberia"] = run("knight in Siberia", M, None,
                                  lambda w: print("    mg " + " ".join(f"{x:6.1f}" for x in w[:4]) + "   eg " + " ".join(f"{x:6.1f}" for x in w[4:])))
     for g in gnames:
-        cols = term_cols(GROUPS[g]); Q = d.X[:, cols].astype(np.float32).tocsr()
+        cols = term_cols(GROUPS[g]); Q = d.X.csr(cols, np.float32)
         if Q.nnz == 0:
             print(f"\n== group {g}: no feature in the data (extracted without its switch?)"); continue
         names_g = [f"{t}[{i}]" for t in GROUPS[g] for i in range(dict(model.TERMS)[t])]
         ctrl = None
         if g == "pawns2":
-            ctrl = d.X[:, term_cols(CONTROL_CAND)].astype(np.float32).tocsr()
+            ctrl = d.X.csr(term_cols(CONTROL_CAND), np.float32)
         elif g in GROUP_CONTROL:
             ctrl = piece_counts_csr(B, GROUP_CONTROL[g])
         results["group:" + g] = run(f"group {g}", Q, ctrl,
                                     lambda w, names_g=names_g: [print(f"    {nm:26s} mg {w[i]:7.1f}  eg {w[len(names_g) + i]:7.1f}") for i, nm in enumerate(names_g) if i < 40])
     if "all" in wanted:
-        M1, C1 = closed_features(B, "mix", letters); Q = d.X[:, term_cols(CONTROL_CAND)].astype(np.float32).tocsr()
-        allg = [t for g in CANDIDATE_GROUPS for t in GROUPS[g]]; G = d.X[:, term_cols(allg)].astype(np.float32).tocsr()
-        T = d.X[:, term_cols(CONTROL_THREAT)].astype(np.float32).tocsr()
+        M1, C1 = closed_features(B, "mix", letters); Q = d.X.csr(term_cols(CONTROL_CAND), np.float32)
+        allg = [t for g in CANDIDATE_GROUPS for t in GROUPS[g]]; G = d.X.csr(term_cols(allg), np.float32)
+        T = d.X.csr(term_cols(CONTROL_THREAT), np.float32)
         M = sp.hstack([M1, cand_features(B), siberia_features(B), over_features(B), G]).tocsr(); ctrl = sp.hstack([C1, Q, T]).tocsr()
         results["all"] = run("all candidates together", M, ctrl)
     if a.out:

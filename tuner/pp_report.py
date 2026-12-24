@@ -240,7 +240,7 @@ def main():
     z = np.load(a.data)
     if "wpawn" not in z.files:
         raise SystemExit(f"{a.data}: no pawn bitboards - extract with tuner/extract.py --pawns")
-    d = tune.load(a.data, np.float32)
+    d = tune.load(a.data)
     wp, bp = z["wpawn"].astype(np.uint64), z["bpawn"].astype(np.uint64)
     if "src" in z.files:                                        # the source file of each position (extract.py --pawns)
         src = z["src"].astype(np.int64); names = [str(x) for x in z["src_names"]]
@@ -262,7 +262,7 @@ def main():
     s0 = tune.scores(d, v0)
     # the four pawn-structure terms of the model (control), as columns of the existing feature matrix
     cols = [model.EVP0 + model.TERM_OFS[n] for n in ("doubled", "isolated", "supported", "phalanx")]
-    Q = d.X[:, cols].astype(np.float32).tocsr()
+    Q = d.X.csr(cols, np.float32)
     tr_d, va_d = tune.split(d, a.val, a.seed)                   # the same games as tune.py
     isval = np.isin(d.grp, va_d.grp)
     tr, va = np.where(~isval)[0], np.where(isval)[0]

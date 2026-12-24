@@ -144,7 +144,7 @@ def t_recovery(n, workdir):
     r = subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), npz, epd, "--min-pieces", "6", "--workers", "2",
                         "--switches", ",".join(f"{k}={int(model.CFG.get(k, 0))}" for k in model.FLAG_BITS)], capture_output=True, text=True)
     check(r.returncode == 0, "recovery: extract.py ran on a synthetic EPD file")
-    d = tune.load(npz, np.float64)
+    d = tune.load(npz)
     train, val = tune.split(d, 0.1, 1)
     # K of the labels, not the K that tune.py would fit on the start eval: that one is smaller here (the start eval explains the labels worse), and the
     # optimiser would stretch the whole eval to make up for it, which hides the planted changes.  fit_k itself is checked on the true eval below.
@@ -165,7 +165,7 @@ def t_recovery(n, workdir):
     check(abs(Kt / Ktrue - 1) < 0.02, f"recovery: fit_k on the true eval finds the K of the labels again ({Kt:.3f}, labels made with {Ktrue})")
     oracle = tune.mse(val, s_true, Kt)
     print(f"      validation loss: start {start_val:.5f}   oracle (true params) {oracle:.5f}   adam {res['adam'][1]:.5f}   lbfgs {res['lbfgs'][1]:.5f}   (K {K:.2f} = the K of the labels)")
-    cover = np.bincount(train.X.indices, minlength=model.NF)
+    cover = train.X.occurs()
     well = np.concatenate([cover >= 300, cover >= 300, [True]])
     for opt, (v, vl) in res.items():
         gap = (start_val - vl) / max(start_val - oracle, 1e-12)
@@ -215,7 +215,7 @@ def t_apply(build, workdir, params_json):
 
 def t_prior_scale(npz):
     """P pseudo-observations must give the penalty a Hessian of P * (Gauss-Newton Hessian of ONE observation) / n"""
-    d = tune.load(npz, np.float64); v0, _ = model.initial_flat()
+    d = tune.load(npz); v0, _ = model.initial_flat()
     free = model.group_mask("all"); s0 = tune.scores(d, v0); K = tune.fit_k(d, s0)
     P = 50.0; curv = tune.prior_curvature(d, s0, K, P)
     o1, o0 = tune.Objective(d, K, v0, free, curv), tune.Objective(d, K, v0, free, 0.0)

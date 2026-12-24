@@ -57,7 +57,7 @@ class Fit:
         C = C.astype(np.float32); self.W, self.B = C[:, :NW], C[:, ks2.NIN:ks2.NIN + NW]; self.L = C[:, NW:ks2.NIN] - C[:, ks2.NIN + NW:]
         sfx = "_pins" if model.CFG.get("EV_PINS") else ""
         self.ml, self.mh = model.term_range("mob_n" + sfx)[0], model.term_range("mob_q" + sfx)[1]
-        self.Xm = d.X[:, self.ml:self.mh].tocsr(); self.nt = len(self.free); self.pen = np.zeros(self.nt + (26 if fit_u else 0)); self.xs = self.x0()
+        self.nt = len(self.free); self.pen = np.zeros(self.nt + (26 if fit_u else 0)); self.xs = self.x0()
 
     def x0(self): return np.r_[self.v0[self.free], self.u0] if self.fit_u else self.v0[self.free].copy()
 
@@ -67,8 +67,8 @@ class Fit:
 
     def score(self, x):
         """White's view of the evaluation in cp, and what the derivatives need"""
-        d = self.d; v, u = self.split(x); A = d.X @ np.stack([v[:NF], v[NF:2 * NF]], 1); L = self.L
-        m = self.Xm @ v[self.ml:self.mh]
+        d = self.d; v, u = self.split(x); L = self.L
+        mob = np.zeros(NF); mob[self.ml:self.mh] = v[self.ml:self.mh]; A = d.X @ np.stack([v[:NF], v[NF:2 * NF], mob], 1); m = A[:, 2]
         a, b = self.W @ u[:NW] + u[NW] * m, self.B @ u[:NW] - u[NW] * m
         ia, ib = a > self.TH, b > self.TH; a, b = a * ia, b * ib
         g = (a - b) / 16
@@ -86,21 +86,25 @@ class Fit:
 
     def __call__(self, x):
         d = self.d; s, c = self.score(x); p = expit(self.K * s / 400); e = p - d.y; r = 2 * e * p * (1 - p) * self.K / 400 / d.n
-        G = d.X.T @ np.stack([r * d.mgw, r * d.egw], 1); g = np.empty(NPAR); g[:NF] = G[:, 0]; g[NF:2 * NF] = G[:, 1]; g[TEMPO_IDX] = r @ d.stm
-        J, ex = self.jac(c); g[self.ml:self.mh] += self.Xm.T @ (r * ex); g = g[self.free]
+        J, ex = self.jac(c); G = d.X.tdot(np.stack([r * d.mgw, r * d.egw, r * ex], 1)); g = np.empty(NPAR); g[:NF] = G[:, 0]; g[NF:2 * NF] = G[:, 1]; g[TEMPO_IDX] = r @ d.stm
+        g[self.ml:self.mh] += G[self.ml:self.mh, 2]; g = g[self.free]
         if self.fit_u: g = np.r_[g, r @ J]
         q = x - self.xs
         return float(np.mean(e * e) + self.pen @ (q * q)), g + 2 * self.pen * q
 
     def gauss_newton(self, x):
         d = self.d; s, c = self.score(x); r = newton.sample_rows(d.n); p = expit(self.K * s / 400)[r]; h = 2 * (p * (1 - p) * self.K[r] / 400) ** 2 / len(r)
-        J, ex = self.jac(c, r); X = d.X[r].tocsc(); mg = self.free[self.free < NF]; eg = self.free[(self.free >= NF) & (self.free < 2 * NF)] - NF
-        w = sp.diags(d.mgw[r]) @ X[:, mg]; k = np.where((mg >= self.ml) & (mg < self.mh))[0]
-        if len(k):
-            w = w + (sp.diags(ex) @ X[:, mg[k]]) @ sp.csc_matrix((np.ones(len(k)), (np.arange(len(k)), k)), shape=(len(k), len(mg)))
+        J, ex = self.jac(c, r); mg = self.free[self.free < NF]; eg = self.free[(self.free >= NF) & (self.free < 2 * NF)] - NF
+        k = np.where((mg >= self.ml) & (mg < self.mh))[0]
         D = [d.stm[r][:, None]] if (self.free == TEMPO_IDX).any() else []
         D = np.hstack(D + ([J] if self.fit_u else []) + [np.zeros((len(r), 0))])
-        H = newton.gram(sp.hstack([w, sp.diags(d.egw[r]) @ X[:, eg]]).tocsr(), D, h); H[np.diag_indices_from(H)] += 2 * self.pen
+
+        def part(s):
+            X = d.X[r[s]].csr().tocsc(); w = sp.diags(d.mgw[r[s]]) @ X[:, mg]
+            if len(k):
+                w = w + (sp.diags(ex[s]) @ X[:, mg[k]]) @ sp.csc_matrix((np.ones(len(k)), (np.arange(len(k)), k)), shape=(len(k), len(mg)))
+            return sp.hstack([w, sp.diags(d.egw[r[s]]) @ X[:, eg]]).tocsr(), D[s], h[s]
+        H = newton.gram_parts(part, len(r)); H[np.diag_indices_from(H)] += 2 * self.pen
         return H
 
     def errors(self, x): return (self.d.y - expit(self.K * self.score(x)[0] / 400)) ** 2
@@ -163,7 +167,7 @@ def main():
     if a.selftest: selftest()
     if not a.data: ap.error("DATA.npz is needed (or --selftest)")
     a.out = extract.out_file(a.out)
-    d = tune.load(a.data, np.float64); z = np.load(a.data)
+    d = tune.load(a.data); z = np.load(a.data)
     if "ks2in" not in z.files: raise SystemExit(f"{a.data}: no king safety inputs - extract with tuner/extract.py --ks2-inputs")
     C = z["ks2in"]; iv = tune.val_rows(d.grp, a.val, a.seed); tr, va = d.subset(np.where(~iv)[0]), d.subset(np.where(iv)[0]); Ct, Cv = C[~iv], C[iv]
     v0, _ = model.initial_flat(); c0 = dict(ks2.K); u0 = to_float(c0); free = model.group_mask(a.free) if a.free else np.zeros(NPAR, bool)

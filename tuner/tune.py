@@ -18,25 +18,26 @@ from scipy.special import expit
 from scipy.optimize import minimize_scalar, minimize
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import extract, model, newton
+import counts, extract, model, newton
 from model import NF, NPAR, TEMPO_IDX
 
 
 class Data:
-    """a set of positions: X (csr, white-minus-black counts), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64),
+    """a set of positions: X (white-minus-black counts: counts.Counts, or a scipy matrix, which becomes one), phase fraction ph, side-to-move sign, target, endgame scale factor sf (0..64),
     the fixed EV_KS2 offset ks2 = (mg, eg) arrays (White's view; zeros without EV_KS2) and the fixed EV_PAIRS + EV_KZONE offset po (same form; zeros without
     both: the piece-pair and the king-zone table are not tuned here, they are a given part of the eval).
     The eval is  mgw * (mg + ks2mg + pmg) + egw * (eg + ks2eg + peg) + stm * tempo  with  mgw = ph * m / 64,  egw = (1 - ph) * sf / 64  (the engine's taper,
     src/eval.asm; m = model.mg_factor: 64, or with EV_SCMG the scale factor carried over to the mg part at low phase)"""
     def __init__(self, X, ph, stm, y, cp, grp, sf=None, ks2=None, po=None):
-        self.X, self.ph, self.stm, self.y, self.cp, self.grp = X, ph, stm, y, cp, grp
+        self.X = X if isinstance(X, counts.Counts) else counts.Counts.of(X)
+        self.ph, self.stm, self.y, self.cp, self.grp = ph, stm, y, cp, grp
         self.sf = np.full(X.shape[0], 64.0) if sf is None else np.asarray(sf, np.float64)
         if ks2 is None:
             ks2 = (np.zeros(X.shape[0]), np.zeros(X.shape[0]))
-        self.ks2 = (np.asarray(ks2[0], np.float64), np.asarray(ks2[1], np.float64))
+        self.ks2 = ks2
         if po is None:
             po = (np.zeros(X.shape[0]), np.zeros(X.shape[0]))
-        self.po = (np.asarray(po[0], np.float64), np.asarray(po[1], np.float64))
+        self.po = po
         self.egw = (1.0 - ph) * self.sf / 64.0
         phase = np.rint(ph * 24).astype(np.int64)
         self.mgw = ph * model.mg_factor(self.sf.astype(np.int64), phase) / 64.0
@@ -49,11 +50,11 @@ class Data:
                     (self.po[0][sel], self.po[1][sel]))
 
 
-def load(path, dtype):
+def load(path):
     extract.need_files(path)
-    try: z = np.load(path); n = len(z["y"])
+    try: z = np.load(path); X = counts.Counts(counts.stored(path, z, "data"), counts.stored(path, z, "indices"), z["indptr"], NF); n = len(z["y"])
     except (ValueError, KeyError, IndexError, TypeError, EOFError, zipfile.BadZipFile): raise SystemExit(f"{path} is not a feature set of tuner/extract.py")
-    X = sp.csr_matrix((z["data"].astype(dtype), z["indices"].astype(np.int32), z["indptr"]), shape=(n, NF))
+    if X.shape[0] != n: raise SystemExit(f"{path} is not a feature set of tuner/extract.py")
     ph = np.minimum(z["phase"], 24).astype(np.float64) / 24.0
     if "cfg" in z.files and int(z["cfg"][0]) != model.cfg_mask():
         was = dict(model.CFG); model.set_cfg(int(z["cfg"][0]))
@@ -136,7 +137,7 @@ class Objective:
         f = float(np.mean(e * e))
         g = (-2.0 * e * p * (1.0 - p) * (K / 400.0)) / d.n                   # d f / d s_i
         G = np.empty((d.n, 2)); G[:, 0] = g * d.mgw; G[:, 1] = g * d.egw
-        gW = d.X.T @ G
+        gW = d.X.tdot(G)
         grad = np.empty(NPAR); grad[:NF] = gW[:, 0]; grad[NF:2 * NF] = gW[:, 1]; grad[TEMPO_IDX] = float(g @ d.stm)
         dv = v - self.v0
         f += self.pen * float(dv[self.idx] @ dv[self.idx])
@@ -149,10 +150,12 @@ class Objective:
         rows = newton.sample_rows(d.n)
         p = expit(K * scores(d, self.full(x))[rows] / 400.0)
         h = 2.0 * (p * (1.0 - p) * K / 400.0) ** 2 / len(rows)
-        X = d.X[rows].tocsc()
         mg = self.idx[self.idx < NF]; eg = self.idx[(self.idx >= NF) & (self.idx < 2 * NF)] - NF
-        Z = sp.hstack([sp.diags(d.mgw[rows]) @ X[:, mg], sp.diags(d.egw[rows]) @ X[:, eg]]).tocsr()
-        H = newton.gram(Z, d.stm[rows][:, None] if self.free[TEMPO_IDX] else np.zeros((len(rows), 0)), h)
+
+        def part(s):
+            r = rows[s]; X = d.X[r].csr().tocsc()
+            return sp.hstack([sp.diags(d.mgw[r]) @ X[:, mg], sp.diags(d.egw[r]) @ X[:, eg]]).tocsr(), d.stm[r][:, None] if self.free[TEMPO_IDX] else np.zeros((len(r), 0)), h[s]
+        H = newton.gram_parts(part, len(rows))
         H[np.diag_indices_from(H)] += 2.0 * self.pen
         return H
 
@@ -371,16 +374,16 @@ def main():
     if not norm_ok: raise SystemExit("--norm-scale: 'asm' or a positive number (mean|eval| in cp over the training positions)")
 
     v0, t = model.initial_flat(a.asm)
-    d = load(a.data, np.float64)
-    log(f"data: {d.n} positions, {d.X.nnz / d.n:.1f} non-zero features each, mean label {d.y.mean():.3f}, {len(np.unique(d.grp))} games/groups")
+    d = load(a.data)
+    log(f"data: {d.n} positions, {d.X.lens().mean():.1f} non-zero features each, mean label {d.y.mean():.3f}, {len(np.unique(d.grp))} games/groups")
     w = d.stm > 0
     for name, m in (("White to move", w), ("Black to move", ~w)):
         if m.any():
             y = d.y[m]
             log(f"  {name}: {int(m.sum())} ({m.mean() * 100:.1f} %)   label 1.0: {np.mean(y == 1) * 100:.1f} %   0.5: {np.mean(y == 0.5) * 100:.1f} %   0.0: {np.mean(y == 0) * 100:.1f} %   avg {y.mean():.3f}")
-    nz = np.diff(d.X.indptr)
+    nz = d.X.lens()
     log(f"  features per position: min {nz.min()}  max {nz.max()}  avg {nz.mean():.1f};  parameters {NPAR}")
-    train, val = split(d, a.val, a.seed)
+    train, val = split(d, a.val, a.seed); del d
     log(f"split by group: train {train.n}  validation {val.n}")
     v_asm = v0.copy()
     free = model.group_mask(a.free)
@@ -401,7 +404,7 @@ def main():
         log("WARNING: the eval hardly correlates with the labels. Wrong label side (use --stm-wdl for side-to-move labels) or garbage data?")
     K = a.k if a.k > 0 else fit_k(train, s_tr)
     log(f"K = {K:.4f}  (sigmoid(K * cp / 400))   mean|eval| {np.mean(np.abs(s_tr)):.1f} cp")
-    if np.any(d.po[0]) or np.any(d.po[1]):
+    if any(np.any(x) for x in train.po + val.po):
         s0_va = s_va - val.off_po
         log(f"{' + '.join(n for n in ('EV_PAIRS', 'EV_KZONE') if model.CFG.get(n))} offset (fixed, not tuned): mean|offset| {np.mean(np.abs(train.off_po)):.1f} cp; start validation loss {mse(val, s_va, K):.6f} with the offset, "
             f"{mse(val, s0_va, K):.6f} without it (same K)")
@@ -496,7 +499,7 @@ def main():
     log(f"validation loss change of the ROUNDED tables vs the asm tables: {dm:+.6f}  95 % game-bootstrap [{dlo:+.6f}, {dhi:+.6f}]  ({len(np.unique(val.grp))} validation games)  -> {verdict}")
     if rnd_va > asm_va + 1e-9:
         log(f"WARNING: the ROUNDED tuned parameters have a WORSE validation loss ({rnd_va:.6f}) than the asm tables ({asm_va:.6f}); apply_params.py will refuse them without --force.")
-    cover = np.bincount(train.X.indices, minlength=NF)
+    cover = train.X.occurs()
     log(f"coverage: {int((cover[:model.NPST] == 0).sum())} of {model.NPST} piece-square entries never occur in the training data (they only feel the prior), {int((cover[:model.NPST] < 20).sum())} occur < 20 times;  "
         f"terms of the full evaluation: {int((cover[model.EVP0:] == 0).sum())} of {model.EV_N} never occur, {int((cover[model.EVP0:] < 20).sum())} occur < 20 times")
 

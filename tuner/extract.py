@@ -445,7 +445,7 @@ def main():
             print(f"{path}: {n} positions  [{time.time() - t0:.0f}s]", flush=True)
     if not parts or not any(len(p["y"]) for p in parts):
         raise SystemExit("no usable position in the input files (nothing written)")
-    cat = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+    cat = {k: np.concatenate([p.pop(k) for p in parts]) for k in list(parts[0])}     # pop: no array is held twice
     N0 = len(cat["y"])
     # merge duplicate positions: the first occurrence's features are kept, label / cp are averaged over the duplicates
     uniq, first_idx, inv = np.unique(cat["hash"], return_index=True, return_inverse=True)
@@ -456,11 +456,10 @@ def main():
     cpmean = np.where(cpn > 0, np.bincount(inv, weights=np.where(okc, cpv, 0.0)) / np.maximum(cpn, 1), np.nan)
     order = np.argsort(first_idx)                                       # unique ids in order of first appearance
     first = first_idx[order]; y = ymean[order]; cp = cpmean[order]
-    offs = np.concatenate([[0], np.cumsum(cat["lens"], dtype=np.int64)])
     sel_len = cat["lens"][first]
     if len(first) < N0:
-        idx = np.concatenate([cat["indices"][offs[i]:offs[i + 1]] for i in first])
-        dat = np.concatenate([cat["data"][offs[i]:offs[i + 1]] for i in first])
+        keep = np.zeros(N0, bool); keep[first] = True; keep = np.repeat(keep, cat["lens"])                    # `first` is in ascending order
+        idx = cat.pop("indices")[keep]; dat = cat.pop("data")[keep]
     else:
         idx, dat = cat["indices"], cat["data"]
     out = dict(indptr=np.concatenate([[0], np.cumsum(sel_len, dtype=np.int64)]), indices=idx, data=dat,
