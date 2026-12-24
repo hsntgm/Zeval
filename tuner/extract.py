@@ -265,10 +265,15 @@ def npieces(fen):
     return n
 
 
+def game_key(plies):
+    """a hash of the first recorded position and all moves"""
+    return int.from_bytes(hashlib.blake2b(" ".join([plies[0][0]] + [p[2] for p in plies]).encode(), digest_size=8).digest(), "little")
+
+
 def work_games(args):
     lines, base_group, o = args
     model.set_cfg(o["cfg"])
-    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0); ex = {}
+    acc = Acc(o.get("pawns", False), o.get("boards", False), o.get("ks2in", False)); st = dict(games=0, failed=0, adj=0, plies=0, kept=0, special=0); ex = {}; keys = []
     for gi, line in enumerate(lines):
         try:
             g = json.loads(line)
@@ -282,6 +287,7 @@ def work_games(args):
         if o["drop_adj"] and g.get("adj") in ("win", "draw", "len"):
             st["adj"] += 1; continue
         res = float(g["result_white"]); pl = g["plies"]
+        if pl: keys.append(game_key(pl))
         cand = []
         for i in range(1, len(pl)):
             fen, wsc, uci, cap, chk = pl[i]
@@ -306,6 +312,7 @@ def work_games(args):
             if acc.add(fen, res, float(pl[i][1]), base_group + gi): st["kept"] += 1
             else: st["special"] += 1
     if ex: st["example"] = ex
+    st["game_keys"] = keys
     return acc.arrays(), st
 
 
@@ -478,7 +485,7 @@ def main():
     if not srcs:
         raise SystemExit("no input files")
     need_files(*[p for p, _, _ in srcs])
-    t0 = time.time(); parts = []; tot = {}
+    t0 = time.time(); parts = []; tot = {}; keys = []
     stamp = code_stamp() if a.cache_dir else ""
     with Pool(max(1, a.workers)) as pool:
         base = 0
@@ -495,6 +502,7 @@ def main():
                 jobs = [(ch, b, o, a.cache_dir, stamp) for ch, b, o in jobs]; fn = work_epd_cached
             n = lost = 0; ex = {}
             for arr, st in pool.imap(fn, jobs):
+                keys += st.pop("game_keys", [])
                 ex = {**st.pop("example", {}), **ex}; lost += st.get("bad", 0) + st.get("bad_fen", 0)
                 if a.pawns:
                     arr["src"] = np.full(len(arr["y"]), si, np.uint16)      # the source of each position, for per-source reports
@@ -504,6 +512,10 @@ def main():
             if lost:
                 print(f"{'WARNING' if lost > 0.01 * sum(len(j[0]) for j in jobs) else 'note'}: {path}: {lost} lines left out"
                       + "".join(f"\n   {k}: {v[:110]!a}" for k, v in ex.items()), flush=True)
+    again = len(keys) - len(set(keys))
+    if again:
+        print(f"{'WARNING' if again > 0.01 * len(keys) else 'note'}: {again} of {len(keys)} games repeat another game (the same start and moves): they add nothing, and one of "
+              "them can be a training game and the other a validation game.  Play data with fixed nodes with gen_data.py --nodes or match.py --single", flush=True)
     if not parts or not any(len(p["y"]) for p in parts):
         raise SystemExit("no usable position in the input files (nothing written)")
     cat = {k: np.concatenate([p.pop(k) for p in parts]) for k in list(parts[0])}     # pop: no array is held twice

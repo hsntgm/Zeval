@@ -10,6 +10,8 @@ usage: match.py A B [--games 400] [--workers 2] [--seed S] [--pool N]
                     sprt:  --elo0 -3 --elo1 3 [--alpha 0.05 --beta 0.05] [--sprt penta|tri|none]
                     engines: --optA "Threads=4;Hash=64"  --optB "Threads=1"   (UCI setoption, ';'-separated)
                     data:  --save-games g.jsonl
+                           --single                 every opening once: data from one engine against itself (needs --save-games; no SPRT).  With
+                                                    fixed nodes the two games of a pair would be the same game
                     starts: --book auto          (default) tests/books/noob_3moves.epd when it is there, else
                                                  random openings; --book random = random openings; --book FILE = an EPD book.  A book
                                                  match plays a seeded random sample of --games / 2 positions of the book, each with both
@@ -203,8 +205,10 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
 
 
 def worker(args):
+    """a pair of games: (A's score with White, with Black, how each ended, the two records); with args[8] (--single) one game, None for the second"""
     a, bpath, optA, optB, opening, mode, save = args[:7]
     adj = args[7] if len(args) > 7 else True
+    single = len(args) > 8 and args[8]
     for attempt in range(4):                                         # a stalled start (loaded or paused machine) is retried, not fatal
         try:
             A = Eng(a, optA)
@@ -219,6 +223,7 @@ def worker(args):
     ra, rb = ({}, {}) if save else (None, None)
     try:
         r1, w1 = play(A, B, opening, mode, ra, adj)                  # A white
+        if single: return r1, None, w1, None, ra, None
         x, w2 = play(B, A, opening, mode, rb, adj); r2 = 1.0 - x     # A black -> A's score
     finally:
         A.quit(); B.quit()
@@ -339,20 +344,29 @@ if __name__ == "__main__":
     ap.add_argument("--min-pairs", type=int, default=50, help="no SPRT stop before this many pairs")
     ap.add_argument("--epd", default="", help="start positions from this FEN / EPD file instead of random openings")
     ap.add_argument("--book", default="auto", help="auto (default): tests/books/noob_3moves.epd if present, else random openings; random; or an EPD book file")
+    ap.add_argument("--single", action="store_true", help="one game per opening instead of a pair with the colours swapped: training data, A and B the same engine "
+                    "with the same options.  Needs --save-games; no SPRT, no Elo")
     ap.add_argument("--save-games", default="", metavar="FILE.jsonl",
                     help="append one JSON line per game: opening, adjudication, and every engine move as [fen, white-view cp, uci, is_capture, gives_check] "
                          "(for Texel tuning: keep quiet positions, i.e. is_capture=0 and gives_check=0, and drop adj=\"fail\" games)")
     a = ap.parse_args()
+    same = os.path.normcase(os.path.abspath(a.A)) == os.path.normcase(os.path.abspath(a.B)) and a.optA == a.optB
+    if a.single:
+        if not a.save_games: ap.error("--single plays training data: it needs --save-games")
+        if not same: ap.error("--single: A and B must be the same engine with the same options (one game per opening does not compare two engines)")
+        a.sprt = "none"
     if a.nosprt: a.sprt = "none"
     if a.tc: mode = ("tc",) + parse_tc(a.tc); desc = f"tc {a.tc}"
     elif a.nodes: mode = ("nodes", a.nodes); desc = f"nodes {a.nodes}"
     else: mode = ("movetime", a.movetime); desc = f"movetime {a.movetime} ms"
     seed = a.seed or (int(time.time()) % 1000000 + 1000)
-    pairs = a.games // 2
+    pairs = a.games if a.single else a.games // 2                      # the number of openings
     cpus = os.cpu_count() or 1
     thr = max([1] + [int(kv.partition("=")[2]) for o in (a.optA, a.optB) for kv in o.split(";") if kv.strip().lower().startswith("threads=")])
     if a.workers * thr > cpus and mode[0] != "nodes":
         print(f"WARNING: {a.workers} worker(s) x {thr} thread(s) > {cpus} CPUs: timings are distorted (use --workers 1 or --nodes)", flush=True)
+    if a.save_games and not a.single and same and mode[0] == "nodes" and thr == 1:
+        print("WARNING: one engine against itself with fixed nodes: both games of a pair are the same game (--single plays every opening once)", flush=True)
     for path, opts in ((a.A, a.optA), (a.B, a.optB)):                  # pre-flight: both engines must start and answer uci / isready (clean message instead of a worker traceback)
         try: Eng(path, opts).quit()
         except (RuntimeError, OSError) as ex: sys.stderr.write(f"ERROR: cannot run the engine {path!r}: {ex}\n"); sys.exit(2)
@@ -362,28 +376,31 @@ if __name__ == "__main__":
     elif book: ops = book_starts(book, pairs, seed)
     else: ops = get_openings(pairs, a.pool, seed, a.B, a.plies, a.open_cp)
     src = f" from {a.epd}" if a.epd else (f" from book {os.path.basename(book)}" if book else " | random openings")
-    print(f"match: {a.A} vs {a.B} | {desc} | seed {seed} | {len(ops)} pairs" + src + (" | no adjudication" if a.no_adj else (" | no draw adjudication" if a.no_draw_adj else "")) + f" | sprt {a.sprt} [{a.elo0:+g},{a.elo1:+g}] alpha {a.alpha} beta {a.beta}", flush=True)
+    print(f"match: {a.A} vs {a.B} | {desc} | seed {seed} | {len(ops)} {'games, one per opening' if a.single else 'pairs'}" + src + (" | no adjudication" if a.no_adj else (" | no draw adjudication" if a.no_draw_adj else "")) + ("" if a.single else f" | sprt {a.sprt} [{a.elo0:+g},{a.elo1:+g}] alpha {a.alpha} beta {a.beta}"), flush=True)
 
     lo = math.log(a.beta / (1 - a.alpha)); hi = math.log((1 - a.beta) / a.alpha)
     W = D = L = F = 0; P = [0] * 5
     N = 0; elo = err = llr = 0.0
     with Pool(a.workers) as pool:
         # ordered imap: the SPRT must look at pairs in the order they were started (imap_unordered would favour short games)
-        it = pool.imap(worker, [(a.A, a.B, a.optA, a.optB, o, mode, bool(a.save_games), False if a.no_adj else ("win" if a.no_draw_adj else True)) for o in ops])
+        it = pool.imap(worker, [(a.A, a.B, a.optA, a.optB, o, mode, bool(a.save_games), False if a.no_adj else ("win" if a.no_draw_adj else True), a.single) for o in ops])
         gf = open(a.save_games, "a") if a.save_games else None
         for n, (r1, r2, w1, w2, ra, rb) in enumerate(it, 1):
             if gf:
-                for res, rec, who in ((r1, ra, "A_white"), (1.0 - r2, rb, "A_black")):
+                for res, rec, who in ((r1, ra, "A_white"),) if a.single else ((r1, ra, "A_white"), (1.0 - r2, rb, "A_black")):
                     rec.update({"result_white": res, "who": who, "mode": list(mode), "movetime": mode[1] if mode[0] == "movetime" else None, "A": a.A, "B": a.B})
                     gf.write(json.dumps(rec) + "\n")
                 gf.flush()
             F += (w1 == "fail") + (w2 == "fail")
-            for r in (r1, r2):
+            for r in (r1,) if a.single else (r1, r2):
                 if r == 1.0: W += 1
                 elif r == 0.0: L += 1
                 else: D += 1
-            P[int(round(2 * (r1 + r2)))] += 1
             N = W + D + L
+            if a.single:
+                if n % 10 == 0 or n == len(ops): print(f"games={N:5d}  White +{W} ={D} -{L}" + (f"  fails={F}" if F else ""), flush=True)
+                continue
+            P[int(round(2 * (r1 + r2)))] += 1
             if a.sprt == "tri":
                 c = [L, D, W]; elo, err = sprt.elo_and_error(c, sprt.TRI_X); llr = sprt.trinomial_llr(c, a.elo0, a.elo1)
             else:
@@ -393,6 +410,8 @@ if __name__ == "__main__":
                       + (f"  fails={F}" if F else ""), flush=True)
             if a.sprt != "none" and n >= a.min_pairs and (llr >= hi or llr <= lo):
                 pool.terminate(); break
+    if a.single:
+        print(f"FINAL games={N} White +{W} ={D} -{L} seed={seed} {desc}" + (f" fails={F}" if F else "")); sys.exit(0)
     verdict = "" if a.sprt == "none" else (" H1 accepted" if llr >= hi else (" H0 accepted" if llr <= lo else " (no decision)"))
     te, terr = sprt.elo_and_error([L, D, W], sprt.TRI_X)
     print(f"FINAL games={N} +{W} ={D} -{L} pairs={P} Elo={elo:+.1f} +-{err:.1f} (pairs; trinomial +-{terr:.1f}) LLR={llr:+.2f}{verdict} seed={seed} {desc}"

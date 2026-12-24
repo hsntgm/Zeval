@@ -7,6 +7,7 @@ so a bug that the code shares with its own model does not hide.
   P  extract -> load -> scores == the integer model           G  --free groups
   X  extract.py: labels, filters, groups, stamps, caches      A  apply_params.py
   R  resolve.py (with the engine)                             N  --norm-scale
+  D  gen_data.py and tests/match.py --single (with the engine)
 
 usage: python3 tuner/micro_tests.py [--engine ./zeval] [--n 1500] [--only PREFIX]
 Exit code 0 = every test passed (INFO lines are not failures)."""
@@ -609,6 +610,24 @@ def _():
         ok(b["bad"] == 3 and a["kept"] == b["kept"] > 0, f"lines that are no game: {b}")
 
 
+@test("X12", "extract: games that repeat another one are counted over all files, a failed or dropped game is not; the feature set does not change")
+def _():
+    g = _make_games(10, 14); t = [json.dumps(x) for x in g]                                 # games 3 and 8 failed, 2 4 7 9 are adjudicated
+    other = json.dumps(dict(g[0], result_white=1.0 - g[0]["result_white"], who="A_black"))  # the same moves in another record
+    with tempfile.TemporaryDirectory() as td:
+        def run(name, *files, args=()):
+            ps = []
+            for i, ls in enumerate(files):
+                ps.append(os.path.join(td, f"{name}{i}.jsonl")); open(ps[-1], "w").write("\n".join(ls) + "\n")
+            return run_extract(os.path.join(td, name + ".npz"), ps, *args), np.load(os.path.join(td, name + ".npz"))
+        o, z = run("a", t); ok("repeat another" not in o, o[-300:])
+        o, y = run("b", t, [other, t[1], t[3], t[1]]); ok("WARNING: 3 of 11 games repeat" in o, o[-500:])
+        ok(all(np.array_equal(z[k], y[k]) for k in ("indices", "data", "group", "hash") if k in z.files) and len(z["y"]) == len(y["y"]), "repeated games add positions")
+        o, _ = run("c", t, [t[2]], args=("--drop-adjudicated",)); ok("repeat another" not in o, "a dropped game was counted")
+    st = [extract.work_games((x, 0, dict(cfg=model.cfg_mask(), keep_noisy=False, qsearch=False, max_cp=3000, min_pieces=6, per_game=0, seed=1, drop_adj=False)))[1]["game_keys"] for x in (t, [other])]
+    ok(len(st[0]) == 8 == len(set(st[0])) and st[1] == st[0][:1], "game_key")
+
+
 @test("M5", "model.use_asm: tables, constants and fixed tables of another eval.asm, and back")
 def _():
     keep = model.ASM; src = open(keep).read(); f = check_eval.positions(40, 6)[-1]; v0 = model.int_eval(f, model.load_tables()); off0 = model.pair_offset(f); b0 = model.IN["IN_BIAS"]
@@ -904,6 +923,64 @@ def _():
         for bad in ("abc", "0", "-5"):
             r = subprocess.run([sys.executable, os.path.join(HERE, "tune.py"), npz, "--out", os.path.join(td, "c.json"), "--norm-scale", bad], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
             ok(r.returncode != 0 and "--norm-scale" in r.stdout.decode(), f"--norm-scale {bad}: must stop with a message, rc {r.returncode}")
+
+
+# ================================================================================================== D: data generation
+def _read_games(p):
+    return [json.loads(x) for x in open(p)]
+
+
+def _moves(g):
+    """a game as the plain list of its first position and its moves"""
+    return (g["plies"][0][0], *[x[2] for x in g["plies"]])
+
+
+@test("D1", "gen_data --nodes: every opening once, no game twice, the same games with 1 and 2 workers; match.py pairs repeat with fixed nodes")
+def _():
+    seed = 9470001; cache = [os.path.join(HERE, "..", "tests", f"openings_{s}.json") for s in (seed, seed + 1)]; had = [os.path.exists(c) for c in cache]
+    def gen(out, *a):
+        return subprocess.run([sys.executable, os.path.join(HERE, "gen_data.py"), "--engine", ENG[0], "--seed0", str(seed), "--games", "11", "--out", out, *a],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            G = []
+            for w in ("1", "2"):
+                r = gen(os.path.join(td, w), "--nodes", "400", "--rounds", "2", "--workers", w); ok(r.returncode == 0, r.stdout[-500:])
+                G.append([_read_games(os.path.join(td, w, f"sp_{s}.jsonl")) for s in (seed, seed + 1)])
+            ok(G[0] == G[1], "1 and 2 workers give other games")
+            ok([len(x) for x in G[0]] == [11, 11], f"games per round: {[len(x) for x in G[0]]}")
+            for x, c in zip(G[0], cache): ok([g["opening"] for g in x] == json.load(open(c))[:11], "not every opening once, in order")
+            a = G[0][0] + G[0][1]; ok(len({_moves(g) for g in a}) == 22, "a game twice")
+            ok({g["result_white"] for g in a} == {0.0, 0.5, 1.0}, "wins of both sides and draws expected")
+            for g in a:                                                 # the recorded result: by the rules, or the side whose score ended the game
+                b = chess.Board()
+                for u in g["opening"]: b.push_uci(u)
+                ok(b.fen() == g["plies"][0][0] and g["mode"] == ["nodes", 400], "start position / mode")
+                for x in g["plies"]: b.push_uci(x[2])
+                if g["adj"] is None: ok(b.is_game_over(claim_draw=True) and g["result_white"] == (0.5 if not b.is_checkmate() else float(b.turn == chess.BLACK)), f"result {g['result_white']}")
+                elif g["adj"] == "win": ok(g["result_white"] == float(g["plies"][-1][1] > 0), f"result {g['result_white']}, last score {g['plies'][-1][1]}")
+                else: ok(g["adj"] in ("draw", "len") and g["result_white"] == 0.5, f"{g['adj']}: {g['result_white']}")
+            # what the option is for: a pair of match.py is one game twice, and extract.py says so
+            p = os.path.join(td, "pairs.jsonl")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "..", "tests", "match.py"), ENG[0], ENG[0], "--nosprt", "--games", "4", "--nodes", "400", "--workers", "1", "--seed", str(seed),
+                                "--book", "random", "--save-games", p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+            g = _read_games(p); ok(r.returncode == 0 and "WARNING" in r.stdout and len(g) == 4, r.stdout[-400:])
+            ok(_moves(g[0]) == _moves(g[1]) and _moves(g[2]) == _moves(g[3]) and _moves(g[0]) != _moves(g[2]), "the two games of a pair differ: --nodes is not deterministic")
+            ok("2 of 4 games repeat" in run_extract(os.path.join(td, "p.npz"), [p]), "extract.py does not report the pairs")
+            one = os.path.join(td, "1", f"sp_{seed}.jsonl"); ok("repeat another" not in run_extract(os.path.join(td, "o.npz"), [one]), "a report without a repetition")
+            for bad, msg in ((["--nodes", "400", "--tc", "1+0.01"], "exclude"), (["--nodes", "400", "--movetime", "50"], "exclude"), (["--nodes", "400", "--book", "auto"], "--book random"),
+                             (["--nodes", "0"], "at least 1"), (["--nodes", "400"], "higher --seed0")):
+                n = os.path.getsize(one); r = gen(os.path.join(td, "1"), "--rounds", "1", *bad)
+                ok(r.returncode != 0 and msg in r.stdout and "Traceback" not in r.stdout and os.path.getsize(one) == n, f"{bad}: {r.stdout[-300:]}")
+            import gzip, shutil
+            z = os.path.join(td, "z"); os.mkdir(z); shutil.copyfileobj(open(one, "rb"), gzip.open(os.path.join(z, f"sp_{seed + 1}.jsonl.gz"), "wb"))
+            r = gen(z, "--rounds", "2", "--nodes", "400"); ok(r.returncode != 0 and "higher --seed0" in r.stdout and len(os.listdir(z)) == 1, "a packed file of a later round: " + r.stdout[-300:])
+            for bad, msg in (([ENG[0], ENG[0]], "--save-games"), ([ENG[0], ENG[0], "--optB", "Hash=8", "--save-games", p], "same engine")):
+                r = subprocess.run([sys.executable, os.path.join(HERE, "..", "tests", "match.py"), *bad, "--single"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+                ok(r.returncode != 0 and msg in r.stdout, f"--single {bad[2:]}: {r.stdout[-300:]}")
+    finally:
+        for c, h in zip(cache, had):
+            if not h and os.path.exists(c): os.remove(c)
 
 
 # ================================================================================================== R: resolve

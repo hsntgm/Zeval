@@ -149,6 +149,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `gen_data.py --nodes N`: self-play with fixed nodes per move. It uses the new `tests/match.py --single`, one game per opening: with fixed nodes the two
+  games of a pair are the same game (20 of 20 pairs at 25,000 nodes). It takes only random openings, because rounds that draw from a book repeat them
+  (250 rounds of 2000 games from `noob_3moves`: 71 % of the openings), and it refuses a round whose file exists.
+- `match.py` warns when it saves such pairs, and `extract.py` counts the games that repeat another one. The sets do not change. `micro_tests.py`: D1 and
+  X12 are new.
 - Labels: a decimal in any field was read as the label. `sf11=0.0` (a score) became a win for Black, `c1 0.23; c2 1.0;` became 0.23. Only fields
   that hold a result count now; `c2 1;` and `| 35 | 0` are read, several different bare decimals are no label.
 - Broken positions: a line with two kings ended `extract.py` with a traceback; pawns on rank 1 or 8, castling rights without a rook, Chess960 castling

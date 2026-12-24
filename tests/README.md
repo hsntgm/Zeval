@@ -152,7 +152,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 
 | Script | Purpose |
 |---|---|
-| `match.py` | Self-play match between two builds: paired openings, pentanomial SPRT, optional game recording; clocks `--tc 10+0.1` or repeating `--tc 40/10`. |
+| `match.py` | Self-play match between two builds: paired openings, pentanomial SPRT, optional game recording; clocks `--tc 10+0.1` or repeating `--tc 40/10`. `--single`: every opening once, training data of one engine. |
 | `sprt.py` | SPRT and Elo arithmetic used by `match.py`; `--selftest` checks the error rates. |
 | `cand_matrix.py` | Every candidate build against the default on several opening seeds, with a pooled summary and LOS. |
 | `t_epd.py` | *report* Solve rate on an EPD suite (`bm` / `am`), for one build or an A/B comparison. |

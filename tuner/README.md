@@ -31,7 +31,7 @@ Check the tools on a new checkout and after every change of the evaluation or th
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "48 of 48 passed", 4 minutes
+python3 tuner/micro_tests.py          # "50 of 50 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -51,6 +51,15 @@ python3 tuner/gen_data.py --engine dist/zeval --rounds 10 --games 2000 --movetim
 
 One file `tuner/data/sp_<seed>.jsonl` per round; `--workers` = physical cores. After Ctrl-C go on with a higher `--seed0`. Games are adjudicated
 by the engine's own score; `--no-draw-adj` or `--no-adj` avoids labels that come from it.
+
+With a fixed number of nodes per move the data does not depend on the speed or the load of the machine:
+
+```sh
+python3 tuner/gen_data.py --engine dist/zeval --nodes 25000 --no-draw-adj --rounds 10 --games 2000 --workers 8 --seed0 40001
+```
+
+The same start position then gives the same game again. So `--nodes` plays every opening once instead of with both colours, takes only random openings (a
+book repeats them from round to round) and refuses a round whose file exists: go on with a higher `--seed0`. A game takes about 8 KB.
 
 **B. Positions from the engine's own search.** Some positions of each game are searched, the PV is played out, and its quiet end gets the game
 result as label:
@@ -87,6 +96,7 @@ python3 tuner/extract.py tuner/data/d.npz tuner/data/sp_*.jsonl tuner/data/own.e
 - Files with different settings: `--sources LIST.csv`, lines `path,stm_wdl(0/1),limit`.
 - The line `stats` counts what was dropped: `bad` = no label, `bad_fen` = a broken position (Chess960 castling letters too). Above 1 % of a file it is a
   `WARNING`, with an example line for each reason.
+- `N of M games repeat another game`: the same start and moves, as in both games of a pair of `tests/match.py --nodes`. Such games add nothing.
 - Without `game=` every line of a position file counts as its own game, and positions of one game can end up in training and validation.
 
 ### 3. Tune
