@@ -455,12 +455,12 @@ python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
 
 For the piece pairs: `-DEV_PAIRS=0`, `pairs`, `tools/gen_pairs.py tuner/weights/pairs.f64 1` (about 3 minutes, 2 GB).
 
-**Data** (`tuner/data/`; source: `CREDITS.md`). Format: `FEN [label] game=NAME result=R set=val`, see `labelled.py`.
+**Data** (`tuner/data/`; source: `THIRD_PARTY_NOTICES.md`). Format: `FEN [label] game=NAME result=R set=val`, see `labelled.py`.
 
-| File | Positions | SHA-256 |
-|---|---|---|
-| `tables_main.epd.gz` | 1,400,000 | `4c6cdbfdd86f0601109857a1ae5a76d4ee3b040b7d2ffbbb459a4832f89b42b5` |
-| `tables_test.epd.gz` | 154,629 | `c48b3624916e8112fc831dff17d86a0d37e24c5a7934eb96aaf0d6f76936cddc` |
+| File | Positions | Used by the fit of | SHA-256 |
+|---|---|---|---|
+| `tables_main.epd.gz` | 1,400,000 | `kzone_pf`, `pairs_pf` | `4c6cdbfdd86f0601109857a1ae5a76d4ee3b040b7d2ffbbb459a4832f89b42b5` |
+| `tables_test.epd.gz` | 154,629 | `pairs_pf` | `c48b3624916e8112fc831dff17d86a0d37e24c5a7934eb96aaf0d6f76936cddc` |
 
 **Shipped tables**
 
