@@ -71,7 +71,7 @@ _E = None
 def _start(engine):
     global _E
     from match import Eng
-    _E = Eng(engine, "Hash=16;Threads=1")
+    _E = Eng(engine, "Hash=4;Threads=1")
 
 
 def _search(a):

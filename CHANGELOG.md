@@ -155,6 +155,16 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `resolve.py`: another choice of the end position. The line after the PV was played out with captures only: it did not see promotions, checks and
+  mate, and a PV that ended in check cost the position. Now the quiescence search has queen promotions, evasions and mate and uses the evaluation of the
+  engine; the end whose evaluation is nearer to the search score is kept, and one that stays far from it (`--max-gap` 0.1) is left out. 300,000 positions
+  of a quiet set at depth 8: 279,857 are kept instead of 247,940, about 420 searches per second instead of 194 (two cores). Tunes on both sets: the new one has the
+  lower loss on held-out positions (-0.4 % on the new ends; no difference on the old ones and on self-play games); −0.8 ± 9.4 Elo against each other (3340
+  games, 8000 nodes). At depth 12: 90 % kept instead of 79 %, 12 % faster.
+  `--qsearch` and `--keep-noisy` of `extract.py` use the same quiescence search.
+- `resolve.py`: a run that was killed could leave lines of an unfinished game or half a line, and the next run added to them; they are removed now. A
+  missing output with a `.done` file stops the run instead of leaving out the finished games. An engine that stops is started again. `--hash` is 4
+  instead of 16 (cleared before every search). An output of the old rules is not continued. `micro_tests.py`: R4, R5 and R6 are new.
 - `fit_tables.py both`: fits `pairs_pf` and `kzone_pf` together; where a piece stands to a king is in both. `fit_tables.py mix` goes a part of the way
   from the present tables to a fit. A new fit at `--pct 70`, as for a table that was not there before, is weaker than the present values and predicts
   worse (+2.11 % loss); half of the way with both tables is better on held-out labels and results (-0.72 %, -0.10 %), `pairs` alone is not. The fits of a

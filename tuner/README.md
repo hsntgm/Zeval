@@ -32,7 +32,7 @@ Check the tools on a new checkout and after every change of the evaluation or th
 
 ```sh
 python3 tuner/check_eval.py           # must say "0 mismatches": the model in Python equals the engine
-python3 tuner/micro_tests.py          # "52 of 52 passed", 4 minutes
+python3 tuner/micro_tests.py          # "55 of 55 passed", 4 minutes
 python3 tuner/selftest.py --build     # "SELFTEST PASSED", 2 minutes; --build needs Linux, nasm and ld
 ```
 
@@ -109,9 +109,18 @@ python3 tuner/gen_data.py --engine dist/zeval --tc 2+0.02 --book auto --no-draw-
 python3 tuner/resolve.py --engine dist/zeval tuner/data/own --out tuner/data/own.epd --depth 12 --per-game 10 --workers 8
 ```
 
-`resolve.py` does about 6 positions per second and worker. Started again with the same arguments it goes on where it stopped. The engine must
-be built from this source: the end of an exchange is played out with the tables of `src/eval.asm`. With `--epd` it takes labelled positions that are not quiet:
-one search per line, the label stays.
+The label belongs to the searched position, and the score of the search is the static evaluation at the end of the PV. So this end stands for the
+position in the tune, as long as its evaluation and the score agree:
+
+- The PV stops where the quiescence search of the engine begins. `resolve.py` plays captures, queen promotions and evasions on from there with the static
+  evaluation of the engine, and keeps the one of the two ends whose evaluation is nearer to the score.
+- `--max-gap` (0.1): an end whose expected result (0 to 1, with `K_TUNE`) is farther from that of the score is left out. The line `done:` counts them.
+- The search must be that of the engine to be tuned. The PV of a stronger engine ends where this engine would not go: on 11,149 positions the loss at the end
+  of such a PV was 4 to 9 % higher, and 13 to 24 % of the ends were farther than 0.1 from the engine's own score (own PV: 2 to 4 %).
+- With `--epd` it takes labelled positions that are not quiet: one search per line, the label stays.
+
+Started again with the same arguments it goes on where it stopped; `--workers` may change. The engine must be built from this source, because `extract.py`
+takes the evaluation from `src/eval.asm`. An output of another version of the rules is not continued.
 
 **C. Position files**, plain or `.gz`, one position per line. The label is White's expected score; `--stm-wdl` if it is that of the side to move.
 
@@ -124,7 +133,7 @@ FEN c1 0.23; c2 1.0;       also c9, c0, result=, wdl=, pgn=
 
 A number in another field (`ce`, `sf11=`, `c1`) is a score, not a label. `pgn=` files usually have the result of the side to move: `--stm-wdl`.
 
-The positions must be quiet. If they are not: `--qsearch --filter-in-check`.
+The positions must be quiet. If they are not: `resolve.py --epd` (above), or without a search `--qsearch --filter-in-check`.
 
 ### 2. Extract
 

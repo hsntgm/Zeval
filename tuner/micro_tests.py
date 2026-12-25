@@ -502,7 +502,10 @@ def _():
 
 @test("X6", "extract --qsearch: the resolved position passes the filters too (not in check, enough pieces, game not over)")
 def _():
-    rnd = random.Random(12); lines = []; want = []
+    lines = [f + " [0.5]" for f in ("r5k1/5ppp/8/8/2p5/8/5PPP/R5K1 b - -", "6k1/8/8/8/3n4/8/3R1PP1/6K1 w - -", "r5k1/5ppp/8/8/8/2p5/5PPP/R5K1 b - -")]    # end in mate or with five pieces
+    rnd = random.Random(12); want = []
+    for l in lines:
+        q = extract.qsearch_leaf(chess.Board(l.split(" [")[0] + " 0 1")); ok(not any(q.legal_moves) or len(q.piece_map()) < 6, f"the fixture must end in mate or with few pieces: {l} {q.fen()}")
     while len(lines) < 400:
         b = chess.Board()
         for _ in range(rnd.randint(10, 100)):
@@ -512,7 +515,7 @@ def _():
         if b.is_check() or b.is_game_over() or len(b.piece_map()) < 6 or model.fen_features(b.fen()).special: continue
         lines.append(fen4(b.fen()) + " [0.5]"); q = extract.qsearch_leaf(chess.Board(fen4(b.fen()) + " 0 1"))
         if not q.is_check() and len(q.piece_map()) >= 6 and any(q.legal_moves) and not model.fen_features(q.fen()).special: want.append(fen4(q.fen()))
-    ok(len(want) < len(lines) - 5, "the fixture must hold leaves in check")
+    ok(len(want) <= len(lines) - 3, "the fixture must hold leaves that cannot be used")
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "q.epd"); open(p, "w").write("\n".join(lines) + "\n"); out = os.path.join(td, "q.npz")
         run_extract(out, [p], "--qsearch", "--filter-in-check")
@@ -1122,6 +1125,11 @@ def _():
         z = os.path.join(td, "z"); os.mkdir(z); gzip.open(os.path.join(z, "g.jsonl.gz"), "wt").write(open(p).read())
         rz = subprocess.run([z if x == p else os.path.join(td, "z.epd") if x == out else x for x in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
         ok(rz.returncode == 0 and open(os.path.join(td, "z.epd.info")).read().count("\n") == len(inf), f"a folder with a .jsonl.gz: {rz.stdout.decode()[-300:]}")
+        want = [sorted(open(out + x).read().splitlines()) for x in ("", ".info", ".done")]                    # as after a kill: half a line in every file, the last game not in .done
+        d = open(out + ".done").read().splitlines(True); open(out + ".done", "w").write("".join(d[:-1]) + d[-1][:-2])
+        for x in ("", ".info"): open(out + x, "a").write(open(out + x).readline()[:30])
+        r5 = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300); ok(r5.returncode == 0 and "1 games already done" in r5.stdout.decode(), r5.stdout.decode()[-300:])
+        ok([sorted(open(out + x).read().splitlines()) for x in ("", ".info", ".done")] == want, "another output after a run that was cut off")
         r3 = subprocess.run(cmd[:-5] + ["--per-game", "3", "--workers", "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
         ok(r3.returncode != 0 and "other arguments" in r3.stdout.decode(), "a resume with other arguments must stop with a message")
         out2 = os.path.join(td, "q.epd")
@@ -1131,11 +1139,74 @@ def _():
         ok(len(q) == len(qe) > 0, "quiescence run: no positions")
         for l, t in zip(qe, q):
             b = chess.Board(" ".join(l.split()[:6])); f0 = b.fen()
-            ok(extract.qsearch_leaf(b).fen() == f0, f"a resolved position is not quiet for the quiescence search: {f0}")
             ok(int(t[5]) >= 0 and t[6] == f0, f"side file: quiescence plies / end FEN {t[5:]} vs {f0}")
+            m = model.int_eval(f0, model.load_tables()); w = 1 if b.turn else -1
+            ok(not b.is_check() and any(b.legal_moves) and (m is None or int(t[7]) == w * m), f"in check, at the end of the game or another evaluation than the source: {f0} {t[7]} {m}")
+            p = [1 / (1 + 10 ** (-model.K_TUNE * int(x) / 400 / np.log(10))) for x in (t[4], t[7])]; ok(abs(p[0] - p[1]) <= 0.1 + 1e-9, f"evaluation {t[7]} far from the search score {t[4]}: {f0}")
         npz = os.path.join(td, "q.npz"); run_extract(npz, [out2])
         d = tune.load(npz)
         ok(d.n > 0 and len(np.unique(d.grp)) == len({t[1] for t in q}), f"groups {len(np.unique(d.grp))} != games {len({t[1] for t in q})} (game= tag)")
+
+
+@test("R4", "quiescence leaf: sees mate, promotions and evasions; no underpromotion; the board keeps its history")
+def _():
+    leaf = lambda f, *a: extract.qsearch_leaf(chess.Board(f), *a)
+    b = leaf("6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1"); ok(b.fen().startswith("6k1/5ppp/8/8/8/8/r4PPP/1R4K1"), f"no capture, no promotion: must stay: {b.fen()}")
+    b = leaf("6k1/5ppp/8/8/8/8/1q3PPP/1R4K1 w - - 0 1"); ok("q" not in b.fen().split()[0] or b.is_checkmate(), f"hanging queen: {b.fen()}")
+    b = leaf("7k/P7/8/8/8/8/6pp/7K w - - 0 1"); ok("Q" in b.fen().split()[0] or b.move_stack, f"promotion not seen: {b.fen()}")
+    b = leaf("8/P5k1/8/8/8/8/6K1/8 w - - 0 1"); ok(b.fen().split()[0].startswith("Q7"), f"promotion not seen: {b.fen()}")
+    b = leaf("r5k1/5ppp/8/8/2p5/8/5PPP/R5K1 b - - 0 1"); ok(b.is_checkmate() and len(b.move_stack) == 1, f"the capture that mates: {b.fen()}")
+    b = leaf("r5k1/5ppp/8/8/8/8/R4PPP/3r2K1 w - - 0 1"); ok(b.is_checkmate() and not b.move_stack, f"mate at the start: {b.fen()}")
+    b = leaf("2r3k1/5ppp/8/8/8/2p5/5PPP/2R3K1 w - - 0 1"); ok(not b.move_stack, f"Rxc3 Rxc3 loses the rook, and then the back rank: {b.fen()}")
+    f = "3r2k1/5ppp/8/8/8/2p5/3R1PPP/6K1 b - - 0 1"; b = leaf(f); ok([m.uci() for m in b.move_stack][:1] in (["d8d2"], ["c3d2"]), f"{[m.uci() for m in b.move_stack]}")
+    b = leaf("4k3/8/8/8/8/8/4q3/4K3 w - - 0 1"); ok(b.fen().startswith("4k3/8/8/8/8/8/4K3/8 b") and b.is_check() is False, f"the evasion that takes the queen: {b.fen()}")
+    b = leaf("4k3/8/8/8/7b/8/8/4K3 w - - 0 1"); ok(len(b.move_stack) == 1 and not b.is_check(), f"a quiet evasion must be played: {b.fen()}")
+    rnd = random.Random(6); n = 0                                                          # against a plain search without a window
+    def plain(b, ply, ev):
+        c = b.is_check(); best = -30000 + ply if c else ev(b)
+        if ply >= 4: return ev(b) if c else best
+        for m in (list(b.legal_moves) if c else [m for m in b.legal_moves if (b.is_capture(m) and m.promotion in (None, 5)) or m.promotion == 5]):
+            b.push(m); best = max(best, -plain(b, ply + 1, ev)); b.pop()
+        return best
+    old = extract.QS_PLIES; extract.QS_PLIES = 4; mat = lambda b: sum({1: 100, 2: 310, 3: 330, 4: 510, 5: 950, 6: 0}[p.piece_type] * (1 if p.color == b.turn else -1) for p in b.piece_map().values())
+    try:
+        while n < 150:
+            b = chess.Board()
+            for _ in range(rnd.randint(8, 110)):
+                l = list(b.legal_moves)
+                if not l: break
+                b.push(rnd.choice(l))
+            if b.is_game_over(): continue
+            n += 1; pv = []; a, w = extract._qs(b, -1 << 20, 1 << 20, 0, pv, mat), plain(b, 0, mat); ok(a == w, f"value {a}, plain search {w}: {b.fen()}")
+            f0, d = b.fen(), len(b.move_stack); x = extract.qsearch_leaf(b.copy(), mat); v = -30000 + len(x.move_stack) - d if x.is_checkmate() else mat(x)
+            ok(b.fen() == f0 and v * (1 if x.turn == b.turn else -1) == a, f"the end of the line is not worth the value: {f0}")
+    finally: extract.QS_PLIES = old
+
+
+@test("R5", "resolve: going on after a killed run removes the lines of unfinished games; a missing output stops")
+def _():
+    F = "8/8/8/8/8/2k5/8/K6R w - - 0 1"; L = [(f"{F} [1.0] game=a:{i}\n", f"a\t{i}\t0\t3\t10\t0\t{F}\t12\n") for i in (1, 1, 2, 3)]
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "o.epd"); rd = lambda x: open(x).read()
+        def put(a, b): open(p, "w").write(a); open(p + ".info", "w").write(b)
+        A, B = "".join(x for x, _ in L), "".join(y for _, y in L)
+        put(A, B); ok(resolve.mend(p, {("a", 1), ("a", 2), ("a", 3)}) == 0 and rd(p) == A and rd(p + ".info") == B, "a whole output was changed")
+        put(A, B); ok(resolve.mend(p, {("a", 1), ("a", 2)}) == 1 and rd(p) == "".join(x for x, _ in L[:3]) and rd(p + ".info") == "".join(y for _, y in L[:3]), "a game without .done")
+        put(A + L[0][0][:20], B); ok(resolve.mend(p, {("a", 1), ("a", 2), ("a", 3)}) == 1 and rd(p) == A, "half a line")
+        put(A, B[:-5]); ok(resolve.mend(p, {("a", 1), ("a", 2)}) == 1 and rd(p).count("\n") == rd(p + ".info").count("\n") == 3, "half a line of .info")
+        ok(sorted(os.listdir(td)) == ["o.epd", "o.epd.info"], str(os.listdir(td))); os.remove(p)
+        try: resolve.mend(p, {("a", 1)}); ok(False, "a missing output was accepted")
+        except SystemExit as e: ok("lost" in str(e), str(e))
+
+
+@test("R6", "resolve (engine): a stopped engine is started again and the game is done again; two failures leave the game for the next run")
+def _():
+    resolve._init(dict(engine=ENG[0], hash=1, depth=3, per_game=1, seed=1, max_cp=2000, evalcfg=1, max_gap=1.0, k=model.K_TUNE)); real = resolve.work; job = ("a", 1, (chess.STARTING_FEN, 0.5, ""))
+    try:
+        want = resolve.work_safe(job); ok(len(want[2]) == 1, str(want)); resolve._eng.p.kill(); resolve._eng.p.wait(); ok(resolve.work_safe(job) == want, "not the same after a restart")
+        def broken(j): raise RuntimeError("engine died")
+        resolve.work = broken; ok(resolve.work_safe(job)[2] is None, "a second failure must leave the game out")
+    finally: resolve.work = real; resolve._eng.quit()
 
 
 # ================================================================================================== main

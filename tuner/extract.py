@@ -175,6 +175,7 @@ def _tabs():
 
 
 _PV = {1: 100, 2: 300, 3: 300, 4: 500, 5: 900, 6: 0}
+RANK_2, RANK_7 = 0xFF << 8, 0xFF << 48
 
 
 def board_eval_stm(board):
@@ -186,45 +187,50 @@ def board_eval_stm(board):
     return e
 
 
-def _qs(board, alpha, beta, ply, pv):
-    """captures-only alpha-beta with stand pat and MVV-LVA ordering; pv = list of the best line (filled)"""
-    stand = board_eval_stm(board)
-    if stand >= beta or ply >= 40:
-        return stand
-    if stand > alpha:
-        alpha = stand
-    moves = list(board.generate_legal_captures())
-    if not moves:
-        return alpha
-    def mvv(m):
-        victim = _PV[1] if board.is_en_passant(m) else _PV[board.piece_at(m.to_square).piece_type]
-        return (victim << 16) - _PV[board.piece_at(m.from_square).piece_type]
-    moves.sort(key=mvv, reverse=True)
-    best = alpha
+QS_PLIES = 16                   # captures, promotions and evasions after the start position
+_MATED = 30000
+
+
+def _qs(board, alpha, beta, ply, pv, evaluate):
+    """quiescence with stand pat: captures and queen promotions, in check every evasion (no stand pat; no evasion = mate); pv = the best line (filled)"""
+    check = board.is_check()
+    best = -_MATED + ply if check else evaluate(board)
+    if ply >= QS_PLIES: return evaluate(board) if check else best
+    if best >= beta: return best
+    alpha = max(alpha, best)
+    if check:
+        moves = list(board.legal_moves)
+    else:
+        moves = [m for m in board.generate_legal_captures() if m.promotion in (None, 5)]
+        moves += [m for m in board.generate_legal_moves(board.pawns & board.occupied_co[board.turn] & (RANK_7 if board.turn else RANK_2)) if m.promotion == 5 and not board.is_capture(m)]
+
+    def gain(m):
+        victim = _PV[1] if board.is_en_passant(m) else _PV.get(board.piece_type_at(m.to_square), 0)
+        return ((victim + (800 if m.promotion else 0)) << 16) - _PV[board.piece_type_at(m.from_square)]
+    moves.sort(key=gain, reverse=True)
     for m in moves:
         board.push(m); child = []
-        sc = -_qs(board, -beta, -alpha, ply + 1, child)
+        sc = -_qs(board, -beta, -alpha, ply + 1, child, evaluate)
         board.pop()
         if sc > best:
             best = sc
-            if sc > alpha:
-                alpha = sc; pv[:] = [m] + child
-                if sc >= beta:
-                    break
+            if sc > alpha or check: pv[:] = [m] + child
+            alpha = max(alpha, sc)
+            if sc >= beta: break
     return best
 
 
-def qsearch_leaf(board):
-    """the position at the end of the quiescence PV (used by --qsearch and --keep-noisy)"""
+def qsearch_leaf(board, evaluate=board_eval_stm):
+    """the position at the end of the quiescence PV, the board is moved there.  evaluate(board) = static eval, view of the side to move"""
     pv = []
-    _qs(board, -1 << 20, 1 << 20, 0, pv)
+    _qs(board, -1 << 20, 1 << 20, 0, pv, evaluate)
     for m in pv:
         board.push(m)
     return board
 
 
 def usable_leaf(board, min_pieces):
-    """the end of a quiescence PV is a new position: the last capture may give check, end the game or leave too few pieces"""
+    """the end of a quiescence PV is a new position: the last move may end the game or leave too few pieces"""
     return not board.is_check() and len(board.piece_map()) >= min_pieces and any(board.legal_moves)
 
 
@@ -527,7 +533,7 @@ def main():
     ap.add_argument("--compress", action="store_true")
     ap.add_argument("--cache-dir", default="", help="position files: keep the features of every chunk of 20000 lines in this directory (keyed by the lines, the "
                     "options and the code), so that an interrupted run resumes")
-    ap.add_argument("--qsearch", action="store_true", help="for data that is not quiet: play out the captures-only quiescence PV of every position (slow, python-chess)")
+    ap.add_argument("--qsearch", action="store_true", help="for data that is not quiet: play out the quiescence PV of every position (slow, python-chess)")
     ap.add_argument("--keep-noisy", action="store_true", help="game data: keep the positions where a capture or a check was played and play out their quiescence PV instead")
     ap.add_argument("--filter-in-check", action="store_true", help="position files: drop positions in check")
     ap.add_argument("--pawns", action="store_true", help="also store the pawn bitboards (wpawn / bpawn) and the source of each position for tuner/pp_report.py")
