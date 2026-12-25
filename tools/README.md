@@ -164,7 +164,7 @@ Run it only when the magic scheme or the record layout changes, or to check the 
 ### gen_pairs.py
 
 ```sh
-python3 tools/gen_pairs.py tuner/weights/pairs.f64 1 --pct 70 --write src/eval.asm
+python3 tools/gen_pairs.py tuner/weights/pairs.f64 1 --pct 100 --write src/eval.asm
 ```
 
 Replaces the block between `;;PAIRS-BEGIN` and `;;PAIRS-END` in `src/eval.asm` (`pairs_pf`) with fitted weights (float64),
@@ -174,7 +174,7 @@ The command above writes the shipped table. Without `--write` the block is print
 ### gen_kzone.py
 
 ```sh
-python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
+python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 100 --write src/eval.asm
 ```
 
 Replaces the block between `;;KZONE-BEGIN` and `;;KZONE-END` in `src/eval.asm` (`kzone_pf`) with fitted weights (float64,

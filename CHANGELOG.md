@@ -103,6 +103,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
+- `pairs_pf` and `kzone_pf` (E43): a new fit of both tables together, half of the way from the tables before (`tuner/fit_tables.py both` and `mix`);
+  both hold where a piece stands to a king, and until now each had been fitted alone. Against the tables before: +10.4 ± 8.3 Elo at 10+0.1 (a match
+  of 2000 games) and +9.7 ± 8.4 at 15,000 nodes per move (4000 games). The golden references and the instruction count are
+  recorded again: the 60 positions at depth 8 take 1,196,216 nodes instead of 1,206,491. `tuner/weights/` holds the new values, for `--pct 100`.
+  Tuning data extracted before has to be extracted again.
 - `EV_KZONE` (on by default; ablation `X54_NOKZONE`): king-zone piece values. Every piece gets a value by its type, its square and the
   zone of each king (12 zones), kept in `mgsc` / `egsc` by `domove`. Table `kzone_pf`, written by the new `tools/gen_kzone.py`. 10+0.1:
   SPRT [0, 4] H1 with +19.7 ± 9.5 in 1552 games, a second run +15.7 ± 11.3 in 1310, together +17.9 ± 7.3. The golden positions at depth
@@ -199,7 +204,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `cand_report.py`: `closed:mix` (was `closed:eth`), `over` is part of the default list. `pairs_report.py` splits by the `game=` tag. `gen_data.py` stops
   when `tests/match.py` fails.
 - `tuner/README.md` and the headers of the scripts are rewritten. `micro_tests.py`: M5, X9, A2 and C2 are new.
-- New `tuner/fit_tables.py` (with `fit_tables.c`): fits the table of `EV_KZONE` or `EV_PAIRS`; it reproduces `kzone_pf`. `--selftest` also in
+- New `tuner/fit_tables.py` (with `fit_tables.c`): fits the table of `EV_KZONE` or `EV_PAIRS`; it reproduced the first `kzone_pf`. `--selftest` also in
   `tools/ci_invariants.sh --full`. `tuner/weights/` holds the unrounded weights of both tables.
 - New `tuner/engine_report.py`: compares the static evaluation of builds on labelled positions.
 - `check_eval.py --asm` reads the piece-pair and king-zone tables of that file too, not only the tuned tables.

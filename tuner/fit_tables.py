@@ -125,6 +125,8 @@ def selftest():
             f = os.path.join(tmp, p + ".f64"); write(p, present(p), f); same = np.array_equal(read(p, f), present(p))
             o = subprocess.run([sys.executable, os.path.join(HERE, "..", "tools", gen[0]), f, *gen[1:], "--pct", "100"], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
             print(f"{'PASS' if same and o in src else 'FAIL'} {p}: the present table through the weight file and tools/{gen[0]}"); ok = ok and same and o in src
+    for p, x in (("pairs", read("pairs", os.path.join(HERE, "weights", "pairs.f64"))), ("kzone", read("kzone", os.path.join(HERE, "weights", "kzone.f64")))):
+        same = np.array_equal(np.rint(x), present(p)); print(f"{'PASS' if same else 'FAIL'} {p}: tuner/weights/{p}.f64, rounded, is the table of src/eval.asm"); ok = ok and same
     print("fit_tables selftest", "PASSED" if ok else "FAILED"); sys.exit(0 if ok else 1)
 
 

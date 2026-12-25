@@ -14,9 +14,9 @@ and license.
 
 **Derived data in the engine:** the piece-pair table `pairs_pf` and the king-zone table `kzone_pf` of `src/eval.asm` (`EV_PAIRS`,
 `EV_KZONE`, part of the release binaries; unrounded in `tuner/weights/`) are fitted to the position corpus of WhiteBox (GPLv3), whose
-reference values are the static evaluations of Stockfish 19 (GPLv3). The present `kzone_pf` was fitted with this repository's own
-`tuner/fit_tables.py`; the present `pairs_pf` is older than that script and was fitted with the program of WhiteBox. New fits of
-either table use `tuner/fit_tables.py`. The tables carry only the fitted numbers, and no code of either project is in the repository.
+reference values are the static evaluations of Stockfish 19 (GPLv3). Both are the mean of the tables before and a fit of the two together
+with this repository's own `tuner/fit_tables.py`; the `pairs_pf` before was fitted with the program of WhiteBox, the `kzone_pf` before
+with `tuner/fit_tables.py`. The tables carry only the fitted numbers, and no code of either project is in the repository.
 Both are under the same license as this engine (`CREDITS.md`).
 
 Derived files: `tactics/suites/*.jsonl` are the suites above in a cleaned form, and `tactics/reference/*.jsonl` record results on

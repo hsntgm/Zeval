@@ -258,18 +258,15 @@ python3 tuner/fit_init.py    --engine dist/zeval --data a.epd b.epd --out init.j
 
 `pairs_pf` gives every pair of pieces (not pawn-pawn) a value by types, colours and relative position; `kzone_pf` every piece a value by type,
 square and the zone of each king. Each has about 18,000 values, too many for game results: the labels are expected scores from a search or an
-evaluation. `fit_tables.py` needs a C compiler and an engine without the table:
+evaluation. `tuner/weights/` holds the unrounded values of the shipped tables:
 
 ```sh
-NASMFLAGS="-DEV_KZONE=0" sh build/build.sh && cp dist/zeval zeval_nokz && sh build/build.sh
-python3 tuner/fit_tables.py kzone --engine ./zeval_nokz --data tuner/data/tables_main.epd.gz --test tuner/data/tables_test.epd.gz --out tuner/weights/kzone.f64
-python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
+python3 tools/gen_pairs.py tuner/weights/pairs.f64 1 --pct 100 --write src/eval.asm
+python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 100 --write src/eval.asm
 ```
 
-For the pairs: `-DEV_PAIRS=0`, `pairs`, `python3 tools/gen_pairs.py tuner/weights/pairs.f64 1 --pct 70 --write src/eval.asm`. `--pct` is the strength
-of the table; `tuner/weights/` holds the unrounded values of both shipped tables, so the strength can change without a fit.
-
-**A new fit of the tables.** Both hold where a piece stands to a king, so they are fitted together (3 minutes, 1.6 GB):
+**A new fit.** `fit_tables.py` needs a C compiler and an engine without the tables. Both tables hold where a piece stands to a king, so they are
+fitted together (3 minutes, 1.6 GB):
 
 ```sh
 mkdir fit half; NASMFLAGS="-DEV_PAIRS=0 -DEV_KZONE=0" sh build/build.sh && cp dist/zeval zeval_notables && sh build/build.sh
@@ -278,24 +275,22 @@ python3 tuner/fit_tables.py mix fit --step 50 --out half
 python3 tools/gen_pairs.py half/pairs.f64 1 --pct 100 --write src/eval.asm && python3 tools/gen_kzone.py half/kzone.f64 --pct 100 --write src/eval.asm
 ```
 
-`mix` goes a part of the way from the present tables to the fit. `--pct 70` is for a table that was not there before: the other terms are tuned next
-to the present values, and a new fit at 70 % is weaker than these. Change of the loss from the present tables (`engine_report.py`):
+`mix` goes a part of the way from the tables of `src/eval.asm` to the fit: the other terms are tuned next to the present values. When the tables become
+the default, copy the two files of `half` to `tuner/weights/`. The shipped tables are this at 50 % from the tables before them. Those were two fits
+at 70 %, `kzone_pf` on top of an older `pairs_pf`. Change of the loss from the tables before (`engine_report.py`):
 
 | | labels of `tables_test` | results of `tables_test` | results of 339,486 other positions |
 |---|---|---|---|
-| both, `--pct 70` | +2.11 % | +0.54 % | -0.08 % |
+| both, `--pct 70` without `mix` | +2.11 % | +0.54 % | -0.08 % |
 | both, `--step 25` | -0.39 % | -0.04 % | -0.23 % |
-| both, `--step 50` | -0.72 % | -0.10 % | -0.40 % |
+| **both, `--step 50`** | -0.72 % | -0.10 % | -0.40 % |
 | both, `--step 75` | -0.75 % | -0.06 % | -0.49 % |
 | both, all the way | -0.63 % | -0.01 % | -0.59 % |
 | `pairs` alone, all the way | +0.09 % | +0.24 % | -0.18 % |
 
-| | `kzone_pf` | `pairs_pf` |
-|---|---|---|
-| Shipped | the commands above on the E34 tables, 70 % | an earlier fit on the E25 tables, 70 %; this script gives a similar table, not the same |
-| Loss: training, validation, test | 0.033163, 0.032391, 0.035377 | |
-| Tried without gain | `--l2` 1e-9 and 3e-9, 20 and 32 zones | |
-| Tests | `tests/t_kzone.py` | `tests/t_pairs.py` |
+A single table: `fit_tables.py kzone` or `pairs` with an engine without that table. For a table that the evaluation did not have before there is nothing to
+mix; `kzone_pf` was first used at `--pct 70` (+22.7 Elo at 15,000 nodes, +15.1 at 100 %). Tried without gain for it: `--l2` 1e-9 and 3e-9, 20 and 32
+zones. Tests: `tests/t_pairs.py`, `tests/t_kzone.py`.
 
 Data, source in `THIRD_PARTY_NOTICES.md`, format in `labelled.py`: `tables_main.epd.gz` 1,400,000 positions, SHA-256
 `4c6cdbfdd86f0601109857a1ae5a76d4ee3b040b7d2ffbbb459a4832f89b42b5`; `tables_test.epd.gz` 154,629 positions,
