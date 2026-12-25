@@ -6,8 +6,10 @@ usage: python3 tuner/at_inspect.py look DIR --engine ENGINE [--workers N]       
 Measured on a random sample of every source, with the evaluation of this source tree:
   side    only positions with Black to move: the correlation of White's evaluation with the label, and z = how much better the labels fit read as
           White's than read as those of the side to move, in standard errors.  Results of games gave z of 8 or more on 1000 positions
-  quiet   the share in check, and the share where the quiescence search ends more than 50 cp away.  Quiet sets: 0 % and 4 to 7 %;
-          every move of self-play games: 8 % and 16 %
+  quiet   the share in check, and the share where the quiescence search ends more than 50 cp away.  Quiet sets: 0 % and 2 to 7 %;
+          every move of self-play games: 9 % and 19 %.  And the tempo that fits the results best: where the side to move has a threat to
+          answer or to carry out, it goes into the tempo.  Ends of searches gave 12 to 21 (the tables: 17), sets that only passed a quiescence search
+          46 to 60.  Labels of an evaluation do not know who is to move: not for them
   speed   searches per second of this machine, when something has to be searched"""
 import argparse, json, os, random, sys, time
 from multiprocessing import Pool
@@ -19,7 +21,7 @@ import extract, model                           # noqa: E402
 
 N_SIDE, N_QUIET = 4000, 1500
 Z_MIN, N_MIN, CORR_MIN = 6.0, 200, 0.15
-CHECK_MAX, TAIL_MAX = 0.005, 0.10
+CHECK_MAX, TAIL_MAX, TEMPO_MAX = 0.005, 0.10, 15    # TEMPO_MAX: cp above the present tempo, and at least three standard errors
 SOFT_SHARE = 0.40                               # labels of an evaluation: at most this share of a set
 MIN_TUNE, MIN_FULL, MIN_GAMES = 20000, 100000, 5000
 KS2_POS, KS2_GAMES = 1000000, 100000
@@ -65,6 +67,19 @@ def quiet(rows):
     return {"n": len(r), "check": float(np.mean([x[3] for x in r])) if r else 0.0, "tail": float(np.mean(np.array(t) > 50)) if t else 0.0, "mean": float(np.mean(t)) if t else 0.0}
 
 
+def tempo_gain(rows):
+    """(cp, standard error): what the side to move has beyond the present tempo, fitted to the labels (White's view) together with K"""
+    r = [x for x in rows if x and not x[3]]
+    if len(r) < N_MIN: return 0.0, float("inf")
+    e = np.clip([x[0] for x in r], -2000, 2000).astype(float); s = np.where([x[1] for x in r], 1.0, -1.0); y = np.array([x[2] for x in r], float); v = np.array([0.0065, 0.0]); H = np.eye(2)
+    for _ in range(60):                                                     # v = (k, k * gain): Gauss-Newton with a limit on the step
+        p = 1 / (1 + np.exp(-np.clip(v[0] * e + v[1] * s, -50, 50))); J = (p * (1 - p))[:, None] * np.stack([e, s], 1); H = J.T @ J + 1e-9 * np.eye(2)
+        d = np.linalg.solve(H, J.T @ (y - p)); d *= min(1.0, 0.003 / max(abs(d[0]), 1e-12), 0.3 / max(abs(d[1]), 1e-12)); v = np.array([min(max(v[0] + d[0], 1e-4), 0.1), v[1] + d[1]])
+        if abs(d[0]) < 1e-8 and abs(d[1]) < 1e-7: break
+    G = np.linalg.inv(H); V = G @ (J.T @ (J * ((y - p) ** 2)[:, None])) @ G; g = v[1] / v[0]; c = np.array([-g, 1.0]) / v[0]
+    return float(g), float(np.sqrt(c @ V @ c))
+
+
 _E = None
 
 
@@ -101,10 +116,11 @@ def cmd_look(a):
                     p = json.loads(l)["plies"]; fens += [x[0] for x in rng.sample(p, min(4, len(p)))]
                 res[s["id"]] = {"quiet": False}; continue
             r = pool.map(look, [(l, i < N_QUIET) for i, l in enumerate(sample(path, N_SIDE))], chunksize=25)
-            q = quiet(r[:N_QUIET]); q["quiet"] = q["check"] <= CHECK_MAX and q["tail"] <= TAIL_MAX; res[s["id"]] = {"side": side(r), "tactics": q, "quiet": q["quiet"]}
+            d = side(r); q = quiet(r[:N_QUIET]); q["gain"], q["gain_sd"] = (0.0, 0.0) if s["soft"] else tempo_gain([x and (*x[:2], 1 - x[2] if d["z"] < 0 and not x[1] else x[2], *x[3:]) for x in r])
+            q["quiet"] = q["check"] <= CHECK_MAX and q["tail"] <= TAIL_MAX and not q["gain"] > max(TEMPO_MAX, 3 * q["gain_sd"]); res[s["id"]] = {"side": d, "tactics": q, "quiet": q["quiet"]}
             if not q["quiet"]: search = True; fens += [l.partition(" [")[0] + " 0 1" for l in sample(path, 1200)]
-            d = res[s["id"]]["side"]
-            print(f"{s['name']}: Black to move n {d['n']} correlation {d['corr']:+.2f} z {d['z']:+.1f};  in check {100 * q['check']:.1f} %, tail {100 * q['tail']:.1f} %", flush=True)
+            print(f"{s['name']}: Black to move n {d['n']} correlation {d['corr']:+.2f} z {d['z']:+.1f};  in check {100 * q['check']:.1f} %, tail {100 * q['tail']:.1f} %"
+                  + ("" if s["soft"] else f", tempo {model.load_tables()['tempo'] + q['gain']:.0f} +- {q['gain_sd']:.0f} (now {model.load_tables()['tempo']})"), flush=True)
     if search:
         random.Random(1).shuffle(fens); res["speed"] = {str(d): speed(a.engine, fens, d, a.workers) for d in (8, 12)}
         print("searches per second: " + ", ".join(f"depth {d} {v:.0f}" for d, v in res["speed"].items()), flush=True)

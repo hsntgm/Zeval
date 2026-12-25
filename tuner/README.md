@@ -55,6 +55,9 @@ python3 tuner/autotune.py status
   The format comes from the content. A file that is not clear is not used, with the reason; every file is listed in the report.
 - Whose view the labels are is measured on positions with Black to move. If that is not clear the run stops and asks for `--label-pov`.
 - Labels of an evaluation are at most 40 % of a set and never alone (`--allow-soft`); with them the tempo is not tuned.
+- Quiet means: hardly any position in check or inside an exchange, and a tempo that fits the results no more than 15 cp above the present one. A
+  set can pass a quiescence search and still be full of threats: the side to move has something to win or to save, and that goes into the tempo (one
+  such set gave 46 instead of 17, and 20 after `resolve.py`).
 - Positions that are not quiet, and games, go through `resolve.py`: depth and number follow from the measured speed and `--search-hours` (8).
 - A game that repeats another one is used once. 10 % of the games are the test set. No tune, prior or K sees them.
 - `--phase-balance F` balances the phases of the training set only.
@@ -173,7 +176,8 @@ First bishop pair and tempo, to see whether the data is sound:
 python3 tuner/tune.py tuner/data/d.npz --out tuner/data/p1.json --free bp,tempo --optimizer newton --bootstrap 50
 ```
 
-`sanity: correlation` should be +0.4 to +0.6. If it is negative, the labels belong to the side to move. A change below 2 sd is noise.
+`sanity: correlation` should be +0.4 to +0.8, higher for a set with many decided positions. If it is negative, the labels belong to the side to move. A change
+below 2 sd is noise. A tempo that grows by more than 15 cp means that the positions are not quiet: `resolve.py --epd` first.
 
 Then all tables:
 

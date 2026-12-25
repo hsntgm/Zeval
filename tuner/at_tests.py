@@ -6,7 +6,7 @@ usage: python3 tuner/at_tests.py             readers, archives, refusals, side o
        python3 tuner/at_tests.py --full      and the same run killed again and again: the result must be the same, no process may be left
        --only NAME,...   some of the tests;  --keep DIR   the work folder stays there
 Needs what autotune.py needs.  The engine is dist/zeval (zeval.exe); it is built when it is missing or older than the source."""
-import argparse, bz2, glob, gzip, io, json, lzma, os, random, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
+import argparse, bz2, glob, gzip, io, json, lzma, math, os, random, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "tests"))
 import chess, chess.pgn                                                       # noqa: E402
@@ -165,6 +165,15 @@ def t_side():
     check("nothing to do" in (r["shuffled"][2] or ""), "shuffled labels stop", r["shuffled"]); check("other side" in (r["other"][2] or ""), "labels of the wrong side stop", r["other"]); check("to measure" in (r["few"][2] or "") or "not clear" in (r["few"][2] or ""), "too few positions are not clear", r["few"])
     check(r["onlyw"][2] is None and r["onlyw"][0] is False, "White to move everywhere", r["onlyw"]); s = dict(S["stm.epd"], text_result=True); check("contradict" in (at_inspect.read_side(s, K[s["id"]]["side"], "auto")[2] or ""), "a result by name that is turned stops")
     check(all(K[S[f"{n}.epd"]["id"]]["quiet"] for n in ("white", "stm")), "a quiet set is seen as quiet", K[S["white.epd"]["id"]]["tactics"])
+    # results of players to whom the move is worth 40 cp more than the tempo: as in positions where the side to move still has a threat
+    import model
+    model.set_switches(""); tb = model.load_tables(); E = [(f, model.int_eval(f, tb)) for f, _ in X]; p = lambda f, e: 1 / (1 + math.exp(-0.0065 * (e + 40) * (1 if f.split()[1] == "w" else -1))); E = [(f, p(f, e)) for f, e in E if e is not None]
+    T = {"threats": [(f, float(rng.random() < q)) for f, q in E], "soft": [(f, round(q, 4)) for f, q in E]}; T["threats_stm"] = [(f, y if f.split()[1] == "w" else 1 - y) for f, y in T["threats"]]
+    S, o = ingest("threats", *[put(f"side/{n}.epd", "\n".join(f"{f} [{y}]" for f, y in v)) for n, v in T.items()]); run("tuner/at_inspect.py", "look", o, "--engine", EXE, "--workers", 2)
+    with open(os.path.join(o, "look.json"), encoding="utf-8") as f: L = json.load(f)
+    K = {n[:-4]: L[s["id"]] for n, s in S.items()}
+    check(all(not K[n]["quiet"] and abs(K[n]["tactics"]["gain"] - 40) < 4 * K[n]["tactics"]["gain_sd"] < 30 for n in ("threats", "threats_stm")), "a tempo far above the present one: not quiet", {n: K[n]["tactics"] for n in K})
+    check(S["soft.epd"]["soft"] and K["soft"]["quiet"], "not for labels of an evaluation", K["soft"]["tactics"])
     P = [f"{f} [{y}]" for f, y in positions(2500, 9)]; S, o = ingest("noisy", put("side/noisy.epd", "\n".join(P))); run("tuner/at_inspect.py", "look", o, "--engine", EXE, "--workers", 2)
     with open(os.path.join(o, "look.json"), encoding="utf-8") as f: K = json.load(f)
     check(not K["s1"]["quiet"] and K["speed"]["8"] > K["speed"]["12"] > 0, "every position of random games is not quiet; the searches are timed", K)
@@ -223,7 +232,10 @@ def t_state():
 
 
 def t_resolve():
-    """resolve.py --epd keeps label and game, and goes on"""
+    """resolve.py --epd keeps label and game, and goes on; autotune.py sees the searches in which the engine failed"""
+    w = open(os.path.join(HERE, "resolve.py"), encoding="utf-8").read(); f = autotune.search_failures
+    check(f("done: 9 lines\nWARNING: the engine failed twice on 7 lines: they are left out\n") == 7 and f("WARNING: the engine failed twice on 5 games: x\n..\nWARNING: the engine failed twice on 2 games: x\n") == 2 and f("done: 9 lines") == 0, "failed searches are counted")
+    check('f"WARNING: the engine failed twice on {fail} {what}' in w, "resolve.py prints the line that autotune.py looks for")
     P = positions(60, 8); p = put("res/in.epd", "".join(f"{f} [{0.25 if i % 2 else 1.0}] game=g{i}\n" for i, (f, _) in enumerate(P))); o = os.path.join(W, "res", "out.epd")
     cmd = ["tuner/resolve.py", "--epd", p, "--engine", EXE, "--out", o, "--depth", "4", "--workers", "2"]; rc, out = run(*cmd); L = open(o, encoding="utf-8").read().splitlines() if rc == 0 else []
     check(rc == 0 and len(L) > 30 and all(float(l.split("[")[1].split("]")[0]) == (0.25 if int(l.split("game=g")[1]) % 2 else 1.0) for l in L), "resolve.py --epd: label and game stay", out[-300:]); m = len(L)

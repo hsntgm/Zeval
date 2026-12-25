@@ -155,6 +155,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `autotune.py`: a set of positions counts as quiet only when the tempo that fits its results is at most 15 cp above the present one. A set
+  that had passed a quiescence search, with the positions in check removed, looked quiet (0 % in check, 2 % inside an exchange), was not searched and would have
+  given a tempo of 46 instead of 17; after `resolve.py` it gives 20. Not for labels of an evaluation. `tune.py` warns when the tempo grows by
+  more than 15 cp, and the report of `autotune.py` says so.
+- `autotune.py`: `resolve.py` goes on after an engine that failed twice; the number of such searches is in the report now, and more than 1 % of them stop the run.
 - `resolve.py`: another choice of the end position. The line after the PV was played out with captures only: it did not see promotions, checks and
   mate, and a PV that ended in check cost the position. Now the quiescence search has queen promotions, evasions and mate and uses the evaluation of the
   engine; the end whose evaluation is nearer to the search score is kept, and one that stays far from it (`--max-gap` 0.1) is left out. 300,000 positions

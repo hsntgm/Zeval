@@ -489,6 +489,8 @@ def main():
     ch = np.abs(dv) > 0
     log(f"changed parameters: {int(ch.sum())} of {NPAR};  mean |change| {np.abs(dv[ch]).mean() if ch.any() else 0:.1f} cp, max {np.abs(dv).max():.0f};  "
         f"bishop pair {T['bp_mg']}/{T['bp_eg']} (was {t['bp_mg']}/{t['bp_eg']}), tempo {T['tempo']} (was {t['tempo']})")
+    if a.lam == 0 and free[TEMPO_IDX] and T["tempo"] - t["tempo"] > 15:
+        log("WARNING: the tempo grew by more than 15 cp: where the side to move still has a threat to answer or to carry out, it goes into the tempo.  Positions that are not quiet go through tuner/resolve.py --epd first")
     v_init = v_asm
     order = [i for i in np.argsort(-np.abs(dv))[:8] if dv[i] != 0]
     log("largest changes (merged value = pst + material, White's view):  " + ";  ".join(f"{pname(i)} {v_init[i]:.0f}->{vr[i]:.0f}" for i in order))

@@ -291,13 +291,22 @@ def prepare(r, P):
             if not s["search"]: continue
             d = f"search_{s['id']}_{p}"; row[p] = r.path(d, "out.epd"); names.append(d)
             def search(src=src, out=row[p], m=n[s["id"]][i]):
-                if not m: open(out, "w").close(); return
-                r.call(d, "tuner/resolve.py", *(["--epd"] if not s["games_file"] else ["--per-game", s["per_game"]]), src, "--engine", e, "--out", out, "--depth", s["depth"], "--workers", r.a.workers)
-            r.step(d, f"searching {s['name']} ({p}, {n[s['id']][i]} {'games' if s['games_file'] else 'positions'}, depth {s['depth']})", ["split", s["depth"], s["per_game"]], [d + "/out.epd"], search, d)
+                if not m: open(out, "w").close(); return 0
+                t = r.call(d, "tuner/resolve.py", *(["--epd"] if not s["games_file"] else ["--per-game", s["per_game"]]), src, "--engine", e, "--out", out, "--depth", s["depth"], "--workers", r.a.workers)
+                k = search_failures(t)
+                if k > max(2, 0.01 * m): raise Fail(f"the engine crashed or hung in {k} of {m} searches of {s['name']}, see logs/{d}.txt")
+                return k
+            k = r.step(d, f"searching {s['name']} ({p}, {n[s['id']][i]} {'games' if s['games_file'] else 'positions'}, depth {s['depth']})", ["split", s["depth"], s["per_game"]], [d + "/out.epd"], search, d)
+            if k: r.notes.append(f"{s['name']} ({p}): the engine crashed or hung twice in {k} searches, they are left out (logs/{d}.txt)")
         spec["sources"].append(row)
     def clean():
         write_json(r.path("set", "spec.json"), spec); return last_json(r.call("prepare", "tuner/at_ingest.py", "clean", r.path("set", "spec.json")))
     return r.step("clean", "putting the sets together", ["split"] + names, ["set/test.epd"] + [f"set/{s['id']}.train.epd" for s in S], clean, "set")
+
+
+def search_failures(out):
+    """resolve.py goes on after an engine that failed twice on a line; how many lines it left out"""
+    m = re.findall(r"(?m)^WARNING: the engine failed twice on (\d+) ", out); return int(m[-1]) if m else 0
 
 
 def last_json(out):
@@ -320,9 +329,10 @@ def health(r, P):
     def fn():
         f = r.path("health", "health.json"); out = r.call("tune", "tuner/tune.py", r.path("feat", "train.npz"), "--free", "bp,tempo", "--optimizer", "newton", "--val", P["val"], "--out", f)
         c = float(re.search(r"correlation\(.*?\) = ([-+][\d.]+)", out).group(1)); T = read_json(f)["tables"]
-        return {"corr": c, "tempo": T["tempo"], "bp": [T["bp_mg"], T["bp_eg"]]}
+        return {"corr": c, "tempo": T["tempo"], "tempo_now": int(re.search(r"tempo -?\d+ \(was (-?\d+)\)", out).group(1)), "bp": [T["bp_mg"], T["bp_eg"]]}
     h = r.step("health", "checking the labels with a small tune", ["extract", P["val"]], ["health/health.json"], fn, "health")
     if h["corr"] < 0.15: raise Fail(f"the results have little to do with the evaluation (correlation {h['corr']:+.2f}): this data cannot be used")
+    if h["tempo"] - h["tempo_now"] > 15: r.notes.append(f"the small tune gives a tempo of {h['tempo']} (now {h['tempo_now']}): the side to move may still have threats in these positions, they may not be quiet")
     if h["bp"][1] < 0: raise Fail(f"the data gives the bishop pair a negative value ({h['bp'][0]}/{h['bp'][1]}): this data cannot be used")
     return h
 
