@@ -753,7 +753,9 @@ def _():
                   ("fit_scale", "--engine", E, "--tb", td), ("fit_scale", "--engine", E, "--tb", bad), ("fit_scale", "--engine", E, "--tb", td, "--classes", "KXvK"), ("fit_special", "--tb", td), ("fit_special", "--tb", td, "--out", bad),
                   ("fit_init", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_init", "--engine", bad, "--data", p("a.epd")), ("fit_init", "--engine", E, "--data", bad), ("fit_init", "--engine", E, "--data", p("a.epd"), "--val", 0),
                   ("fit_tables", "kzone", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_tables", "kzone", "--engine", bad, "--data", p("a.epd"), "--out", p("w")), ("fit_tables", "kzone", "--engine", E, "--data", bad, "--out", p("w")),
-                  ("fit_tables", "kzone", "--engine", E, "--data", p("a.epd"), "--out", p("w"), "--steps", 0), ("engine_report", "--engines", E, bad, "--data", p("a.epd")), ("engine_report", "--engines", E, "--data", bad),
+                  ("fit_tables", "kzone", "--engine", E, "--data", p("a.epd"), "--out", p("w"), "--steps", 0),
+                  ("fit_tables", "both", "--engine", E, "--data", p("a.epd"), "--out", bad), ("fit_tables", "both", "--engine", E, "--data", p("a.epd"), "--out", td), ("fit_tables", "mix", td, "--step", 50, "--out", td),
+                  ("fit_tables", "mix", bad, "--step", 50, "--out", td), ("engine_report", "--engines", E, bad, "--data", p("a.epd")), ("engine_report", "--engines", E, "--data", bad),
                   ("eg_report", "--engine", bad, p("a.epd")), ("eg_report", "--engine", E, "--ab", bad, p("a.epd")), ("eg_report", "--engine", E, bad), ("check_eval", "--engine", bad), ("check_eval", "--engine", E, "--fens", bad),
                   ("check_eval", "--engine", E, "--asm", bad), ("resolve", "--engine", bad, p("a.epd"), "--out", p("r")), ("resolve", "--engine", E, p("a.epd"), "--out", bad), ("apply_params", bad), ("apply_params", p("a.epd"), "--src", bad),
                   ("selftest", "--engine", bad)):

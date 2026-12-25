@@ -2,7 +2,7 @@
  *
  *   fit_tables TABLE DIR N L2 STEPS THREADS       writes DIR/w.f64 (the table values in cp, mg and eg of feature 0, 1, ...), prints the losses
  *   fit_tables TABLE DIR N score                  reads DIR/w.f64, writes DIR/s.f64 (mg and eg sum of every position, White's view)
- *   TABLE = kzone | pairs
+ *   TABLE = kzone | pairs | both      (both: the features of pairs, then those of kzone)
  * DIR, one entry per position:  board.i8 (64 codes, a1 first: 0..5 = P N B R Q K of White, 6..11 of Black, -1 empty), ph.f32 (game phase 0..1),
  * stm.f32 (+1 White to move, -1 Black), base.f32 (evaluation without the table, cp, White's view), y.f32 (label: expected score of White),
  * part.i32 (0 training, 1 validation, 2 test).
@@ -17,7 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAXT = 64, NS = 5 };                         /* NS: 3 numbers of k, 2 of the tempo */
+enum { MAXT = 64, NS = 5,                           /* NS: 3 numbers of k, 2 of the tempo */
+       DP = 2 * 6 * 6 * 120, DK = 12 * 2 * 6 * 64 }; /* the features of pairs and of kzone */
 static long N;
 static int8_t *B;
 static float *PH, *ST, *V, *Y;
@@ -64,6 +65,12 @@ static int feat_pairs(const int8_t *b, uint16_t *out) {
             n++;
         }
     return n;
+}
+
+static int feat_both(const int8_t *b, uint16_t *out) {
+    int n = feat_pairs(b, out), m = feat_kzone(b, out ? out + n : 0);
+    if (out) for (int i = n; i < n + m; i++) out[i] += DP << 1;
+    return n + m;
 }
 
 typedef struct { int t, grad; double *g, gs[NS], loss[3]; } Job;
@@ -115,9 +122,9 @@ static void save(const char *dir, const char *name, const void *m, size_t size) 
 
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "see tuner/fit_tables.py\n"); return 2; }
-    int pairs = !strcmp(argv[1], "pairs"), score = !strcmp(argv[4], "score"); const char *dir = argv[2];
-    int (*feat)(const int8_t *, uint16_t *) = pairs ? feat_pairs : feat_kzone;
-    N = atol(argv[3]); D = pairs ? 2 * 6 * 6 * 120 : 12 * 2 * 384;
+    int pairs = !strcmp(argv[1], "pairs"), both = !strcmp(argv[1], "both"), score = !strcmp(argv[4], "score"); const char *dir = argv[2];
+    int (*feat)(const int8_t *, uint16_t *) = both ? feat_both : pairs ? feat_pairs : feat_kzone;
+    N = atol(argv[3]); D = both ? DP + DK : pairs ? DP : DK;
     B = load(dir, "board.i8", 64 * N); O = malloc((N + 1) * sizeof *O); if (!O) { fprintf(stderr, "fit_tables: out of memory\n"); return 2; }
     O[0] = 0;
     for (long i = 0; i < N; i++) O[i + 1] = O[i] + feat(B + 64 * i, 0);

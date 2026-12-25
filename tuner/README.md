@@ -269,6 +269,27 @@ python3 tools/gen_kzone.py tuner/weights/kzone.f64 --pct 70 --write src/eval.asm
 For the pairs: `-DEV_PAIRS=0`, `pairs`, `python3 tools/gen_pairs.py tuner/weights/pairs.f64 1 --pct 70 --write src/eval.asm`. `--pct` is the strength
 of the table; `tuner/weights/` holds the unrounded values of both shipped tables, so the strength can change without a fit.
 
+**A new fit of the tables.** Both hold where a piece stands to a king, so they are fitted together (3 minutes, 1.6 GB):
+
+```sh
+mkdir fit half; NASMFLAGS="-DEV_PAIRS=0 -DEV_KZONE=0" sh build/build.sh && cp dist/zeval zeval_notables && sh build/build.sh
+python3 tuner/fit_tables.py both --engine ./zeval_notables --data tuner/data/tables_main.epd.gz --test tuner/data/tables_test.epd.gz --out fit
+python3 tuner/fit_tables.py mix fit --step 50 --out half
+python3 tools/gen_pairs.py half/pairs.f64 1 --pct 100 --write src/eval.asm && python3 tools/gen_kzone.py half/kzone.f64 --pct 100 --write src/eval.asm
+```
+
+`mix` goes a part of the way from the present tables to the fit. `--pct 70` is for a table that was not there before: the other terms are tuned next
+to the present values, and a new fit at 70 % is weaker than these. Change of the loss from the present tables (`engine_report.py`):
+
+| | labels of `tables_test` | results of `tables_test` | results of 339,486 other positions |
+|---|---|---|---|
+| both, `--pct 70` | +2.11 % | +0.54 % | -0.08 % |
+| both, `--step 25` | -0.39 % | -0.04 % | -0.23 % |
+| both, `--step 50` | -0.72 % | -0.10 % | -0.40 % |
+| both, `--step 75` | -0.75 % | -0.06 % | -0.49 % |
+| both, all the way | -0.63 % | -0.01 % | -0.59 % |
+| `pairs` alone, all the way | +0.09 % | +0.24 % | -0.18 % |
+
 | | `kzone_pf` | `pairs_pf` |
 |---|---|---|
 | Shipped | the commands above on the E34 tables, 70 % | an earlier fit on the E25 tables, 70 %; this script gives a similar table, not the same |

@@ -150,6 +150,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tuner
 
+- `fit_tables.py both`: fits `pairs_pf` and `kzone_pf` together; where a piece stands to a king is in both. `fit_tables.py mix` goes a part of the way
+  from the present tables to a fit. A new fit at `--pct 70`, as for a table that was not there before, is weaker than the present values and predicts
+  worse (+2.11 % loss); half of the way with both tables is better on held-out labels and results (-0.72 %, -0.10 %), `pairs` alone is not. The fits of a
+  single table are the same byte for byte, and the engine does not change.
 - New `tuner/autotune.py`: from data to a measured candidate with one command, on Linux and Windows. It recognises and checks the data, measures
   whose view the labels are and whether the positions are quiet, keeps a test set apart, tunes with a sweep of priors, builds both engines for up to five
   candidates and plays them, up to an SPRT. It goes on after a stop. `promote` writes the patch for a new default. Tests: `tuner/at_tests.py`, in
