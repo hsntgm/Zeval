@@ -252,7 +252,7 @@ def t_verdict():
 
 
 def small_data():
-    d = os.path.join(W, "smoke in ş"); os.makedirs(d, exist_ok=True); n = 24000                                    # a blank and a letter outside ASCII in the path
+    d = os.path.join(W, "smoke in \u015f"); os.makedirs(d, exist_ok=True); n = 24000                                    # a blank and a letter outside ASCII in the path
     if not os.path.exists(os.path.join(d, "set.zip")):
         with zipfile.ZipFile(os.path.join(d, "set.zip"), "w", zipfile.ZIP_DEFLATED) as z: z.writestr("a/quiet.epd", "".join(lines_of("tables_test.epd.gz", n))); z.writestr("a/README.txt", "positions\n")
     g = os.path.join(W, "own.jsonl")

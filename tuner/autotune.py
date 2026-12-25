@@ -500,7 +500,7 @@ def eval_patch(r, name):
 
 
 def table(D):
-    L = ["| Candidate | What | Loss on the test positions | Fixed nodes | SPRT | |", "|---|---|---|---|---|---|"]; f = lambda m: f"{m['elo']:+.1f} ± {m['err']:.1f} ({m['games']})" if m else "-"
+    L = ["| Candidate | What | Loss on the test positions | Fixed nodes | SPRT | |", "|---|---|---|---|---|---|"]; f = lambda m: f"{m['elo']:+.1f} \u00b1 {m['err']:.1f} ({m['games']})" if m else "-"
     for n, c in D["cands"].items():
         t = c.get("test"); L.append(f"| {n} | {c['what']} | " + (f"{t[0]:+.2f} % [{t[1]:+.2f}, {t[2]:+.2f}]" if t else "-") + f" | {f(c.get('screen'))} | {f(c.get('sprt'))} | {c.get('state', '')} |")
     return L
@@ -521,7 +521,7 @@ def report(r, D, note=""):
         files.append("eval.patch"); q = r.path("ladder", n + ".json")
         if os.path.exists(q): shutil.copy2(q, os.path.join(o, "params.json")); files.append("params.json")
     L = [f"# Autotune {r.name}: {V}", "", D.get("why", note or "nothing to deliver") + (f" ({note})" if note and D.get("why") else "") + "."]
-    if n: L += ["", f"Candidate `{n}`: {c['what']}." + (f" {m['elo']:+.1f} ± {m['err']:.1f} Elo in {m['games']} games " + ("with a clock (" + r.clock + ")." if c.get("sprt") else f"at {NODES} nodes.") if m else " No games yet.")]
+    if n: L += ["", f"Candidate `{n}`: {c['what']}." + (f" {m['elo']:+.1f} \u00b1 {m['err']:.1f} Elo in {m['games']} games " + ("with a clock (" + r.clock + ")." if c.get("sprt") else f"at {NODES} nodes.") if m else " No games yet.")]
     if D.get("cands"): L += [""] + table(D) + ["", "Elo with its 95 % interval and the number of games. The loss only throws candidates out, it does not predict Elo."]
     if D.get("sprts"): L += [f"SPRTs played: {D['sprts']} (H0 0, H1 +4 Elo, 5 % errors)."]
     src = D.get("offline", [])[1:]
