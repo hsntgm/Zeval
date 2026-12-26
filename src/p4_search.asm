@@ -668,7 +668,9 @@ ttr50_v:
 %endif
 
 ; tt_store(rax = key, edi = move | eval code << 16, edx = score (mate-adjusted), esi = depth, ecx = bound 1..3)
-; same position: keep the old move if the move is 0 and the old eval code if the new one is 0; keep a clearly deeper entry of the current search.
+; same position: keep the old move if the move is 0 and the old eval code if the new one is 0.  TT_KEEP 1: an exact score replaces the entry, another
+; one unless the entry is more than 3 plies deeper, whatever its age; the entry that stays takes the new move, eval code and age.  TT_KEEP 0: a deeper
+; entry (more than 2 plies) of the current search stays as it is.
 ; new position: replace the less valuable entry of the bucket (older search / smaller depth).
 tt_store:
 %ifdef NOTT
@@ -2435,7 +2437,7 @@ cap_update:
 %endif
 
 ; ============================================================
-; quiescence search: qsearch(edi = alpha, esi = beta) -> eax
+; quiescence search: qsearch(edi = alpha, esi = beta, edx = in-check hint: 0 / 1, -1 = not known) -> eax
 ; ============================================================
 %define Q_ALPHA  0
 %define Q_BETA   4
@@ -3503,7 +3505,8 @@ evq_v:
 %endif
 
 ; ============================================================
-; main search: search(edi = depth, esi = alpha, edx = beta, ecx = allow-null) -> eax
+; main search: search(edi = depth, esi = alpha, edx = beta, ecx = allow-null, r8d = in-check hint, r9d = cutNode) -> eax
+; in-check hint: 0 / 1, -1 = not known, 2 = in check without the extra ply (CHKX).  A depth <= 0 (after that ply) is qsearch.
 ; ============================================================
 %define L_DEPTH  0
 %define L_ALPHA  4
@@ -3543,7 +3546,7 @@ evq_v:
 %define L_TMP2   144               ; CONTHIST with CH_BL: the continuation bonus of a cutoff
 %define L_EXCL   148               ; SING: the move this search excludes (0 = a normal search)
 %define L_TTEV   152               ; eval code of this position from the table (EVCACHE), see Q_TTEV
-%define L_SEXT   156               ; SING 2: added to the depth of the first move: 1 singular, -1 negative extension (NEG_EXT)
+%define L_SEXT   156               ; SING 2: added to the depth of the first move: 1 singular, 2 clearly singular (SE_DBL), -1 negative extension (NEG_EXT)
 %define NOEVAL   0x40000000
 %define L_MOVES  160
 %define L_SCORES 1184
@@ -3931,7 +3934,7 @@ search:
 %endif
 %endif
 %if NEEDTTD
-    mov rax, r12                    ; keep bound / score / depth of the hit for EVAL_TT, NMP_TTG, TTCUT_COND
+    mov rax, r12                    ; keep bound / score / depth of the hit for EVAL_TT, NMP_TTG, TTCUT_COND, SING
     shr rax, 32
     movsx eax, ax
     cmp eax, DECB_P                 ; DECB
@@ -4342,7 +4345,7 @@ search:
 .edh0:
 %endif
 %if EVAL_TT
-    ; the eval that RFP / NMP / futility look at: the TT score when its bound says the true value is on that side of the static eval
+    ; the eval that razoring / RFP / NMP / futility look at: the TT score when its bound says the true value is on that side of the static eval
 %if SING
     cmp dword [rbp+L_EXCL], 0       ; (not in an exclusion search: the TT score includes the excluded move)
     jne .evtt0
@@ -5475,7 +5478,7 @@ search:
 %if SE_DBL
     cmp dword [rbp+L_PV], 0
     jne .sex
-    add eax, SE_DBL
+    TADD eax, 92, SE_DBL
     cmp eax, [rbp+L_TMP]
     jge .sex                        ; not more than SE_DBL below singularBeta
     mov ecx, [ply]
@@ -5778,7 +5781,7 @@ search:
 .nodx:
     mov [dexts+rcx*4+8], edx
 %endif
-    add eax, [rbp+L_SEXT]           ; TT move: +1 singular, -1 negative extension (only the first move can have it)
+    add eax, [rbp+L_SEXT]           ; TT move: +1 or +2 singular, -1 negative extension (only the first move can have it)
     mov dword [rbp+L_SEXT], 0
 %endif
     mov [rbp+L_NEWD], eax
@@ -5874,7 +5877,7 @@ search:
 %endif
 %endif
 %if LMR_HIST
-    mov ecx, [rbp+L_IDX]            ; history value of the move = the score pick() left behind (killers / TT move: far above 20000, bad captures: far below)
+    mov ecx, [rbp+L_IDX]            ; the score pick() left behind: only a quiet move ordered by its history lies within +-ORD_QBAND
     mov eax, [rbp+rcx*4+L_SCORES-4]
 %if CONTHIST
     cmp eax, ORD_QBAND              ; a quiet move ordered by its history (killers / TT move above, under-promotions and bad captures below)
@@ -6838,7 +6841,7 @@ search:
 .b2b0:
 %endif
 %if EV_CORR
-    push rax                        ; pawn correction history update (see EV_CORR in p1_data.asm)
+    push rax                        ; correction history update, all tables (see EV_CORR, CORR_X and CORR_CC in p1_data.asm)
     push rcx
     mov esi, [ply]
     mov esi, [sevals+rsi*4]         ; the static eval of this node (NOEVAL in check)

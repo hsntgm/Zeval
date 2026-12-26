@@ -134,6 +134,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   - Ctrl-C saves the state; the pairs that were running are played again with `--resume`. A state file that another program holds open under Windows
     no longer ends the run, and neither does a worker process that dies.
   - A state file of the earlier version needs `--win-cp 700` to resume.
+  - c in `--param` is the size at the first iteration; the start of a run now prints it with the size at the last one. The advice was
+    too small by a factor of 2 to 4: about 10 to 15 % of the value at the last iteration (`docs/README.md`, section 4, with the groups of the options).
+- **T92:** the margin of the double extension (`SE_DBL`) is an option of a `-DTUNE` build.
 - `tests/match.py`: the game clock uses `time.perf_counter()`; `time.time()` moves in steps of up to 15.6 ms under Windows before Python 3.13. The runner
   wakes up once per move, not for every info line.
 - Engine start in the test scripts (`tests/_eng.py`, `tests/match.py`): the reader thread of an engine that had quit could read the pipe of the next one, which had

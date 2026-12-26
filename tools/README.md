@@ -207,12 +207,13 @@ The full list is `tune_def` in `src/p5_main.asm`. The piece-square tables and ev
 
 ```sh
 sh tests/build1.sh zeval_tune -DTUNE                         # a single-thread -DTUNE build (Linux)
-python3 tools/spsa.py zeval_tune --param T0=82,8,20,200 --param T4=95,10 \
+python3 tools/spsa.py zeval_tune --param T0=82,20,30,200 --param T4=95,25,0,250 \
         --iters 5000 --pairs 2 --tc 5+0.05 --out spsa.json
 ```
 
-- **`--param Tn=start,c[,min,max]`** gives the start value, the perturbation size and optional bounds. A `c` of about
-  5 to 10 % of the value is a good start; it must be at least 0.5. The options are integers: both sides of a pair are rounded with one
+- **`--param Tn=start,c[,min,max]`** gives the start value, the perturbation size and optional bounds. `c` is the size at the first
+  iteration (at least 0.5) and falls to c / iters^0.101 at the last one, which should be about 10 to 15 % of the value: for 10,000
+  iterations give 2.5 times that. The run prints both. With smaller steps the difference between the two sides drowns in the noise of the games. The options are integers: both sides of a pair are rounded with one
   random number, so constants of a few units (T62, T63, T74 .. T77) can be tuned too.
 - **Start-up check.** Before any games, the script verifies that the build uses every parameter: a `-DTUNE` build declares
   as options `T<n>` only the slots its code uses, so a parameter whose switch is off is refused. A depth-9 search of four positions
@@ -229,7 +230,8 @@ python3 tools/spsa.py zeval_tune --param T0=82,8,20,200 --param T4=95,10 \
   the pairs that were running are played again.
 - **The result** includes the mean over the last iterations (`--avg-last`), which is less noisy than the final point.
 
-Give SPSA few parameters, each with a clear effect. A few thousand games only move them coarsely; real runs use tens
+Tune the constants that act together in one run, each with a clear effect at the time control of the run; section 4 of
+[docs/README.md](../docs/README.md) lists the groups. A few thousand games only move them coarsely; real runs use tens
 of thousands. Verify every result with an SPRT, for example
 `python3 tests/match.py zeval_tune zeval_tune --optA "T0=84;T4=112"`.
 

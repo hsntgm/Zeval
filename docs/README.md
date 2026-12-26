@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T91`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T92`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -62,7 +62,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 | Check extension | A node in check is searched one ply deeper: the root, and after a check at a parent depth > 9 | `CHKX` 2, `CHKX_D` 9 |
 | Internal iterative reduction | Without a TT move: depth − 1 from depth `IIR_D` | `IIR_D` 4 (T77) |
 | Quiescence search | Captures and promotions with SEE ≥ −36; after the first 2 moves only promotions, recaptures and checks; in check the evasions, the quiet ones only until one evasion avoids a decided loss; stand pat, the TT score when its bound allows it | `QS_SEEM` 36 (T90), `QS_TTSP`, `QS_MCP` (`QS_MCN` 2), `QS_EVQ` |
-| Delta pruning | Skip a capture when stand pat + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
+| Delta pruning | Skip a capture when static eval + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
 | Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 5 (T76), up to depth `PR_MAXD` 6 (T74) |
 | Futility pruning | eval + 95 + 92 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 95 (T4), `FUT_M` 92 (T5) |
 | SEE pruning | Non-PV, not in check: a capture with SEE < −21 · d² (d ≤ 6); a quiet move that gives no check with SEE < −10 · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit), not when the side to move has only pawns | `SEE_CM` 21 (T64), `SEE_QA` 10 (T89) |
@@ -252,6 +252,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CH_PM` / `CH_PD` | 2944 / 3 | 60 / 61 | `CH_PRUNE` |
 | `SE_M` / `SE_TTD` | 4 / 2 | 62 / 63 | singular margin per ply, TT depth slack |
 | `SE_MIND` | 6 | – | minimum depth of the singular test |
+| `SE_DBL` / `SE_DBLN` | 20 / 6 | 92 / – | double extension: cp below singularBeta, most on one path |
 | `SEE_CM` | 21 | 64 | `SEE_PC` |
 | `CH_BA` / `CH_BMAX` | 145 / 1580 | 65 / 66 | continuation history bonus |
 | `HIST_BA` / `HIST_BMAX` (quiet history bonus / maximum) | 15 / 1668 | 67 / 68 | history update |
@@ -670,7 +671,7 @@ difference. Most of these are Linux builds.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T91` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T92` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -765,9 +766,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- an SPSA on the current evaluation (E44 with `EV_PAIRS`, `EV_PPAIRS` and `EV_KZONE`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
-  T89 (`SEE_QA`) and T76 (`LMP_B`, which decides which moves reach the deferred SEE test of `SEE_PQ` 2), then an SPRT; after it,
-  the constants of the 23,000-game run (section 1.3) once more;
+- one SPSA run of 28 constants on the current evaluation (the list below), then an SPRT;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
   the same engine); a few values compared in games (15, 36, 100) suit it better than SPSA;
 - the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them;
@@ -817,13 +816,27 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 - an easy-move rule at the root;
 - counting a repetition before the root as a draw only at the third occurrence.
 
-**Search constants for SPSA:** the 20 constants of section 1.3 were tuned in one run of 23,000 games, which ended on a plateau.
-Not part of that run: T2 (null-move base reduction), T6 (`LMR_CUT` step), T10, T11 (`LMR_RES` margins), T61 (`CH_PD`), T62, T63
-(singular margins), T74, T75 (pruning depth limits), T76 (late move count), T77 (IIR depth), T78, T79 (capture ordering split), T83,
-T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king danger conversion of `EV_KS2`, declared only when
-`EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
-games) and T90 (`QS_SEEM`). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
-1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
+**Search constants for SPSA:** a `-DTUNE` build declares 69 options. They fall into these groups:
+
+| Group | Options | How to set them |
+|---|---|---|
+| Continuous search constants (28) | T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89, T92 | one SPSA run with all of them |
+| Whole plies, or steps as coarse as that (9) | T2, T6, T61, T62, T63, T74, T75, T77, T79 | matches between neighbouring values |
+| Quiescence SEE limit (1) | T90 | matches: every SEE value is a multiple of 10 cp |
+| Time management (11) | T12 .. T16, T80 .. T84; T91 with a repeating control | a run of their own at 10+0.1 or longer |
+| Evaluation (20) | T40 .. T57, T87, T88 | the tuner (section 2.4) |
+
+The 28 belong together: the margins, the reductions and the history scales act on the same moves (T7 is a threshold on what T67 and T68 build up,
+T60 on T65, T66, T85 and T86). SPSA moves every constant with every game, so splitting the list costs games: in a simulation of 28 constants and 40,000
+games one run was as good as or better than two or four runs that share the games. A constant that does nothing at the time control of the run only
+drifts: leave it out. T66, T68 and T70 are caps that act from depth 10 to 11 on, so the run needs a time control that gets well past that depth.
+
+Step sizes: c at the last iteration (`tools/spsa.py` prints it) about 10 to 15 % of the value; `--param` takes the c of the first iteration, 2.5 times
+as much for 10,000 iterations.
+
+Runs so far: T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 in one run of 23,000 games, which ended on a plateau (section 1.3); T12 .. T16 and
+T80 .. T82 at 10+0.1 (`X23_TMSPSA`, section 1.3): T13, T80 and T81 moved, the other five stayed within the noise; T89 alone at 10+0.1 stayed at
+10.0 .. 10.3 over 800 games. T10, T11, T76, T78, T85, T86 and T92 were in no run. An SPSA result becomes a default only after an SPRT.
 All of these runs predate E33 / E34 and `EV_PAIRS` / `EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 and E44 kept
 its scale (`--norm-scale asm`); the search constants were not tuned again since (section 4).
 

@@ -13,7 +13,7 @@
 ; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move (two plies when
 ;          it is clearly singular, SE_DBL)
 ; Eval   : tapered evaluation (src/eval.asm)
-; Time   : movetime / wtime+btime(+inc, movestogo) / depth / nodes / infinite, stdin polled for "stop"
+; Time   : movetime / wtime+btime(+inc, movestogo) / depth / nodes / infinite / ponder, stdin polled for "stop" and "ponderhit"
 ; I/O    : UCI protocol, plus a plain console mode: type moves like e2e4
 ;
 ; Build:  Linux  : nasm -f elf64 zeval.asm -o zeval.o && ld zeval.o -o zeval && ./zeval
@@ -433,7 +433,8 @@ section .bss  align=64
 ; ----           score_moves writes 4 sentinels (INT_MIN) behind the score list.  -DPICKVERIFY (Linux test build) runs the scalar loop in every
 ; ----           pick() call and compares the index (exit code 6 on a difference).
 ; ---- INCHKHINT 1 (default) = the child node does not ask in_check again: search() takes r8d, qsearch() edx = "side to move is in check"
-; ----           (0 / 1, -1 = not known = compute), the parents pass what they already know (L_GIVES of the move just made, 0 after a null move).
+; ----           (0 / 1, -1 = not known = compute; search() also 2 = in check, but without the extra ply, CHKX), the parents pass what they already
+; ----           know (L_GIVES of the move just made, 0 after a null move).
 ; ----           0 = every node asks in_check itself.  -DINCHKVERIFY (Linux test build) asks in_check anyway and compares (exit code 4 / 5).
 %ifndef SIMDPICK
 %define SIMDPICK 5
@@ -452,10 +453,10 @@ section .bss  align=64
 ; ---- tree); cutNode is carried through the search.
 ; ---- On by default, a group of 16 switches: TM_STAB TM_FALL TM_INST TM_EFFORT RAZOR RFP_EXT FUT_LMRD NMP_TTG TTCUT_COND LMR_CUT
 ; ----   LMR_IMPR(=1) LMR_HIST LMR_TTC LMR_RES EVAL_TT NMP_CUT.  -DDEV8SEARCH sets each of them that is not given on the command line to 0, and
-; ----   CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD,
+; ----   CAPHIST, CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD,
 ; ----   QT_HIST and CORR_CC default to 0 there, CORR_TOT to 32): the reference search of tests/golden_depth8_dev8search.json.
-; ---- Off by default: IIR_CUT, EVALDIFF_HIST, NMP_VER (acts only at depth >= 14), LMR_BADCAP, LMR_MINM 3, LMR_IMPR=2, CHK_EXT, SE_NOSP, QS_EVSEE,
-; ----   IIR_HIT, IIR_TTD.
+; ---- Off by default: IIR_CUT, IIR_HIT, IIR_TTD, NMP_VER (acts only at depth >= 14), PROBCUT, SEEKM, QS_EVSEE, LMR_BADCAP, LMR_MINM 3, LMR_IMPR 2,
+; ----   CAP_LMR, CH_LMR, LMP_SF, CHK_EXT, NEG_EXT, SE_NOSP, REP_NULL, PAWN_HIST, CAPT_HIST, ORD_CHK, EVALDIFF_HIST, CH_SHARED, EV_R50, TM_INCD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -463,7 +464,7 @@ section .bss  align=64
 ; ----   LMR_CUT 1    cut node: R + LMR_CUTP (default 1)              LMR_IMPR 1  not improving: R + 1   (2: improving also R - 1)
 ; ----   LMR_HIST 1   quiet non-killer move: history > +LMR_HT R - 1, history < -LMR_HT R + 1 (LMR_HT 7490, history range +-16000)
 ; ----   LMR_TTC 1    the TT move is a capture: R + 1                 LMR_MINM n  first reduced move number (default 4; 3 = one move earlier)
-; ----   LMR_BADCAP 1 captures that SEE sorted behind the quiet moves (bad captures) are reduced too (R from the same table, min 1)
+; ----   LMR_BADCAP 1 captures that SEE sorted behind the quiet moves (bad captures) are reduced too (R from the same table)
 ; ----   LMR_RES 1    after a reduced search that beat alpha: score > best + LMR_DEEPM + 2 * newdepth -> re-search 1 ply deeper;
 ; ----                score < best + LMR_SHALM -> 1 ply shallower than the unreduced depth
 ; ---- Continuation history (CONTHIST 1): every unit keeps chtab[prev piece][prev to][piece][to] (12 x 64 rows of 12 x 64 int16, 1.2 MB).  chp[ply + 2]
@@ -487,7 +488,7 @@ section .bss  align=64
 ; ---- Null move:  NMP_CUT 1 only at cut nodes    NMP_TTG 1 skip when the TT proves score < beta (upper bound, depth >= depth - R)
 ; ----             NMP_RB / NMP_EDIV  R = NMP_RB + depth / 4 + min(599, eval - beta) / NMP_EDIV (defaults 3 / 182)
 ; ----             NMP_VER 1  at depth >= NMP_VERD (14): verification search with the null move disabled for 3/4 of the null-search depth (zugzwang safety)
-; ---- Static eval / pruning:  EVAL_TT 1  eval used by RFP / NMP / futility = TT score when its bound allows it ("improving" keeps the raw eval)
+; ---- Static eval / pruning:  EVAL_TT 1  eval used by razoring / RFP / NMP / futility = TT score when its bound allows it ("improving" keeps the raw eval)
 ; ----   RAZOR 1  non-PV, depth <= RAZOR_MAXD (3): eval + margin < alpha -> qsearch, return it if it stays below alpha.  margin = RAZOR_B + RAZOR_M * depth * depth
 ; ----            (RAZOR_SQ 1, default: 383 / 1151 / 2431 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
 ; ----   RAZOR_MATE 1  no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
@@ -507,7 +508,7 @@ section .bss  align=64
 ; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
 ; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
 ; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 3, default: 1/8; 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T91 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T92 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -784,7 +785,7 @@ section .bss  align=64
 %define SE_MC 1              ; SING 2: 0 = no multi-cut (the extension only; diagnosis)
 %endif
 ; ---- SE_DBL (default 20; 0 with DEV8SEARCH and with SING other than 2; ablation X35_NOSEDBL): centipawns; a TT move whose exclusion search
-; ---- fails more than SE_DBL below singularBeta is extended by two plies at a node that is not PV, at most SE_DBLN times on one path.
+; ---- fails more than SE_DBL (T92) below singularBeta is extended by two plies at a node that is not PV, at most SE_DBLN times on one path.
 ; ---- 0 = always one ply.
 %ifndef SE_DBL
 %ifdef DEV8SEARCH
@@ -868,8 +869,8 @@ section .bss  align=64
 ; ---- The ORDER is not the one of TTFIRST 0: the other moves are scored AFTER the subtree of the TT move, so the history / capture history /
 ; ---- continuation history they see already contains what that subtree learned (the usual lazy move picker).  Node counts therefore differ
 ; ---- (tests/golden_depth8_ttfirst.json); it is a search change and needs a strength test (candidates/FLAGS.txt: S3_TTFIRST).  BB=1 only.
-; ---- -DTTFEAGER (test build, needs TTFIRST 1): generate and score at the start as before and keep the list aside; the path through the one-move
-; ---- list is the same.  That build must reproduce golden_depth8.json bit for bit: it proves everything except the later scoring.
+; ---- -DTTFEAGER (test build, needs TTFIRST 1 and STAGED 0): generate and score at the start as before and keep the list aside; the path through the
+; ---- one-move list is the same.  That build must search the tree of STAGED 0 (golden_depth8_nostaged.json): it proves everything except the later scoring.
 ; ---- -DTTFVERIFY (test build, needs TTFIRST 1): at every node that tt_pseudo judges, generate the list and compare: accepted but not in the
 ; ---- list = exit code 12 (unsound: the move would be made without being generated); rejected but in the list and not a castling move = exit
 ; ---- code 13 (incomplete: harmless for the result, but the speed-up is lost).  tests/t_ttfirst.py.

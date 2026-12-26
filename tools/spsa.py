@@ -2,7 +2,7 @@
 """SPSA tuning of the numeric options T<n> of a -DTUNE build (search margins T0 .. T19, evaluation constants T20 .. T39, endgame scale T40 .. T57, qsearch delta margin T58, continuation history T59 .. T61,
 further search constants T62 .. T79, time curve T80 .. T84, history feedback T85 .. T86,
 king danger conversion T87 .. T88 (EV_KS2), quiet-move SEE margin T89 (SEE_PQ 2), quiescence SEE limit T90
-(QS_SEEM), stop point with movestogo T91 (TM_MTG): see tune_def in src/p5_main.asm).
+(QS_SEEM), stop point with movestogo T91 (TM_MTG), double extension margin T92 (SE_DBL): see tune_def in src/p5_main.asm).
 
 The unit of work is a game pair (colours swapped, same opening) between theta + c_k*delta and theta - c_k*delta with the same engine binary;
 delta = random signs, new for every pair.  Each of the --workers processes plays one pair after the other: a worker that has finished gets the
@@ -22,8 +22,9 @@ but a game is won at |score| >= --win-cp 400 for 6 plies (match.py: 700).
 
 usage:  python3 tools/spsa.py ENGINE --param T0=82,8 --param T4=95,10 ... [--iters 750] [--pairs 2] [--movetime 20 | --tc 10+0.1]
                                      [--workers N] [--r-end 0.02] [--seed 1] [--out spsa.json] [--epd tests/endgames.epd --no-adj]
-        --param Tn=start,c[,min,max]   start value, perturbation c (in the parameter's own units; c of about 5-10 % of the value, at
-                             least 0.5) and optional bounds: theta and both
+        --param Tn=start,c[,min,max]   start value, perturbation c of the first iteration (in the parameter's own
+                             units, at least 0.5; it falls to c / iters^0.101 at the last one, which should be about 10 to 15 % of the value: for
+                             10000 iterations give 2.5 times that; the start of the run prints both) and optional bounds: theta and both
                              perturbed values stay within [min, max] (a divisor or a window that must not reach 0, a margin that must stay > 0)
         --avg-last N         the result also gives the mean of theta over the last N iterations (default: the last fifth), which is less
                              noisy than the final point
@@ -39,7 +40,7 @@ file: the pairs that were running are played again (opening, signs and rounding 
 A few thousand games only move the parameters coarsely; real runs use tens of thousands.
 Parameters that do nothing in the default -DTUNE build (their switch is off; build with the switch on to tune them): T17 (EVALDIFF_HIST),
 T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT) and T59 (CH_LMR);
-T92 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
+T93 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
 T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
 T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.
@@ -305,6 +306,7 @@ def main():
     else: ops = match.get_openings(total, 0, a.seed, a.engine, 8, 90)
     print(f"spsa: {len(names)} parameters, {N} iterations x {a.pairs} pairs = {2 * total} games, {a.workers} workers, start positions: "
           + (a.epd if a.epd else (f"book {os.path.basename(book)}" if book else "random openings")), flush=True)
+    print("c at the first and the last iteration: " + "  ".join(f"{n} {c:g} -> {max(c / N ** 0.101, 0.5):.3g}" for n, c in zip(names, c0)), flush=True)
     run_args = {"start": theta[:], "c": c0, "iters": N, "pairs": a.pairs, "seed": a.seed, "r_end": a.r_end, "mode": list(mode), "epd": a.epd, "no_adj": a.no_adj}
     if any(x != -float("inf") for x in lo) or any(x != float("inf") for x in hi): run_args["bounds"] = [[l if l > -float("inf") else None, h if h < float("inf") else None] for l, h in zip(lo, hi)]
     if book: run_args["book"] = os.path.basename(book)

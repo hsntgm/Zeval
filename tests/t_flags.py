@@ -10,7 +10,7 @@ Part 2  the switches of docs/README.md (sections 1.2, 2.2 and 2.3): the document
 Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units, unit 1 when unit 0 is the same) and differs from
         the default build.  EV_CFG, the configuration number of the evaluation, is left out of the comparison: a candidate that changes
         nothing else is the default engine.
-Part 4  the options T0 .. T91 of a -DTUNE build: for each one a release build with -DNAME=x searches the same tree as the -DTUNE build with
+Part 4  the options T0 .. T92 of a -DTUNE build: for each one a release build with -DNAME=x searches the same tree as the -DTUNE build with
         Tn = x (x: another value), so a tuned value means the same in both; a time constant only has to change the release build.
 A message of the assembler, a warning included, is a failure in every part.
 
@@ -195,10 +195,10 @@ def part3(b, flags, text):
 
 def part4(b, text):
     i = text.index("\ntune_def:"); names = []
-    for l in text[i:text.index("times TUNEN-92", i)].splitlines():
+    for l in text[i:text.index("times TUNEN-93", i)].splitlines():
         m = re.match(r"(?:tune_def:)?\s*dd\s+([^;]*)", l)
         if m: names += [x.strip() for x in m[1].split(",")]
-    if len(names) != 92: raise SystemExit("t_flags.py: tune_def was not understood (%d entries)" % len(names))
+    if len(names) != 93: raise SystemExit("t_flags.py: tune_def was not understood (%d entries)" % len(names))
     fam = {}                            # six starts of every ending family: the scale rules act only there
     for l in read("tests", "endgames.epd").splitlines():
         m = re.match(r"([^#]+?)\s*#\s*(\S+)", l)
