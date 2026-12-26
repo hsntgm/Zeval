@@ -121,6 +121,25 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   before it is packed, and the new `KS2_DMAX` limits the danger. Same golden node count. `tests/t_ks2.py` has such positions and also
   checks the range of the packed score.
 
+### Tools
+
+- **`tools/spsa.py`:**
+  - No idle workers: every worker process gets its next game pair as soon as it has finished one. Until now an iteration waited for its last pair, so
+    with `--pairs 2` at most two workers had a game. Every pair has its own perturbation; `--pairs` only sets the schedule. `--workers` is one
+    per logical processor by default (was 2).
+  - The integer options are rounded with a random number that both sides of a pair share, so the mean of the values played is theta ± c. c may be as
+    small as 0.5 (was refused below about 1), and c_k stays at 0.5 or more.
+  - The engines stay alive from pair to pair (new ones after a failure, and for T88, which the shelter cache keeps).
+  - `--win-cp` (400; the win adjudication of `match.py` stays at 700), `--opt` (UCI options for both sides), the games per hour and the time left.
+  - Ctrl-C saves the state; the pairs that were running are played again with `--resume`. A state file that another program holds open under Windows
+    no longer ends the run, and neither does a worker process that dies.
+  - A state file of the earlier version needs `--win-cp 700` to resume.
+- `tests/match.py`: the game clock uses `time.perf_counter()`; `time.time()` moves in steps of up to 15.6 ms under Windows before Python 3.13. The runner
+  wakes up once per move, not for every info line.
+- Engine start in the test scripts (`tests/_eng.py`, `tests/match.py`): the reader thread of an engine that had quit could read the pipe of the next one, which had
+  got the same file number; the script then waited 60 s for `uciok`. `t_epd_play.py` and `t_endgames.py` showed it.
+- New `tests/t_spsa.py` (also in `tools/ci_invariants.sh`).
+
 ### Tests
 
 - `tuner/micro_tests.py` R2 compared the number of kept positions of two runs that draw different plies (`resolve.py` draws them by file name);

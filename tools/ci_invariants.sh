@@ -98,6 +98,7 @@ if want search; then  # search and move generation invariants
   run tmcurve_mtg python3 tests/t_tmcurve.py "$B/zeval_tmcm" --mtg 0   # TM_MTG 0: the old limits with movestogo
   run tmcurve_t91 python3 tests/t_tmcurve.py "$B/zeval_tmcmt" --mtgk 700 --uciopt T91=700   # a -DTUNE build: TMM_K from T91
   run tune       env ENGINE="$B/zeval_tune" python3 tests/t_tune.py
+  run spsa       env ENGINE="$B/zeval_tune" python3 tests/t_spsa.py   # tools/spsa.py: arithmetic, scheduling, stop and resume, engines that stay alive
   run ttr50      python3 tests/t_ttr50.py $Q
   run rootinfo   python3 tests/t_rootinfo.py
   run golden_all python3 tests/t_syzygy_off.py --golden

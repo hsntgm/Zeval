@@ -208,22 +208,25 @@ The full list is `tune_def` in `src/p5_main.asm`. The piece-square tables and ev
 ```sh
 sh tests/build1.sh zeval_tune -DTUNE                         # a single-thread -DTUNE build (Linux)
 python3 tools/spsa.py zeval_tune --param T0=82,8,20,200 --param T4=95,10 \
-        --iters 750 --pairs 2 --tc 10+0.1 --workers 8 --out spsa.json
+        --iters 5000 --pairs 2 --tc 5+0.05 --out spsa.json
 ```
 
 - **`--param Tn=start,c[,min,max]`** gives the start value, the perturbation size and optional bounds. A `c` of about
-  5 to 10 % of the value is a good start. A `c` too small to change the rounded integer is refused.
+  5 to 10 % of the value is a good start; it must be at least 0.5. The options are integers: both sides of a pair are rounded with one
+  random number, so constants of a few units (T62, T63, T74 .. T77) can be tuned too.
 - **Start-up check.** Before any games, the script verifies that the build uses every parameter: a `-DTUNE` build declares
   as options `T<n>` only the slots its code uses, so a parameter whose switch is off is refused. A depth-9 search of four positions
   is then run with `start - c` and `start + c`; when it does not change, the script prints a note and goes on, because many
   parameters act only in some positions (endgames, rare thresholds) or in deeper searches. `--no-check` skips the check.
-- **Each iteration** plays `--pairs` game pairs between two perturbed engines, using the openings and adjudication of
-  `tests/match.py`. `--book`, `--epd` and `--no-adj` work as in `match.py`.
+- **Workers.** Each of the `--workers` processes (default: one per logical processor) plays one game pair after the other, every pair with
+  its own perturbation, and never waits for the others. `--pairs` sets only the schedule (an iteration is `--pairs` pairs).
+- **Games** use the openings and rules of `tests/match.py`; `--book`, `--epd` and `--no-adj` work as there. A game is won at a score of
+  `--win-cp` 400 for 6 plies (`match.py`: 700). `--opt "Hash=16"` sets UCI options for both sides.
 - **Which mode to use:**
   - Use `--no-adj` for evaluation constants, so that adjudication by the engine's own score does not bias them.
   - Use `--tc` for time-management parameters; they are refused with `--movetime`.
-- **Results** are saved to `--out` every 10 iterations. `--resume` continues a stopped run, and a resumed run is the
-  same run.
+- **Results** are saved to `--out` every 30 seconds, at the end and on Ctrl-C. `--resume` (with the same arguments) continues a stopped run;
+  the pairs that were running are played again.
 - **The result** includes the mean over the last iterations (`--avg-last`), which is less noisy than the final point.
 
 Give SPSA few parameters, each with a clear effect. A few thousand games only move them coarsely; real runs use tens

@@ -40,9 +40,9 @@ Exit code: 0 whenever the run completed (the verdict is the printed line, not th
 A write to a crashed engine (BrokenPipe) is an engine failure (a lost game, adj="fail"), not a crash of the whole match.  Both engines are started once
 before the match as a pre-flight check (clear message for a wrong path).  An opening pool that cannot be filled (e.g. --plies 1 with --pool 50) stops with a
 message.  A corrupt openings_<seed>.json is rebuilt; the pool file is written atomically."""
-import argparse, hashlib, subprocess, random, math, os, sys, time, json
+import argparse, hashlib, subprocess, random, math, os, sys, threading, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _eng import resolve, PipeReader
+from _eng import resolve
 import sprt
 import chess
 from multiprocessing import Pool
@@ -51,10 +51,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Eng:
-    def __init__(self, path, opts=""):
+    """A UCI engine behind two pipes.  A thread reads its output and wakes the caller once, when the awaited line is complete, not for every
+    info line.  All waits and the clock of a game use time.perf_counter(): time.time() moves in steps of up to 15.6 ms under Windows before
+    Python 3.13 and follows corrections of the system clock.
+    detach: the engine does not get the Ctrl-C of the console (the caller ends it)"""
+    def __init__(self, path, opts="", detach=False):
+        kw = {} if not detach else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         self.p = subprocess.Popen(resolve(path), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.DEVNULL, bufsize=0)
-        self.rd = PipeReader(self.p.stdout); self.buf = b""
+                                  stderr=subprocess.DEVNULL, bufsize=0, **kw)
+        self.buf = b"\n"; self.want = None; self.eof = False         # buf starts with the end of the line read last
+        self.cv = threading.Condition()
+        threading.Thread(target=self._pump, daemon=True).start()
         try:
             self.send("uci"); self.wait("uciok", 60)                   # generous: a loaded machine must not turn a slow start into a crash
             for kv in filter(None, (x.strip() for x in opts.split(";"))):
@@ -64,29 +71,51 @@ class Eng:
         except RuntimeError:
             self.p.kill(); raise                                       # an engine that fails the handshake is not left running
 
+    def _pump(self):
+        fd = self.p.stdout.fileno()                                    # this thread holds self.p: the fd number cannot go to another engine meanwhile
+        while True:
+            try: d = os.read(fd, 65536)
+            except OSError: d = b""
+            with self.cv:
+                self.buf += d
+                if not d: self.eof = True
+                if self.want is not None and (self.eof or self._end() > 0): self.cv.notify()
+            if not d: return
+
+    def _end(self):
+        """index of the line end of the first complete line that starts with the awaited text, -1 = not there yet"""
+        i = self.buf.find(self.want)
+        return self.buf.find(b"\n", i + 1) if i >= 0 else -1
+
+    def _upto(self, tok, timeout):
+        """the output up to and including the first line that starts with tok ("" = the next line); None on timeout, raises on EOF"""
+        end = time.perf_counter() + timeout
+        with self.cv:
+            self.want = b"\n" + tok.encode()
+            try:
+                while True:
+                    i = self._end()
+                    if i > 0:
+                        out, self.buf = self.buf[1:i + 1], self.buf[i:]
+                        return out.decode(errors="replace")
+                    if self.eof: raise RuntimeError("engine died")
+                    left = end - time.perf_counter()
+                    if left <= 0: return None
+                    self.cv.wait(left)
+            finally: self.want = None
+
     def send(self, s):
         try: self.p.stdin.write((s + "\n").encode()); self.p.stdin.flush()
         except OSError: raise RuntimeError("engine died (write)")      # BrokenPipeError / OSError: the engine is gone
 
     def readline(self, timeout=0.5):
         """returns a line (str), "" on timeout, raises on EOF"""
-        end = time.time() + timeout
-        while b"\n" not in self.buf:
-            left = end - time.time()
-            if left <= 0: return ""
-            d = self.rd.get(left)
-            if d is None: return ""
-            if not d: raise RuntimeError("engine died")
-            self.buf += d
-        l, self.buf = self.buf.split(b"\n", 1)
-        return l.decode() + "\n"
+        return self._upto("", timeout) or ""
 
     def wait(self, tok, timeout=10):
-        end = time.time() + timeout
-        while time.time() < end:
-            l = self.readline()
-            if l.startswith(tok): return l
-        raise RuntimeError("timeout waiting " + tok)
+        out = self._upto(tok, timeout)
+        if out is None: raise RuntimeError("timeout waiting " + tok)
+        return out.splitlines(True)[-1]
 
     def newgame(self):
         self.send("ucinewgame"); self.send("isready"); self.wait("readyok", 60)
@@ -96,19 +125,18 @@ class Eng:
         score = None when the engine sent no score line (Zeval answers a position with one legal move at once)"""
         start = f"position fen {fen}" if fen else "position startpos"
         self.send(start + (" moves " + " ".join(moves) if moves else ""))
-        t0 = time.time()
+        t0 = time.perf_counter()
         self.send("go " + go)
-        score = None; end = t0 + timeout
-        while time.time() < end:
-            l = self.readline()
-            if not l: continue
+        out = self._upto("bestmove", timeout)
+        used = (time.perf_counter() - t0) * 1000.0
+        if out is None: raise RuntimeError("no bestmove (time forfeit)")
+        lines = out.splitlines(); score = None
+        for l in reversed(lines[:-1]):                                 # the last score line counts
             if l.startswith("info") and " score " in l:
-                t = l.split()
-                i = t.index("score")
+                t = l.split(); i = t.index("score")
                 score = int(t[i + 2]) if t[i + 1] == "cp" else (10000 if int(t[i + 2]) > 0 else -10000)
-            elif l.startswith("bestmove"):
-                return l.split()[1], score, (time.time() - t0) * 1000.0
-        raise RuntimeError("no bestmove (time forfeit)")
+                break
+        return lines[-1].split()[1], score, used
 
     def quit(self):
         try: self.send("quit"); self.p.wait(timeout=2)
@@ -137,10 +165,10 @@ def rules_result(b):
     return None
 
 
-def play(white, black, opening, mode, rec=None, adjudicate=True):
+def play(white, black, opening, mode, rec=None, adjudicate=True, win_cp=700):
     """returns (result from white's view: 1 / 0.5 / 0, adj).
     mode = ("movetime", ms) | ("nodes", n) | ("tc", base_ms, inc_ms) | ("tc", base_ms, inc_ms, moves)  (repeating control, movestogo)
-    adjudicate: True = win and draw adjudication, "win" = win adjudication only, False = none
+    adjudicate: True = win and draw adjudication, "win" = win adjudication only, False = none; win_cp = |score| of the win adjudication
     rec (dict or None): filled with {"opening", "plies": [[fen, white-view cp, uci, is_capture, gives_check], ...], "adj"}
     adj = how the game ended: None (real end), "win"/"draw" (adjudicated by the runner), "len" (move cap), "fail" (engine failure / illegal move / forfeit on time)."""
     fen = opening if isinstance(opening, str) else None              # a start position (str) or opening moves from the initial position (list)
@@ -195,7 +223,7 @@ def play(white, black, opening, mode, rec=None, adjudicate=True):
         r = rules_result(b)                                          # the rules first: a mate / stalemate / repetition on this ply is never adjudicated
         if r is not None:
             return end(r)
-        sign = 1 if wsc >= 700 else (-1 if wsc <= -700 else 0)
+        sign = 1 if wsc >= win_cp else (-1 if wsc <= -win_cp else 0)
         win_run = win_run + 1 if (sign != 0 and sign == last_sign) else (1 if sign != 0 else 0)
         last_sign = sign
         if win_run >= 6 and adjudicate: return end(1.0 if sign > 0 else 0.0, "win")
@@ -246,8 +274,8 @@ def make_openings(n, seed, ref, plies=8, cp=90):
         seen.add(tuple(mv))
         e.newgame(); e.send("position startpos moves " + " ".join(mv)); e.send("go depth 7")
         sc = None
-        end = time.time() + 20
-        while time.time() < end:
+        end = time.perf_counter() + 20
+        while time.perf_counter() < end:
             l = e.readline()
             if l.startswith("info") and " score cp " in l:
                 t = l.split(); sc = int(t[t.index("cp") + 1])

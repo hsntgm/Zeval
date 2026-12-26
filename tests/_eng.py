@@ -78,6 +78,7 @@ sys.excepthook = _excepthook
 class PipeReader:
     """Reads a subprocess pipe in a thread; get(timeout) returns bytes, b'' at EOF, None on timeout."""
     def __init__(self, fileobj):
+        self.f = fileobj                      # keeps the pipe open: a closed fd number goes to the next engine, and this thread would read its output
         self.fd = fileobj.fileno(); self.q = queue.Queue()
         threading.Thread(target=self._pump, daemon=True).start()
     def _pump(self):

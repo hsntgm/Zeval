@@ -147,6 +147,7 @@ Each script names the build it needs (`sh tests/build1.sh OUT -D...`).
 | `t_evspeed.py` | `EV_SFAST` / `EV_KLBITS` / `EV_BRSIGN` (on by default): golden reproduced, the same eval as all three off on random, endgame-class and king-line positions (`HWPOPCNT` 2 and 0, other constants of scale rule 6), `ev_scale` agrees wherever the fast path takes 64 (`-DSFASTVERIFY`); `--selftest` builds 10 broken versions. |
 | `t_ordering.py` | *report* Move-ordering statistics, optionally against a reference (`ordering_ref_*.json`) or a second build; `--gate` makes it a check. |
 | `t_tune.py` | `-DTUNE`: every read of the option table is marked (`TUSE`), and `uci` declares the options `T<n>` the build uses, with their current values. |
+| `t_spsa.py` | `tools/spsa.py`: schedule and rounding, every pair counted once with 12 workers, a dead worker, stop and resume; with a `-DTUNE` engine: engines that stay alive search the trees of new ones. |
 
 ## Matches and strength
 
