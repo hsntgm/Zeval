@@ -1431,7 +1431,7 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC    6,    5
 evp_end:
 %if EV_PPAIRS
-; EV_PPAIRS: pawn-pair values, slot k = ppairs[k] of tuner/model.py (the layout in front of pp_slot_own), tuned with the tables above (E34).
+; EV_PPAIRS: pawn-pair values, slot k = ppairs[k] of tuner/model.py (the layout in front of pp_slot_own), tuned with the tables above (E44).
 ; After each value: the slot number and one pair of squares it holds (own / enemy pawn, White's frame); "always 0": both sides count the pair
 ; in that slot, so it cancels.
 ppv:
