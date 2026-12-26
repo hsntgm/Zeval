@@ -136,6 +136,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   - A state file of the earlier version needs `--win-cp 700` to resume.
   - c in `--param` is the size at the first iteration; the start of a run now prints it with the size at the last one. The advice was
     too small by a factor of 2 to 4: about 10 to 15 % of the value at the last iteration (`docs/README.md`, section 4, with the groups of the options).
+- New `tune.bat` / `tools/tune_group.py`: runs one group of the `T<n>` options (`search`, `time`, `movestogo` by SPSA; `ply`, `qsee` by matches) from the
+  defaults of the build. `tune.bat build` makes `zeval_tune.exe`.
 - **T92:** the margin of the double extension (`SE_DBL`) is an option of a `-DTUNE` build.
 - `tests/match.py`: the game clock uses `time.perf_counter()`; `time.time()` moves in steps of up to 15.6 ms under Windows before Python 3.13. The runner
   wakes up once per move, not for every info line.

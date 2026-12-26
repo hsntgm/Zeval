@@ -20,6 +20,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `gen_pairs.py` | Writes the piece-pair table (`pairs_pf`, `EV_PAIRS`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |
 | `gen_kzone.py` | Writes the king-zone piece table (`kzone_pf`, `EV_KZONE`) of `src/eval.asm` from fitted weights. | `python3`, `numpy` |
 | `spsa.py` | SPSA tuning of the search and evaluation constants of a `-DTUNE` build. | `python3`, `python-chess` |
+| `tune_group.py` | One group of the `T<n>` options with the settings that suit it, by SPSA or matches; `tune.bat` runs it under Windows. | `python3`, `python-chess` |
 | `check_decb.py` | Checks that every comparison with `MATEB` in the sources is marked: `; DECB` (the decided bound, `TB_DECB` in the tablebase build) or `; MATEB:mate` (a true mate). | `python3` |
 | `tb_calibrate.py` | Measures the static evaluation against Syzygy tablebase verdicts, class by class. | `python3`, `python-chess`, Syzygy WDL files |
 
@@ -234,6 +235,37 @@ Tune the constants that act together in one run, each with a clear effect at the
 [docs/README.md](../docs/README.md) lists the groups. A few thousand games only move them coarsely; real runs use tens
 of thousands. Verify every result with an SPRT, for example
 `python3 tests/match.py zeval_tune zeval_tune --optA "T0=84;T4=112"`.
+
+### tune_group.py / tune.bat
+
+Runs `spsa.py` or `tests/match.py` for one group of options. Under Windows:
+
+```bat
+tune.bat                                    list the groups
+tune.bat build                              build zeval_tune.exe ("x64 Native Tools Command Prompt", nasm on PATH)
+tune.bat search --workers 10                start
+tune.bat search --workers 12 --resume       go on after Ctrl+C, also with another number of workers
+tune.bat ply --only T2,T6                   matches of these options only
+tune.bat time --show                        print the command without running it
+```
+
+Linux: `sh tests/build1.sh zeval_tune -DTUNE`, then `python3 tools/tune_group.py GROUP ...`.
+
+| Group | Options | Run |
+|---|---|---|
+| `search` | the 28 continuous search constants | SPSA, 5+0.05, 10,000 iterations (40,000 games) |
+| `time` | T12 .. T16, T80 .. T84 | SPSA, 10+0.1, 5,000 iterations (20,000 games) |
+| `movestogo` | T91 | SPSA, 40 moves in 10 s, 2,000 iterations (8,000 games) |
+| `ply` | T2, T6, T61, T62, T63, T74, T75, T77, T79 | matches at 10+0.1: one below and one above the default, SPRT [0, 4], at most 20,000 games each |
+| `qsee` | T90 | matches at 10+0.1: 15 and 100 against the default |
+| `eval` | T40 .. T57, T87, T88 | no games: names the [tuner](../tuner/README.md) |
+
+- **Start values** are the defaults of the build, so build it again after a change of the source. The steps and bounds are in `GROUPS` of the
+  script; `tests/t_spsa.py` checks that every option is in one group.
+- **Results** go to `results/`. An SPSA run does not overwrite the file of an earlier one: move it away or give `--out`. A match goes on from its
+  state file with the same command and refuses the state of another build.
+- **Workers:** by default `search` leaves two logical processors free, the groups at 10+0.1 use half of them.
+- Other arguments go to `spsa.py` or `match.py` and win over the settings of the group (`--tc 8+0.08`).
 
 ### tb_calibrate.py
 

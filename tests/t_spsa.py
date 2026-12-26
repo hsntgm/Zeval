@@ -6,7 +6,8 @@
 2. Scheduling with simulated games that end in random order: every pair is counted once, no worker waits, a run finds the optimum of a
    quadratic strength function, also when a worker dies and when the run is stopped and resumed.
 3. Engine (only when ENGINE is a -DTUNE build): engines that stay alive over changes of the options search the same trees as new ones; a
-   short run with a stop (Ctrl-C) and --resume plays every pair and leaves no engine process behind.
+   short run with a stop (Ctrl-C) and --resume plays every pair and leaves no engine process behind.  The groups of tools/tune_group.py
+   hold every option of the build exactly once, with bounds that spsa.py accepts.
   sh tests/build1.sh zeval_tune -DTUNE
   ENGINE=./zeval_tune python3 tests/t_spsa.py          (without ENGINE: parts 1 and 2)
 Exit code 0 = no FAIL.
@@ -15,7 +16,7 @@ import json, os, random, signal, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPSA = os.path.join(HERE, "..", "tools", "spsa.py")
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(SPSA))
-import match, spsa  # noqa: E402
+import match, spsa, tune_group  # noqa: E402
 INF = float("inf")
 bad = 0
 
@@ -127,6 +128,11 @@ def nodes(e, fens, depth):
 def engine(eng, tmp):
     slots = spsa.engine_slots(eng)
     if not slots: chk("ENGINE is a -DTUNE build", False); return
+    groups = tune_group.GROUPS; held = sorted(t for g in groups.values() for t in tune_group.options(g))
+    chk("tools/tune_group.py: every option of the build is in one group", held == sorted(slots), set(held) ^ set(slots))
+    off = [t for g in groups.values() if g["kind"] == "spsa" for t, (c, lo, hi) in g["params"].items()
+           if t in slots and not (lo <= slots[t] <= hi and hi - lo >= 2 * c * g["iters"] ** 0.101)]
+    chk("tools/tune_group.py: the defaults are within the bounds, the bounds wider than the first step", not off, off)
     names = [f"T{n}" for n in sorted(slots) if n not in spsa.TM_SLOTS | spsa.CACHED_SLOTS]
     rng = random.Random(4); live = match.Eng(eng); diff = []; trees = set()
     for i in range(12):

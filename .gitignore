@@ -38,5 +38,8 @@ tuner/eval.asm.orig.written
 zeval_tuned.exe
 /zeval_tuned
 /zeval_nokz
+/zeval_tune
+/zeval_tune.exe
+/dist.tune_saved/
 zeval_see
 zeval_ppverify

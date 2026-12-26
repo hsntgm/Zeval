@@ -818,6 +818,8 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 
 **Search constants for SPSA:** a `-DTUNE` build declares 69 options. They fall into these groups:
 
+`tune.bat GROUP` (Linux: `tools/tune_group.py`) runs a group with its settings: `search`, `ply`, `qsee`, `time`, `movestogo` (T91).
+
 | Group | Options | How to set them |
 |---|---|---|
 | Continuous search constants (28) | T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89, T92 | one SPSA run with all of them |
