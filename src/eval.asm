@@ -737,10 +737,10 @@
 %define HWPOPCNT 0
 %endif
 %ifndef BP_MG
-%define BP_MG 17
+%define BP_MG 16
 %endif
 %ifndef BP_EG
-%define BP_EG 69
+%define BP_EG 71
 %endif
 %ifndef TEMPO
 %define TEMPO 17
@@ -835,227 +835,227 @@ align 16
 matmg:      dw 0,82,337,365,477,1025,0
 mateg:      dw 0,94,281,297,512,936,0
 
-; The values below were tuned with tuner/tune.py (E34: 4.35 million quiet positions, the engine's own self-play games, external sets and the
-; pair corpus with soft labels, K 2.876 fitted on the E33 tables, prior 100, --norm-scale asm, with the pawn-pair values of EV_PPAIRS as a
-; term (ppv) and the piece-pair values of EV_PAIRS as a fixed offset: the tables are tuned for EV_PAIRS 1 and EV_PPAIRS 1; before them E33,
-; the same data without EV_PPAIRS, K 3.154, prior 300); the tables hold pst = tuned(pst + material) - material.  Fitted separately: EG2_* (tuner/fit_special.py),
+; The values below were tuned with tuner/tune.py (E44: 5.93 million quiet positions with game results, the engine's own self-play games and
+; external sets, K 3.076 fitted on the E34 tables, prior 3000, --norm-scale asm, with the pawn-pair values of EV_PPAIRS as a term (ppv) and
+; EV_KS2, EV_PAIRS and EV_KZONE as a fixed offset: the tables are tuned for these switches on; before them E34, 4.35 million positions,
+; K 2.876, prior 100); the tables hold pst = tuned(pst + material) - material.  Fitted separately: EG2_* (tuner/fit_special.py),
 ; SC_* (tuner/fit_scale.py), IN_* (tuner/fit_init.py).  imb_* were tuned alone (--free imbalance --from-zero, prior 100).  Hand-set:
 ; KD_* (an integer search over them, with the danger table refitted, found no better set), EV_LAZYT*.
-; (tuned by tuner/tune.py: 2026-12-11, 4347684 positions, K 2.876, prior 100, free 'pst,bp,full'; the tables below are pst = tuned(pst + material) - material, BP 17/69, tempo 17)
+; (tuned by tuner/tune.py: 2026-12-26, 5927926 positions, K 3.076, prior 3000, free 'all'; the tables below are pst = tuned(pst + material) - material, BP 16/71, tempo 17)
 ; piece-square tables: rank 8 first, files a..h, White's point of view
 pst_mg:
     dw    0,    0,    0,    0,    0,    0,    0,    0
-    dw   81,   64,   86,   96,  119,   98,   96,   69
-    dw   16,   16,   34,   18,   27,   53,   32,   21
-    dw  -47,  -38,  -41,  -57,  -54,  -28,  -26,  -49
-    dw  -55,  -60,  -48,  -65,  -61,  -42,  -49,  -58
-    dw  -47,  -44,  -45,  -41,  -33,  -41,  -26,  -46
-    dw  -44,  -37,  -38,  -25,  -30,  -10,  -12,  -42
+    dw   79,   65,   87,   97,  119,  101,   96,   74
+    dw   19,   18,   34,   19,   25,   55,   32,   20
+    dw  -51,  -41,  -46,  -58,  -55,  -32,  -32,  -54
+    dw  -57,  -64,  -49,  -70,  -67,  -49,  -57,  -63
+    dw  -51,  -49,  -52,  -55,  -43,  -50,  -35,  -51
+    dw  -47,  -42,  -39,  -33,  -36,  -13,  -21,  -49
     dw    0,    0,    0,    0,    0,    0,    0,    0
-    dw -175,  -84,  -72,   -6,   28,  -84,  -32, -108
-    dw  -46,  -55,    7,    1,   55,   13,    9,  -16
-    dw  -33,  -12,   11,   28,   26,   58,    9,   -2
-    dw   -8,    1,   18,   22,   23,   27,   12,    7
-    dw  -17,    4,    9,   16,   16,   16,   24,   -7
-    dw  -21,  -16,   -9,   -1,    0,   -3,   -8,  -19
-    dw  -36,  -31,  -14,  -10,  -11,  -10,  -13,  -19
-    dw  -25,  -13,  -32,  -27,  -20,  -19,  -15,  -47
-    dw  -22,  -55,  -46,  -48,  -83,  -49,  -22,  -32
-    dw  -35,  -46,  -21,  -34,  -47,    6,  -51,   -8
-    dw  -15,    5,    7,   -4,    7,   17,    6,   -9
-    dw  -22,    2,    0,   15,   13,   16,    2,  -13
-    dw   -8,   -8,    4,    9,   15,    1,    6,   -6
-    dw  -10,    0,   -8,    4,    0,    2,    3,    9
-    dw   -1,   -4,    6,   -6,   -3,   12,   14,    3
-    dw  -11,    4,  -10,  -18,  -14,  -10,   -4,   -2
-    dw    2,   11,  -10,    9,    8,   -3,   28,    6
-    dw  -11,  -23,  -12,   -5,  -10,   -2,   -3,   12
-    dw  -18,    9,    5,   21,   28,   24,   33,   -4
-    dw  -26,  -14,   -5,   22,   14,   15,   13,   -4
-    dw  -33,  -29,  -35,  -29,  -20,  -21,   -3,  -28
-    dw  -37,  -29,  -34,  -25,  -23,  -19,  -11,  -24
-    dw  -41,  -22,  -19,  -22,  -12,   -6,   -7,  -52
-    dw  -15,  -16,   -8,   -4,   -2,    2,  -14,  -15
-    dw   -7,   23,   21,   30,   45,   57,   41,   33
-    dw   -8,  -19,    4,  -30,  -25,   33,  -14,   47
-    dw   -6,   11,   16,   24,   35,   29,   39,   -1
-    dw    1,   10,    6,   -7,    9,   25,   20,   16
-    dw    2,   16,    3,   11,    5,   20,   14,    7
-    dw   10,   12,   14,    9,    7,   11,   20,    8
-    dw   12,   12,   16,   17,   18,   29,   31,   15
-    dw   23,    8,   10,   16,   23,   21,   25,   43
-    dw   25,   40,   58,   16,   36,   32,   37,   59
-    dw   -4,   16,   -5,    7,    6,   60,   -3,  -19
-    dw   14,   60,    0,  -26,  -19,   45,   34,  -16
-    dw  -32,    3,  -34,  -61,  -54,  -37,  -20,  -55
-    dw  -12,   -4,  -35,  -71,  -68,  -58,  -27,  -72
-    dw    6,   -9,  -48,  -64,  -55,  -54,  -31,  -48
-    dw   12,   -7,  -41,  -78,  -74,  -53,  -22,   -5
-    dw   -7,    7,  -16,  -63,  -38,  -72,  -13,   -6
+    dw -174,  -80,  -71,   -2,   29,  -82,  -29, -104
+    dw  -40,  -49,   10,    8,   57,   19,   14,   -8
+    dw  -31,  -10,   16,   35,   33,   59,   12,    0
+    dw   -4,    2,   18,   22,   22,   26,   11,    8
+    dw  -12,    7,    9,   16,   17,   16,   26,   -2
+    dw  -15,  -11,   -6,    1,    2,    0,   -5,  -17
+    dw  -24,  -23,  -10,   -6,   -7,   -8,  -11,  -13
+    dw  -21,   -5,  -26,  -24,  -14,  -15,   -7,  -44
+    dw  -18,  -50,  -43,  -44,  -80,  -44,  -16,  -28
+    dw  -27,  -45,  -16,  -31,  -40,   10,  -45,   -2
+    dw  -11,   12,    5,    4,   11,   24,    8,   -4
+    dw  -19,    4,    6,   17,   17,   20,    3,  -10
+    dw   -7,   -3,    8,   15,   20,    4,    8,   -4
+    dw   -4,    3,   -5,    7,    7,    7,   10,   15
+    dw   -1,   -2,    5,    1,    2,   17,   17,   11
+    dw  -16,    3,   -4,  -17,  -11,   -5,    3,   -3
+    dw    5,   14,   -6,   17,   11,    2,   31,   10
+    dw   -7,  -17,   -8,   -2,   -6,    5,    1,   12
+    dw  -14,   17,   11,   29,   36,   28,   39,    0
+    dw  -21,   -8,    1,   28,   19,   19,   14,    0
+    dw  -30,  -23,  -29,  -25,  -14,  -16,    1,  -25
+    dw  -29,  -21,  -30,  -17,  -18,  -12,   -6,  -18
+    dw  -33,  -13,  -11,  -16,   -7,    2,    3,  -45
+    dw   -6,   -9,   -1,    4,    4,   10,   -9,   -7
+    dw    5,   34,   32,   40,   56,   68,   51,   41
+    dw    7,  -10,   14,  -19,  -17,   41,   -3,   54
+    dw    8,   23,   26,   36,   44,   40,   45,   11
+    dw   15,   22,   15,    3,   18,   33,   32,   27
+    dw   12,   28,   15,   26,   18,   31,   23,   17
+    dw   22,   24,   27,   22,   19,   22,   27,   16
+    dw   23,   23,   25,   29,   28,   37,   39,   23
+    dw   35,   19,   23,   29,   35,   33,   38,   52
+    dw   25,   40,   58,   15,   36,   32,   36,   59
+    dw   -4,   15,   -5,    6,    6,   59,   -3,  -18
+    dw   14,   60,    0,  -28,  -20,   44,   33,  -16
+    dw  -30,    3,  -35,  -62,  -54,  -38,  -20,  -55
+    dw  -13,   -4,  -35,  -72,  -67,  -56,  -23,  -71
+    dw    2,  -13,  -49,  -64,  -53,  -53,  -31,  -42
+    dw   13,  -10,  -49,  -80,  -75,  -54,  -23,   -2
+    dw   -3,    6,  -18,  -66,  -34,  -72,  -12,   -1
 pst_eg:
     dw    0,    0,    0,    0,    0,    0,    0,    0
-    dw  119,  150,  160,  150,  143,  153,  155,  128
-    dw   66,   60,   54,   51,   54,   47,   57,   56
-    dw   60,   56,   42,   34,   38,   36,   51,   49
-    dw   52,   55,   32,   28,   29,   33,   48,   42
-    dw   35,   37,   25,   23,   24,   28,   28,   26
-    dw   39,   41,   31,   29,   43,   30,   32,   23
+    dw  119,  147,  159,  148,  145,  156,  157,  128
+    dw   66,   60,   54,   49,   53,   50,   60,   58
+    dw   58,   54,   42,   31,   34,   34,   49,   51
+    dw   50,   53,   29,   26,   25,   32,   48,   44
+    dw   33,   34,   27,   26,   24,   26,   26,   27
+    dw   38,   39,   33,   33,   44,   27,   30,   27
     dw    0,    0,    0,    0,    0,    0,    0,    0
-    dw  -45,  -14,   11,   11,    1,   27,  -21,  -67
-    dw  -20,    1,   -8,   17,    1,   -1,  -18,  -21
-    dw  -17,   -5,   23,   21,   27,   22,    2,  -16
-    dw   -9,    0,   19,   36,   37,   23,    5,  -13
-    dw   -5,    3,   22,   29,   29,   18,   -3,   -4
-    dw  -29,   -3,    4,   20,   17,    0,   -9,  -22
-    dw  -15,  -11,  -12,   -3,    1,  -15,  -11,  -13
-    dw  -37,  -43,   -6,    1,   -7,  -18,  -46,   -9
-    dw   21,   28,   32,   36,   41,   35,   29,   18
-    dw   23,   28,   28,   31,   34,   25,   35,   10
-    dw   24,   20,   24,   29,   29,   32,   26,   22
-    dw   26,   18,   22,   29,   28,   18,   22,   20
-    dw   11,   17,   24,   28,   26,   25,   14,    9
-    dw    7,   11,   22,   23,   26,   17,    7,    2
-    dw    4,    2,    8,   18,   18,    6,    1,  -18
-    dw    5,    8,   11,   19,   20,   16,    9,    0
-    dw   62,   62,   68,   61,   63,   73,   63,   62
-    dw   51,   60,   59,   56,   55,   52,   56,   48
-    dw   50,   42,   45,   39,   34,   42,   42,   44
-    dw   50,   46,   50,   42,   44,   41,   39,   36
-    dw   46,   48,   56,   51,   50,   49,   39,   34
-    dw   34,   39,   44,   39,   36,   37,   29,   19
-    dw   27,   26,   32,   30,   25,   24,   23,   26
-    dw   22,   27,   28,   23,   24,   33,   25,    7
-    dw  114,  113,  124,  114,  103,  105,  113,  117
-    dw  108,  104,  106,  144,  144,  116,  155,   91
-    dw   92,   94,  104,  102,  118,  115,  106,  126
-    dw  116,  118,  116,  138,  136,  126,  136,  128
-    dw  110,  106,  120,  129,  129,  112,  111,  120
-    dw   74,   85,  107,  104,  104,  103,   70,   75
-    dw   66,   68,   66,   87,   85,   45,   26,   58
-    dw   43,   71,   74,   89,   83,   56,   34,   24
-    dw -147,  -54,  -36,   -9,   -7,  -21,  -51, -132
-    dw  -24,   20,   34,   23,   24,   23,   19,  -16
-    dw  -10,   22,   43,   50,   51,   50,   36,    3
-    dw    1,   16,   44,   53,   50,   44,   28,    5
-    dw  -14,    9,   34,   48,   46,   34,   16,   -2
-    dw  -22,    4,   25,   35,   35,   27,    8,   -7
-    dw  -27,   -4,   13,   25,   22,   16,    1,  -24
-    dw  -69,  -31,  -16,  -11,  -28,   -4,  -24,  -75
+    dw  -44,  -10,   12,   15,    3,   30,  -17,  -62
+    dw  -16,    5,   -7,   20,    3,    2,  -15,  -19
+    dw  -14,    0,   26,   24,   32,   24,    2,  -16
+    dw   -5,    2,   25,   42,   43,   26,    7,  -12
+    dw   -3,    3,   27,   34,   35,   21,   -2,   -6
+    dw  -32,   -2,    7,   23,   21,    2,   -8,  -23
+    dw  -14,  -10,  -10,    2,    4,  -12,   -8,  -11
+    dw  -32,  -43,   -4,    4,   -3,  -11,  -48,   -6
+    dw   25,   37,   37,   43,   47,   40,   37,   23
+    dw   29,   33,   34,   36,   41,   33,   41,   16
+    dw   27,   25,   30,   32,   29,   36,   31,   30
+    dw   31,   22,   25,   32,   32,   20,   28,   23
+    dw   13,   19,   27,   32,   27,   30,   15,   15
+    dw   12,   11,   26,   27,   30,   18,   10,    3
+    dw    8,    6,   13,   22,   22,    9,   -2,  -14
+    dw   10,   13,   17,   25,   24,   17,   14,    1
+    dw   68,   68,   76,   68,   69,   78,   68,   68
+    dw   58,   66,   65,   63,   62,   56,   61,   52
+    dw   58,   48,   52,   45,   40,   50,   46,   50
+    dw   61,   55,   57,   52,   52,   49,   48,   44
+    dw   54,   56,   63,   61,   57,   56,   46,   42
+    dw   41,   45,   53,   47,   45,   45,   35,   25
+    dw   33,   33,   37,   36,   31,   28,   27,   32
+    dw   26,   33,   35,   29,   30,   40,   31,   14
+    dw  129,  124,  136,  125,  114,  116,  123,  127
+    dw  118,  117,  120,  154,  155,  123,  166,  101
+    dw  104,  105,  114,  112,  127,  126,  117,  137
+    dw  128,  130,  128,  151,  150,  138,  147,  141
+    dw  122,  115,  133,  137,  139,  123,  125,  132
+    dw   83,   95,  117,  115,  114,  117,   84,   84
+    dw   76,   78,   80,   99,   99,   61,   39,   68
+    dw   55,   82,   84,  104,   98,   67,   44,   34
+    dw -148,  -56,  -38,  -11,  -10,  -24,  -54, -134
+    dw  -25,   20,   32,   21,   23,   19,   16,  -16
+    dw  -10,   25,   42,   48,   49,   48,   33,    4
+    dw    4,   17,   44,   51,   50,   43,   28,    7
+    dw  -15,   10,   34,   50,   46,   36,   15,   -2
+    dw  -24,    5,   27,   36,   37,   28,    9,   -9
+    dw  -29,   -1,   16,   28,   23,   17,    3,  -24
+    dw  -75,  -31,  -12,  -10,  -27,    0,  -22,  -77
 
 evp:                            ; terms of the full evaluation, layout: EV_* above
 ; mob_n
     SC  -25,   -6
     SC  -10,   38
-    SC   -5,   69
-    SC   -2,   83
-    SC    2,   89
-    SC    6,   97
-    SC   10,   97
-    SC   15,   90
-    SC   21,   79
+    SC   -5,   70
+    SC   -2,   84
+    SC    2,   90
+    SC    6,   98
+    SC   10,   98
+    SC   15,   91
+    SC   21,   80
 ; mob_b
     SC  -36,    1
     SC  -32,   31
     SC  -24,   44
-    SC  -19,   58
-    SC  -13,   71
-    SC  -10,   82
-    SC  -10,   88
-    SC   -9,   91
-    SC   -7,   94
-    SC   -4,   92
-    SC   -3,   90
-    SC   16,   85
-    SC   23,   92
-    SC   36,   71
+    SC  -19,   59
+    SC  -13,   72
+    SC  -10,   83
+    SC  -10,   89
+    SC   -9,   92
+    SC   -7,   95
+    SC   -4,   93
+    SC   -3,   91
+    SC   16,   86
+    SC   23,   93
+    SC   36,   72
 ; mob_r
-    SC  -25,   63
-    SC  -18,   90
-    SC  -16,   96
-    SC  -14,  102
-    SC  -15,  113
-    SC  -10,  116
-    SC  -10,  125
-    SC   -6,  125
-    SC   -5,  129
-    SC   -2,  133
-    SC    0,  136
-    SC    2,  138
-    SC   10,  136
-    SC   15,  129
-    SC   32,  122
+    SC  -25,   64
+    SC  -18,   91
+    SC  -16,   97
+    SC  -14,  103
+    SC  -15,  114
+    SC  -10,  117
+    SC  -10,  126
+    SC   -6,  126
+    SC   -5,  130
+    SC   -2,  134
+    SC    0,  137
+    SC    2,  139
+    SC   10,  137
+    SC   15,  130
+    SC   32,  123
 ; mob_q
     SC   10,    0
     SC    9,   33
-    SC   10,   63
-    SC   11,   93
-    SC   12,  114
-    SC   15,  123
-    SC   16,  137
-    SC   17,  150
-    SC   19,  158
-    SC   20,  166
-    SC   24,  169
-    SC   25,  175
-    SC   26,  177
-    SC   26,  181
-    SC   27,  184
-    SC   26,  187
-    SC   20,  196
-    SC   29,  190
-    SC   33,  186
-    SC   27,  194
-    SC   40,  186
-    SC   40,  181
-    SC   53,  167
-    SC   77,  159
-    SC   92,  148
-    SC   78,  153
-    SC   77,  128
-    SC   81,  128
+    SC   10,   64
+    SC   11,   94
+    SC   12,  115
+    SC   15,  124
+    SC   16,  138
+    SC   17,  151
+    SC   19,  159
+    SC   20,  168
+    SC   24,  171
+    SC   25,  177
+    SC   26,  179
+    SC   26,  183
+    SC   27,  186
+    SC   26,  189
+    SC   20,  198
+    SC   29,  192
+    SC   33,  188
+    SC   27,  196
+    SC   40,  188
+    SC   40,  183
+    SC   53,  169
+    SC   78,  160
+    SC   93,  149
+    SC   79,  154
+    SC   78,  129
+    SC   82,  129
 ; passed
-    SC  -43,    9
-    SC  -43,   19
-    SC  -24,   26
-    SC   28,   27
-    SC   77,   60
-    SC  173,    4
+    SC  -48,   15
+    SC  -47,   27
+    SC  -27,   30
+    SC   34,   23
+    SC   86,   47
+    SC  170,  -15
 ; pp_own_king
-    SC    0,   40
-    SC   35,   20
-    SC   25,   10
-    SC    9,    2
-    SC   10,   -3
-    SC   13,    1
-    SC   27,   -9
-    SC   11,  -14
-; pp_enemy_king
-    SC  -44,   25
-    SC   14,    4
-    SC   30,   -4
-    SC   29,   -1
-    SC   29,    4
-    SC   25,    3
+    SC   -1,   42
+    SC   32,   22
     SC   24,   10
-    SC   23,    3
+    SC    9,    1
+    SC   11,   -6
+    SC   14,   -4
+    SC   25,  -14
+    SC   10,  -19
+; pp_enemy_king
+    SC  -40,   21
+    SC   12,    0
+    SC   25,   -6
+    SC   29,   -3
+    SC   30,    2
+    SC   25,    2
+    SC   26,   10
+    SC   25,    3
 ; doubled
-    SC  -14,  -22
+    SC  -13,  -17
 ; isolated
-    SC   -2,  -12
+    SC   -1,  -15
 ; supported
-    SC    5,   15
+    SC    4,   16
 ; phalanx
-    SC    2,   12
+    SC    1,   13
 ; rook_open
-    SC   27,   12
+    SC   23,   13
 ; rook_semi
-    SC   10,    7
+    SC    7,    8
 ; shield
     SC    9,   -1
 ; threat_pawn
-    SC  -37,   25
+    SC  -51,   22
 ; outpost
-    SC   17,   20
+    SC   16,   18
 ; king_attack
     SC  -42,  -51
     SC    0,    1
@@ -1066,124 +1066,124 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC   33,  -31
     SC  -16,   17
     SC    4,  -10
-    SC   37,   66
-    SC   65,   32
-    SC  103,   36
-    SC  150,   55
-    SC  145,   24
-    SC  152,   23
-    SC  108,   14
-    SC  123,   15
-    SC  138,   16
-    SC  156,   17
-    SC  173,   18
-    SC  191,   19
-    SC  211,   20
-    SC  232,   21
-    SC  253,   23
-    SC  276,   24
-    SC  300,   25
-    SC  324,   26
-    SC  349,   27
-    SC  377,   28
-    SC  385,   29
-    SC  385,   30
-    SC  385,   30
+    SC   37,   67
+    SC   66,   32
+    SC  104,   36
+    SC  151,   56
+    SC  146,   24
+    SC  153,   23
+    SC  109,   14
+    SC  124,   15
+    SC  139,   16
+    SC  157,   17
+    SC  175,   18
+    SC  193,   19
+    SC  213,   20
+    SC  234,   21
+    SC  255,   23
+    SC  279,   24
+    SC  303,   25
+    SC  327,   26
+    SC  352,   27
+    SC  381,   28
+    SC  389,   29
+    SC  389,   30
+    SC  389,   30
 ; thr_minor
-    SC    2,   14
-    SC   13,   40
-    SC    2,   24
-    SC   19,  -20
-    SC   16,  -87
+    SC    2,   16
+    SC   10,   41
+    SC   -7,   24
+    SC    7,  -29
+    SC  -20,  -75
 ; thr_rook
-    SC    4,   13
+    SC    4,   16
+    SC    9,   22
     SC   10,   21
-    SC   13,   21
-    SC    1,    2
-    SC   56,  -60
+    SC    1,   -2
+    SC   30,  -59
 ; thr_king
-    SC  -49,   27
+    SC  -45,   26
 ; hanging
-    SC   17,   24
+    SC   14,   22
 ; weak_qprot
-    SC    2,    2
+    SC    1,    4
 ; restricted
     SC    3,    0
 ; thr_safe_pawn
-    SC   39,  -33
+    SC   30,  -34
 ; thr_pawn_push
-    SC   13,   12
+    SC   12,   14
 ; knight_on_queen
-    SC    5,   -6
+    SC    4,   -5
 ; slider_on_queen
-    SC   12,   -7
+    SC   11,   -8
 ; kdanger
-    SC -155,  -11
-    SC -156,    8
-    SC -153,    4
-    SC -152,   16
-    SC -148,    5
-    SC -148,   12
-    SC -145,   23
-    SC -139,   11
-    SC -136,   12
-    SC -130,   17
-    SC -127,   14
-    SC -119,   24
-    SC -109,   20
-    SC -100,   23
-    SC  -88,   30
-    SC  -73,   29
-    SC  -65,   38
+    SC -156,  -11
+    SC -157,    8
+    SC -154,    4
+    SC -153,   16
+    SC -149,    5
+    SC -149,   12
+    SC -146,   23
+    SC -140,   11
+    SC -137,   12
+    SC -131,   17
+    SC -128,   14
+    SC -120,   24
+    SC -110,   20
+    SC -101,   23
+    SC  -89,   30
+    SC  -74,   29
+    SC  -66,   38
     SC  -34,   27
     SC  -24,   33
     SC    2,   15
     SC   13,   26
-    SC   68,   -2
-    SC   82,   10
-    SC  134,  -14
-    SC  159,  -17
-    SC  189,  -30
-    SC  230,  -49
-    SC  269,  -48
-    SC  305,  -85
-    SC  381, -101
-    SC  390,  -83
-    SC  324,  -33
-    SC  353,  -21
-    SC  365,   12
-    SC  340,   12
-    SC  346,   26
-    SC  227,   -2
-    SC  365,    8
-    SC  276,   65
-    SC  434,  127
-    SC  395,   71
-    SC  249,   -9
-    SC  278,   11
-    SC  307,   21
-    SC  348,   37
-    SC  360,   39
-    SC  330,    9
-    SC  360,   14
-    SC  367,   15
-    SC  408,   17
-    SC  385,   15
-    SC  385,   16
-    SC  385,   16
-    SC  385,   16
-    SC  385,   17
-    SC  385,   17
-    SC  385,   17
-    SC  385,   18
-    SC  385,   18
-    SC  385,   18
-    SC  385,   19
-    SC  385,   19
-    SC  385,   19
-    SC  385,   20
+    SC   69,   -2
+    SC   83,   10
+    SC  135,  -14
+    SC  160,  -17
+    SC  191,  -30
+    SC  232,  -49
+    SC  272,  -48
+    SC  308,  -86
+    SC  385, -102
+    SC  394,  -84
+    SC  327,  -33
+    SC  356,  -21
+    SC  368,   12
+    SC  343,   12
+    SC  349,   26
+    SC  229,   -2
+    SC  368,    8
+    SC  279,   66
+    SC  438,  128
+    SC  399,   72
+    SC  251,   -9
+    SC  281,   11
+    SC  310,   21
+    SC  351,   37
+    SC  363,   39
+    SC  333,    9
+    SC  363,   14
+    SC  370,   15
+    SC  412,   17
+    SC  389,   15
+    SC  389,   16
+    SC  389,   16
+    SC  389,   16
+    SC  389,   17
+    SC  389,   17
+    SC  389,   17
+    SC  389,   18
+    SC  389,   18
+    SC  389,   18
+    SC  389,   19
+    SC  389,   19
+    SC  389,   19
+    SC  389,   20
 ; passed_file
-    SC   -2,   -3
+    SC    0,   -4
 ; pp_king_them_w
     SC    0,    3
 ; pp_king_us_w
@@ -1191,8 +1191,8 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
 ; pp_king_us2_w
     SC    0,    0
 ; passed_free
-    SC  -20,   18
-    SC    2,   10
+    SC  -17,   16
+    SC    0,   10
     SC    1,    6
     SC    1,    3
 ; passed_free_def
@@ -1209,7 +1209,7 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC   -1,   -4
     SC    5,    5
     SC   28,   25
-    SC  138,   17
+    SC  139,   17
 ; blocked56
     SC   -9,   -8
     SC   -8,   -9
@@ -1220,7 +1220,7 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC    4,   -1
     SC    6,    2
     SC   -5,    9
-    SC   61,   -5
+    SC   62,   -5
     SC  -26,   -3
     SC   11,  -10
     SC   12,   -8
@@ -1251,7 +1251,7 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC   -2,   -8
     SC   -7,   -9
     SC  -12,   -3
-    SC  -48,   57
+    SC  -48,   58
     SC  -21,   25
     SC   -6,    3
     SC   -1,    2
@@ -1325,10 +1325,10 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC   -2,  -23
     SC   -8,   -7
     SC   27,   11
-    SC  -69,  -71
-    SC  -62,  -30
-    SC  -59, -136
-    SC -158, -122
+    SC  -70,  -72
+    SC  -63,  -30
+    SC  -60, -137
+    SC -159, -123
 ; imb_theirs
     SC    0,    0
     SC   -8,    9
@@ -1349,86 +1349,86 @@ evp:                            ; terms of the full evaluation, layout: EV_* abo
     SC   32,   47
     SC   49,   36
     SC   33,   47
-    SC   -8,   57
+    SC   -8,   58
     SC    0,    0
 ; space
     SC    5,  -15
 ; mob_n_pins
-    SC  -15,   68
-    SC    1,  131
-    SC   10,  168
-    SC   15,  184
-    SC   18,  191
-    SC   19,  200
-    SC   22,  199
-    SC   25,  198
-    SC   30,  188
+    SC  -12,   68
+    SC    5,  129
+    SC   12,  168
+    SC   16,  187
+    SC   19,  194
+    SC   20,  203
+    SC   23,  203
+    SC   26,  200
+    SC   32,  188
 ; mob_b_pins
-    SC  -32,   61
-    SC  -22,  114
-    SC  -10,  130
-    SC   -5,  150
-    SC    0,  164
-    SC    4,  176
+    SC  -26,   57
+    SC  -17,  112
+    SC   -7,  135
+    SC   -2,  156
+    SC    3,  172
     SC    6,  185
-    SC    8,  192
-    SC    8,  198
-    SC   15,  200
-    SC   13,  202
-    SC   29,  197
-    SC   25,  208
-    SC   30,  195
+    SC    8,  195
+    SC   11,  202
+    SC   12,  207
+    SC   19,  210
+    SC   18,  212
+    SC   33,  208
+    SC   27,  217
+    SC   34,  205
 ; mob_r_pins
-    SC  -13,  122
-    SC   -6,  223
-    SC    3,  244
-    SC    2,  257
-    SC    3,  266
-    SC    5,  275
-    SC    7,  282
-    SC    8,  287
-    SC   12,  291
-    SC   13,  296
-    SC   13,  301
-    SC   14,  307
-    SC   19,  309
-    SC   21,  309
-    SC   40,  303
+    SC   -6,  122
+    SC    2,  219
+    SC    9,  248
+    SC    8,  265
+    SC    9,  276
+    SC   10,  286
+    SC   12,  293
+    SC   13,  299
+    SC   17,  303
+    SC   18,  309
+    SC   19,  314
+    SC   20,  320
+    SC   23,  322
+    SC   26,  324
+    SC   45,  317
 ; mob_q_pins
     SC   -9,  -11
-    SC   70,  -56
-    SC   85,  102
-    SC   84,  226
-    SC   85,  295
-    SC   87,  320
-    SC   90,  344
-    SC   95,  354
-    SC   98,  360
-    SC  100,  373
-    SC  103,  378
-    SC  105,  386
-    SC  108,  391
-    SC  112,  391
-    SC  112,  394
-    SC  114,  396
-    SC  111,  405
-    SC  118,  400
-    SC  116,  403
-    SC  120,  396
-    SC  126,  395
-    SC  132,  386
-    SC  148,  370
-    SC  170,  350
-    SC  168,  349
-    SC  173,  326
-    SC  128,  281
-    SC  174,  206
+    SC   71,  -56
+    SC   87,  103
+    SC   90,  229
+    SC   92,  299
+    SC   93,  324
+    SC   96,  345
+    SC   99,  362
+    SC  102,  370
+    SC  103,  383
+    SC  106,  388
+    SC  109,  395
+    SC  111,  402
+    SC  115,  401
+    SC  115,  404
+    SC  118,  407
+    SC  116,  412
+    SC  122,  411
+    SC  117,  415
+    SC  125,  405
+    SC  128,  405
+    SC  137,  395
+    SC  151,  378
+    SC  176,  360
+    SC  171,  354
+    SC  176,  330
+    SC  131,  286
+    SC  177,  209
 ; kl_open
-    SC   17,   -3
+    SC   16,   -4
 ; kl_storm
-    SC   11,   -8
+    SC   10,  -10
 ; kl_heavy
-    SC    9,    3
+    SC    6,    5
 evp_end:
 %if EV_PPAIRS
 ; EV_PPAIRS: pawn-pair values, slot k = ppairs[k] of tuner/model.py (the layout in front of pp_slot_own), tuned with the tables above (E34).
@@ -1436,948 +1436,948 @@ evp_end:
 ; in that slot, so it cancels.
 ppv:
 ; ppairs
-    SC   -7,  -20     ;   0 own a2-a3
-    SC   -1,  -21     ;   1 own a2-a4
-    SC    0,  -12     ;   2 own a2-a5
-    SC  -20,   -3     ;   3 own a2-a6
-    SC    6,   -2     ;   4 own a2-a7
-    SC  -10,  -21     ;   5 own a3-a4
-    SC   -7,   -7     ;   6 own a3-a5
+    SC  -11,  -23     ;   0 own a2-a3
+    SC  -12,  -20     ;   1 own a2-a4
+    SC   -4,  -14     ;   2 own a2-a5
+    SC  -19,   -2     ;   3 own a2-a6
+    SC    8,   -2     ;   4 own a2-a7
+    SC  -13,  -28     ;   5 own a3-a4
+    SC   -6,  -12     ;   6 own a3-a5
     SC  -13,   -8     ;   7 own a3-a6
-    SC   -4,   -7     ;   8 own a3-a7
-    SC  -11,  -36     ;   9 own a4-a5
-    SC  -11,  -15     ;  10 own a4-a6
+    SC   -4,   -8     ;   8 own a3-a7
+    SC  -13,  -41     ;   9 own a4-a5
+    SC  -11,  -17     ;  10 own a4-a6
     SC  -14,  -13     ;  11 own a4-a7
-    SC    0,  -31     ;  12 own a5-a6
-    SC   -6,   -5     ;  13 own a5-a7
-    SC  -15,  -35     ;  14 own a6-a7
-    SC    4,   -1     ;  15 own b2-b3
-    SC    5,   16     ;  16 own b2-b4
-    SC    4,   16     ;  17 own b2-b5
-    SC   12,    7     ;  18 own b2-b6
-    SC    4,  -16     ;  19 own b2-b7
-    SC    8,   -3     ;  20 own b3-b4
-    SC    3,   19     ;  21 own b3-b5
-    SC    7,   20     ;  22 own b3-b6
-    SC  -12,  -16     ;  23 own b3-b7
-    SC   10,  -13     ;  24 own b4-b5
-    SC    4,   18     ;  25 own b4-b6
-    SC    2,    5     ;  26 own b4-b7
-    SC   -3,  -36     ;  27 own b5-b6
-    SC   -8,  -13     ;  28 own b5-b7
-    SC   -5,  -34     ;  29 own b6-b7
-    SC    6,   -8     ;  30 own c2-c3
-    SC   14,    9     ;  31 own c2-c4
-    SC   13,   17     ;  32 own c2-c5
-    SC    3,   19     ;  33 own c2-c6
-    SC    1,  -16     ;  34 own c2-c7
-    SC   -2,   -8     ;  35 own c3-c4
-    SC   19,   14     ;  36 own c3-c5
-    SC    5,   11     ;  37 own c3-c6
-    SC  -10,  -15     ;  38 own c3-c7
-    SC    5,   -2     ;  39 own c4-c5
-    SC    2,   21     ;  40 own c4-c6
-    SC  -16,  -22     ;  41 own c4-c7
+    SC    1,  -33     ;  12 own a5-a6
+    SC   -6,   -7     ;  13 own a5-a7
+    SC  -14,  -37     ;  14 own a6-a7
+    SC    1,    0     ;  15 own b2-b3
+    SC    4,   17     ;  16 own b2-b4
+    SC    7,   17     ;  17 own b2-b5
+    SC   14,    9     ;  18 own b2-b6
+    SC    7,  -14     ;  19 own b2-b7
+    SC    5,   -7     ;  20 own b3-b4
+    SC    2,   24     ;  21 own b3-b5
+    SC    4,   19     ;  22 own b3-b6
+    SC  -11,  -14     ;  23 own b3-b7
+    SC    6,  -17     ;  24 own b4-b5
+    SC    7,   17     ;  25 own b4-b6
+    SC    3,    7     ;  26 own b4-b7
+    SC   -2,  -38     ;  27 own b5-b6
+    SC  -11,  -16     ;  28 own b5-b7
+    SC   -5,  -35     ;  29 own b6-b7
+    SC    6,  -11     ;  30 own c2-c3
+    SC   14,    8     ;  31 own c2-c4
+    SC   12,   17     ;  32 own c2-c5
+    SC    3,   21     ;  33 own c2-c6
+    SC   -1,  -14     ;  34 own c2-c7
+    SC   -4,   -6     ;  35 own c3-c4
+    SC   17,   13     ;  36 own c3-c5
+    SC    8,   15     ;  37 own c3-c6
+    SC   -9,  -13     ;  38 own c3-c7
+    SC    7,   -7     ;  39 own c4-c5
+    SC    2,   24     ;  40 own c4-c6
+    SC  -15,  -21     ;  41 own c4-c7
     SC    5,   -7     ;  42 own c5-c6
-    SC    9,   -4     ;  43 own c5-c7
-    SC   -4,  -17     ;  44 own c6-c7
-    SC  -22,   -1     ;  45 own d2-d3
-    SC   -6,   16     ;  46 own d2-d4
-    SC   -6,   25     ;  47 own d2-d5
-    SC  -14,    9     ;  48 own d2-d6
+    SC    9,   -5     ;  43 own c5-c7
+    SC   -4,  -18     ;  44 own c6-c7
+    SC  -22,   -2     ;  45 own d2-d3
+    SC   -3,   17     ;  46 own d2-d4
+    SC   -5,   30     ;  47 own d2-d5
+    SC  -16,   10     ;  48 own d2-d6
     SC   -8,  -12     ;  49 own d2-d7
-    SC   -1,   -3     ;  50 own d3-d4
-    SC    5,   25     ;  51 own d3-d5
-    SC   -9,   14     ;  52 own d3-d6
-    SC  -13,    6     ;  53 own d3-d7
-    SC   -8,    7     ;  54 own d4-d5
-    SC   10,   -1     ;  55 own d4-d6
-    SC   -3,   17     ;  56 own d4-d7
-    SC  -19,  -13     ;  57 own d5-d6
-    SC   -8,   -5     ;  58 own d5-d7
-    SC   -7,  -20     ;  59 own d6-d7
+    SC    0,   -6     ;  50 own d3-d4
+    SC    6,   26     ;  51 own d3-d5
+    SC  -10,   16     ;  52 own d3-d6
+    SC  -14,    4     ;  53 own d3-d7
+    SC  -11,    5     ;  54 own d4-d5
+    SC    7,    2     ;  55 own d4-d6
+    SC   -2,   19     ;  56 own d4-d7
+    SC  -16,  -13     ;  57 own d5-d6
+    SC   -7,   -3     ;  58 own d5-d7
+    SC   -7,  -22     ;  59 own d6-d7
     SC   18,  -27     ;  60 own a2-b2
-    SC   21,  -11     ;  61 own a2-b3
-    SC    6,   -1     ;  62 own a2-b4
-    SC   -2,   -1     ;  63 own a2-b5
-    SC  -17,  -14     ;  64 own a2-b6
-    SC   -8,  -16     ;  65 own a2-b7
-    SC   19,  -13     ;  66 own b2-a3
-    SC   20,  -24     ;  67 own a3-b3
-    SC   20,  -10     ;  68 own a3-b4
-    SC    0,    1     ;  69 own a3-b5
-    SC  -10,    1     ;  70 own a3-b6
-    SC  -14,  -24     ;  71 own a3-b7
-    SC    5,   -1     ;  72 own b2-a4
-    SC   10,  -12     ;  73 own b3-a4
-    SC   17,  -10     ;  74 own a4-b4
-    SC    7,    2     ;  75 own a4-b5
-    SC    0,   13     ;  76 own a4-b6
-    SC    5,  -15     ;  77 own a4-b7
-    SC   -5,    3     ;  78 own b2-a5
-    SC   -4,    4     ;  79 own b3-a5
-    SC    3,    1     ;  80 own b4-a5
-    SC    4,   30     ;  81 own a5-b5
-    SC   24,   21     ;  82 own a5-b6
-    SC   14,   32     ;  83 own a5-b7
-    SC    0,   -2     ;  84 own b2-a6
-    SC    0,   -4     ;  85 own b3-a6
-    SC    1,   17     ;  86 own b4-a6
-    SC   -3,   20     ;  87 own b5-a6
-    SC   35,   68     ;  88 own a6-b6
-    SC   34,   64     ;  89 own a6-b7
-    SC  -29,    9     ;  90 own b2-a7
-    SC   -8,    0     ;  91 own b3-a7
-    SC   13,   16     ;  92 own b4-a7
-    SC    2,   55     ;  93 own b5-a7
-    SC   29,   54     ;  94 own b6-a7
+    SC   19,  -10     ;  61 own a2-b3
+    SC    8,    1     ;  62 own a2-b4
+    SC   -3,    2     ;  63 own a2-b5
+    SC  -13,  -12     ;  64 own a2-b6
+    SC   -8,  -15     ;  65 own a2-b7
+    SC   20,  -13     ;  66 own b2-a3
+    SC   21,  -26     ;  67 own a3-b3
+    SC   20,  -13     ;  68 own a3-b4
+    SC    0,    0     ;  69 own a3-b5
+    SC  -12,    3     ;  70 own a3-b6
+    SC  -13,  -21     ;  71 own a3-b7
+    SC    6,    2     ;  72 own b2-a4
+    SC   10,  -14     ;  73 own b3-a4
+    SC   20,  -12     ;  74 own a4-b4
+    SC    7,    1     ;  75 own a4-b5
+    SC   -1,   16     ;  76 own a4-b6
+    SC    7,  -11     ;  77 own a4-b7
+    SC   -3,    7     ;  78 own b2-a5
+    SC   -6,    7     ;  79 own b3-a5
+    SC    3,   -1     ;  80 own b4-a5
+    SC    8,   37     ;  81 own a5-b5
+    SC   30,   28     ;  82 own a5-b6
+    SC   15,   34     ;  83 own a5-b7
+    SC   -1,    3     ;  84 own b2-a6
+    SC   -5,    1     ;  85 own b3-a6
+    SC   -2,   22     ;  86 own b4-a6
+    SC   -4,   25     ;  87 own b5-a6
+    SC   37,   71     ;  88 own a6-b6
+    SC   37,   69     ;  89 own a6-b7
+    SC  -30,    9     ;  90 own b2-a7
+    SC   -9,    1     ;  91 own b3-a7
+    SC   15,   19     ;  92 own b4-a7
+    SC    2,   62     ;  93 own b5-a7
+    SC   32,   60     ;  94 own b6-a7
     SC    3,   20     ;  95 own a7-b7
-    SC   20,  -18     ;  96 own b2-c2
-    SC   27,   -6     ;  97 own b2-c3
-    SC    8,    0     ;  98 own b2-c4
-    SC    1,   -1     ;  99 own b2-c5
-    SC   -2,   -2     ; 100 own b2-c6
-    SC  -13,  -25     ; 101 own b2-c7
-    SC   33,   -2     ; 102 own c2-b3
-    SC   26,  -12     ; 103 own b3-c3
-    SC   18,   -6     ; 104 own b3-c4
-    SC    0,    0     ; 105 own b3-c5
-    SC   -5,   -9     ; 106 own b3-c6
-    SC  -33,  -10     ; 107 own b3-c7
-    SC   11,    7     ; 108 own c2-b4
-    SC   16,   -3     ; 109 own c3-b4
-    SC   19,    1     ; 110 own b4-c4
-    SC   26,    0     ; 111 own b4-c5
-    SC   -1,   22     ; 112 own b4-c6
-    SC  -31,  -10     ; 113 own b4-c7
-    SC   -3,    3     ; 114 own c2-b5
-    SC   -2,    5     ; 115 own c3-b5
-    SC    7,    2     ; 116 own c4-b5
-    SC   22,   32     ; 117 own b5-c5
-    SC   25,   44     ; 118 own b5-c6
-    SC   -6,   21     ; 119 own b5-c7
-    SC  -20,    5     ; 120 own c2-b6
-    SC  -12,    4     ; 121 own c3-b6
-    SC  -10,    9     ; 122 own c4-b6
-    SC   18,   41     ; 123 own c5-b6
-    SC   25,   62     ; 124 own b6-c6
-    SC   36,   70     ; 125 own b6-c7
-    SC  -20,  -14     ; 126 own c2-b7
-    SC  -27,    2     ; 127 own c3-b7
-    SC    9,   10     ; 128 own c4-b7
-    SC   15,   43     ; 129 own c5-b7
-    SC   54,   78     ; 130 own c6-b7
-    SC    3,   12     ; 131 own b7-c7
-    SC   10,   -9     ; 132 own c2-d2
-    SC   25,    2     ; 133 own c2-d3
-    SC    9,    2     ; 134 own c2-d4
-    SC   -1,   -3     ; 135 own c2-d5
-    SC   -4,  -21     ; 136 own c2-d6
-    SC    0,  -13     ; 137 own c2-d7
-    SC   23,   -8     ; 138 own d2-c3
-    SC   33,   -3     ; 139 own c3-d3
-    SC   28,    1     ; 140 own c3-d4
-    SC    1,    0     ; 141 own c3-d5
-    SC    0,  -11     ; 142 own c3-d6
-    SC  -10,  -16     ; 143 own c3-d7
-    SC   13,   -3     ; 144 own d2-c4
-    SC   26,    1     ; 145 own d3-c4
-    SC   26,    7     ; 146 own c4-d4
-    SC   15,   11     ; 147 own c4-d5
-    SC    7,   -1     ; 148 own c4-d6
-    SC  -10,  -13     ; 149 own c4-d7
-    SC   -7,   -5     ; 150 own d2-c5
-    SC    7,    4     ; 151 own d3-c5
-    SC   22,    7     ; 152 own d4-c5
-    SC   39,   40     ; 153 own c5-d5
-    SC   48,   53     ; 154 own c5-d6
-    SC   26,   35     ; 155 own c5-d7
-    SC  -17,  -13     ; 156 own d2-c6
-    SC  -21,   -8     ; 157 own d3-c6
-    SC   -2,   11     ; 158 own d4-c6
-    SC   32,   41     ; 159 own d5-c6
-    SC   36,   81     ; 160 own c6-d6
-    SC   42,   76     ; 161 own c6-d7
-    SC    0,    4     ; 162 own d2-c7
-    SC  -13,  -21     ; 163 own d3-c7
-    SC   -9,  -14     ; 164 own d4-c7
-    SC   13,   40     ; 165 own d5-c7
-    SC   31,   54     ; 166 own d6-c7
+    SC   23,  -21     ;  96 own b2-c2
+    SC   28,   -5     ;  97 own b2-c3
+    SC    8,    1     ;  98 own b2-c4
+    SC   -1,    2     ;  99 own b2-c5
+    SC   -3,   -1     ; 100 own b2-c6
+    SC  -13,  -23     ; 101 own b2-c7
+    SC   36,   -5     ; 102 own c2-b3
+    SC   29,  -16     ; 103 own b3-c3
+    SC   18,   -8     ; 104 own b3-c4
+    SC   -4,    2     ; 105 own b3-c5
+    SC   -2,   -7     ; 106 own b3-c6
+    SC  -34,   -9     ; 107 own b3-c7
+    SC   16,    8     ; 108 own c2-b4
+    SC   16,   -4     ; 109 own c3-b4
+    SC   22,   -1     ; 110 own b4-c4
+    SC   23,   -1     ; 111 own b4-c5
+    SC   -1,   26     ; 112 own b4-c6
+    SC  -32,   -7     ; 113 own b4-c7
+    SC   -5,    6     ; 114 own c2-b5
+    SC   -1,    5     ; 115 own c3-b5
+    SC    8,    1     ; 116 own c4-b5
+    SC   21,   39     ; 117 own b5-c5
+    SC   27,   49     ; 118 own b5-c6
+    SC   -7,   22     ; 119 own b5-c7
+    SC  -19,   10     ; 120 own c2-b6
+    SC  -13,    4     ; 121 own c3-b6
+    SC  -12,   11     ; 122 own c4-b6
+    SC   20,   42     ; 123 own c5-b6
+    SC   28,   68     ; 124 own b6-c6
+    SC   39,   75     ; 125 own b6-c7
+    SC  -20,  -11     ; 126 own c2-b7
+    SC  -27,    5     ; 127 own c3-b7
+    SC    9,   14     ; 128 own c4-b7
+    SC   17,   47     ; 129 own c5-b7
+    SC   59,   85     ; 130 own c6-b7
+    SC    3,   13     ; 131 own b7-c7
+    SC   12,   -9     ; 132 own c2-d2
+    SC   29,   -1     ; 133 own c2-d3
+    SC   12,    5     ; 134 own c2-d4
+    SC    0,   -2     ; 135 own c2-d5
+    SC   -6,  -18     ; 136 own c2-d6
+    SC   -1,  -12     ; 137 own c2-d7
+    SC   26,  -11     ; 138 own d2-c3
+    SC   37,   -7     ; 139 own c3-d3
+    SC   33,   -1     ; 140 own c3-d4
+    SC    1,   -1     ; 141 own c3-d5
+    SC   -3,   -9     ; 142 own c3-d6
+    SC   -9,  -15     ; 143 own c3-d7
+    SC   12,   -3     ; 144 own d2-c4
+    SC   28,   -2     ; 145 own d3-c4
+    SC   30,    9     ; 146 own c4-d4
+    SC   16,    9     ; 147 own c4-d5
+    SC    5,    1     ; 148 own c4-d6
+    SC   -9,  -10     ; 149 own c4-d7
+    SC   -6,   -7     ; 150 own d2-c5
+    SC    5,    4     ; 151 own d3-c5
+    SC   25,    5     ; 152 own d4-c5
+    SC   46,   46     ; 153 own c5-d5
+    SC   51,   57     ; 154 own c5-d6
+    SC   28,   40     ; 155 own c5-d7
+    SC  -16,  -12     ; 156 own d2-c6
+    SC  -28,  -10     ; 157 own d3-c6
+    SC   -6,   11     ; 158 own d4-c6
+    SC   34,   45     ; 159 own d5-c6
+    SC   39,   88     ; 160 own c6-d6
+    SC   45,   82     ; 161 own c6-d7
+    SC   -1,    3     ; 162 own d2-c7
+    SC  -12,  -20     ; 163 own d3-c7
+    SC  -11,  -15     ; 164 own d4-c7
+    SC   12,   41     ; 165 own d5-c7
+    SC   35,   62     ; 166 own d6-c7
     SC    2,    7     ; 167 own c7-d7
-    SC   42,    3     ; 168 own d2-e2
-    SC   28,   12     ; 169 own d2-e3
-    SC    5,    9     ; 170 own d2-e4
-    SC   -4,   -4     ; 171 own d2-e5
-    SC  -24,    3     ; 172 own d2-e6
-    SC   -8,  -15     ; 173 own d2-e7
-    SC   29,   -2     ; 174 own d3-e3
-    SC   17,    2     ; 175 own d3-e4
-    SC    2,    3     ; 176 own d3-e5
-    SC  -18,   -7     ; 177 own d3-e6
-    SC  -18,  -21     ; 178 own d3-e7
-    SC   24,   14     ; 179 own d4-e4
-    SC   25,    6     ; 180 own d4-e5
-    SC    0,   12     ; 181 own d4-e6
-    SC  -16,   -1     ; 182 own d4-e7
-    SC   38,   29     ; 183 own d5-e5
-    SC   48,   51     ; 184 own d5-e6
-    SC   -3,   19     ; 185 own d5-e7
-    SC   19,   53     ; 186 own d6-e6
-    SC   26,   55     ; 187 own d6-e7
+    SC   40,    1     ; 168 own d2-e2
+    SC   31,   16     ; 169 own d2-e3
+    SC    7,    5     ; 170 own d2-e4
+    SC   -4,   -3     ; 171 own d2-e5
+    SC  -26,    3     ; 172 own d2-e6
+    SC   -7,  -14     ; 173 own d2-e7
+    SC   36,   -3     ; 174 own d3-e3
+    SC   22,   -2     ; 175 own d3-e4
+    SC    3,    4     ; 176 own d3-e5
+    SC  -19,   -5     ; 177 own d3-e6
+    SC  -19,  -21     ; 178 own d3-e7
+    SC   29,   16     ; 179 own d4-e4
+    SC   24,    2     ; 180 own d4-e5
+    SC   -3,   12     ; 181 own d4-e6
+    SC  -18,   -2     ; 182 own d4-e7
+    SC   41,   34     ; 183 own d5-e5
+    SC   48,   57     ; 184 own d5-e6
+    SC   -1,   22     ; 185 own d5-e7
+    SC   21,   57     ; 186 own d6-e6
+    SC   29,   61     ; 187 own d6-e7
     SC    2,    6     ; 188 own d7-e7
-    SC   -1,    3     ; 189 own a2-c2
-    SC   -4,    3     ; 190 own a2-c3
-    SC   -5,   -1     ; 191 own a2-c4
-    SC   -4,   -1     ; 192 own a2-c5
-    SC   -8,    2     ; 193 own a2-c6
-    SC   -4,  -23     ; 194 own a2-c7
-    SC    2,    2     ; 195 own c2-a3
-    SC   -1,    1     ; 196 own a3-c3
-    SC   -2,    0     ; 197 own a3-c4
-    SC   -1,    3     ; 198 own a3-c5
-    SC   -8,    4     ; 199 own a3-c6
-    SC  -11,   -5     ; 200 own a3-c7
-    SC    0,    0     ; 201 own c2-a4
-    SC    1,    2     ; 202 own c3-a4
-    SC   -5,   -2     ; 203 own a4-c4
+    SC    0,    7     ; 189 own a2-c2
+    SC   -3,    6     ; 190 own a2-c3
+    SC   -4,    2     ; 191 own a2-c4
+    SC   -2,    4     ; 192 own a2-c5
+    SC   -5,    8     ; 193 own a2-c6
+    SC   -3,  -20     ; 194 own a2-c7
+    SC    2,    5     ; 195 own c2-a3
+    SC    1,    1     ; 196 own a3-c3
+    SC   -2,    1     ; 197 own a3-c4
+    SC   -4,    7     ; 198 own a3-c5
+    SC   -7,    9     ; 199 own a3-c6
+    SC  -12,   -2     ; 200 own a3-c7
+    SC    2,    4     ; 201 own c2-a4
+    SC    2,    6     ; 202 own c3-a4
+    SC   -4,   -1     ; 203 own a4-c4
     SC   -2,   -3     ; 204 own a4-c5
-    SC   -7,    1     ; 205 own a4-c6
-    SC    0,  -15     ; 206 own a4-c7
-    SC    1,   -1     ; 207 own c2-a5
-    SC   -6,    3     ; 208 own c3-a5
-    SC   -4,    2     ; 209 own c4-a5
-    SC  -10,  -11     ; 210 own a5-c5
-    SC  -17,    2     ; 211 own a5-c6
-    SC    3,   -6     ; 212 own a5-c7
-    SC  -12,    7     ; 213 own c2-a6
-    SC  -16,    9     ; 214 own c3-a6
-    SC  -10,    4     ; 215 own c4-a6
-    SC  -11,   -6     ; 216 own c5-a6
-    SC  -22,   -9     ; 217 own a6-c6
-    SC   -1,    1     ; 218 own a6-c7
-    SC  -13,    3     ; 219 own c2-a7
-    SC  -15,    7     ; 220 own c3-a7
-    SC    4,  -12     ; 221 own c4-a7
-    SC    5,  -14     ; 222 own c5-a7
-    SC    3,   20     ; 223 own c6-a7
-    SC    3,    8     ; 224 own a7-c7
-    SC    6,    5     ; 225 own b2-d2
-    SC    4,    6     ; 226 own b2-d3
-    SC    5,    4     ; 227 own b2-d4
-    SC    0,    2     ; 228 own b2-d5
-    SC  -14,   -8     ; 229 own b2-d6
-    SC  -25,   -5     ; 230 own b2-d7
-    SC    1,    9     ; 231 own d2-b3
-    SC    4,    3     ; 232 own b3-d3
-    SC    6,    2     ; 233 own b3-d4
-    SC   -1,    8     ; 234 own b3-d5
-    SC  -17,    4     ; 235 own b3-d6
-    SC  -10,   -2     ; 236 own b3-d7
-    SC   -5,    5     ; 237 own d2-b4
-    SC    0,   11     ; 238 own d3-b4
-    SC   -1,    2     ; 239 own b4-d4
-    SC    2,    9     ; 240 own b4-d5
-    SC   -2,   -1     ; 241 own b4-d6
-    SC   -6,   -7     ; 242 own b4-d7
-    SC  -10,    9     ; 243 own d2-b5
-    SC   -1,   11     ; 244 own d3-b5
-    SC    1,    2     ; 245 own d4-b5
-    SC  -15,   -2     ; 246 own b5-d5
-    SC   -4,    5     ; 247 own b5-d6
-    SC    0,   12     ; 248 own b5-d7
-    SC  -20,   -9     ; 249 own d2-b6
-    SC  -10,    6     ; 250 own d3-b6
-    SC   -2,   -2     ; 251 own d4-b6
-    SC  -11,   26     ; 252 own d5-b6
-    SC    3,   17     ; 253 own b6-d6
-    SC    0,   12     ; 254 own b6-d7
+    SC   -2,    2     ; 205 own a4-c6
+    SC    2,  -13     ; 206 own a4-c7
+    SC    4,    4     ; 207 own c2-a5
+    SC   -4,    6     ; 208 own c3-a5
+    SC   -1,    2     ; 209 own c4-a5
+    SC  -13,   -9     ; 210 own a5-c5
+    SC  -18,    5     ; 211 own a5-c6
+    SC    4,   -3     ; 212 own a5-c7
+    SC   -7,   11     ; 213 own c2-a6
+    SC  -15,   13     ; 214 own c3-a6
+    SC   -9,    9     ; 215 own c4-a6
+    SC   -6,   -8     ; 216 own c5-a6
+    SC  -22,   -8     ; 217 own a6-c6
+    SC   -1,    2     ; 218 own a6-c7
+    SC   -8,    8     ; 219 own c2-a7
+    SC  -15,    8     ; 220 own c3-a7
+    SC    5,   -8     ; 221 own c4-a7
+    SC    7,  -14     ; 222 own c5-a7
+    SC    3,   22     ; 223 own c6-a7
+    SC    4,   10     ; 224 own a7-c7
+    SC    8,    2     ; 225 own b2-d2
+    SC    7,    8     ; 226 own b2-d3
+    SC    6,    9     ; 227 own b2-d4
+    SC    0,    8     ; 228 own b2-d5
+    SC  -16,   -3     ; 229 own b2-d6
+    SC  -24,   -1     ; 230 own b2-d7
+    SC    2,    7     ; 231 own d2-b3
+    SC    5,    5     ; 232 own b3-d3
+    SC    6,    4     ; 233 own b3-d4
+    SC   -5,   13     ; 234 own b3-d5
+    SC  -16,    4     ; 235 own b3-d6
+    SC   -9,   -1     ; 236 own b3-d7
+    SC   -2,    6     ; 237 own d2-b4
+    SC    1,   14     ; 238 own d3-b4
+    SC    0,    3     ; 239 own b4-d4
+    SC   -1,   10     ; 240 own b4-d5
+    SC    0,    1     ; 241 own b4-d6
+    SC   -5,   -3     ; 242 own b4-d7
+    SC   -5,    7     ; 243 own d2-b5
+    SC   -2,   15     ; 244 own d3-b5
+    SC    1,    5     ; 245 own d4-b5
+    SC  -19,   -2     ; 246 own b5-d5
+    SC   -4,    7     ; 247 own b5-d6
+    SC    0,   13     ; 248 own b5-d7
+    SC  -18,   -8     ; 249 own d2-b6
+    SC  -13,    3     ; 250 own d3-b6
+    SC    3,    3     ; 251 own d4-b6
+    SC   -6,   33     ; 252 own d5-b6
+    SC    2,   19     ; 253 own b6-d6
+    SC    0,   13     ; 254 own b6-d7
     SC    7,   -3     ; 255 own d2-b7
-    SC  -26,   -3     ; 256 own d3-b7
-    SC  -15,    9     ; 257 own d4-b7
-    SC    7,   11     ; 258 own d5-b7
-    SC    4,    9     ; 259 own d6-b7
-    SC    0,   -2     ; 260 own b7-d7
-    SC  -15,    5     ; 261 own c2-e2
-    SC   -8,    5     ; 262 own c2-e3
-    SC    0,    5     ; 263 own c2-e4
-    SC    2,    1     ; 264 own c2-e5
-    SC   -9,   -8     ; 265 own c2-e6
-    SC   -7,  -27     ; 266 own c2-e7
-    SC  -11,    5     ; 267 own d2-f3
-    SC  -11,    5     ; 268 own c3-e3
-    SC    7,    1     ; 269 own c3-e4
-    SC   12,    4     ; 270 own c3-e5
-    SC   -3,   -1     ; 271 own c3-e6
-    SC  -10,  -10     ; 272 own c3-e7
-    SC   -7,    1     ; 273 own d2-f4
-    SC    4,    1     ; 274 own d3-f4
+    SC  -26,   -1     ; 256 own d3-b7
+    SC  -15,   10     ; 257 own d4-b7
+    SC    7,   12     ; 258 own d5-b7
+    SC    5,   11     ; 259 own d6-b7
+    SC    0,   -1     ; 260 own b7-d7
+    SC  -10,    9     ; 261 own c2-e2
+    SC   -6,    9     ; 262 own c2-e3
+    SC    0,    9     ; 263 own c2-e4
+    SC    1,    8     ; 264 own c2-e5
+    SC   -9,   -5     ; 265 own c2-e6
+    SC   -2,  -22     ; 266 own c2-e7
+    SC   -9,    8     ; 267 own d2-f3
+    SC  -11,    8     ; 268 own c3-e3
+    SC    7,    3     ; 269 own c3-e4
+    SC    9,    8     ; 270 own c3-e5
+    SC   -7,    0     ; 271 own c3-e6
+    SC   -9,  -10     ; 272 own c3-e7
+    SC   -4,    9     ; 273 own d2-f4
+    SC    4,    5     ; 274 own d3-f4
     SC    0,   -5     ; 275 own c4-e4
-    SC    8,    3     ; 276 own c4-e5
-    SC    8,   -4     ; 277 own c4-e6
-    SC   -9,    3     ; 278 own c4-e7
-    SC  -12,    0     ; 279 own d2-f5
-    SC   -1,    5     ; 280 own d3-f5
-    SC    8,    2     ; 281 own d4-f5
-    SC    0,   -7     ; 282 own c5-e5
-    SC   10,   -1     ; 283 own c5-e6
-    SC    8,    5     ; 284 own c5-e7
-    SC   -7,  -14     ; 285 own d2-f6
-    SC   -6,   -5     ; 286 own d3-f6
-    SC   -5,    8     ; 287 own d4-f6
-    SC    5,    8     ; 288 own d5-f6
-    SC   -7,  -15     ; 289 own c6-e6
-    SC   -1,    8     ; 290 own c6-e7
-    SC  -12,   -6     ; 291 own d2-f7
+    SC    8,    6     ; 276 own c4-e5
+    SC    6,   -2     ; 277 own c4-e6
+    SC   -9,    2     ; 278 own c4-e7
+    SC  -12,    7     ; 279 own d2-f5
+    SC    0,    7     ; 280 own d3-f5
+    SC    6,    2     ; 281 own d4-f5
+    SC   -3,   -6     ; 282 own c5-e5
+    SC   12,    3     ; 283 own c5-e6
+    SC    8,    6     ; 284 own c5-e7
+    SC   -7,  -12     ; 285 own d2-f6
+    SC   -8,   -1     ; 286 own d3-f6
+    SC   -4,    9     ; 287 own d4-f6
+    SC    8,   12     ; 288 own d5-f6
+    SC   -6,  -14     ; 289 own c6-e6
+    SC    0,   10     ; 290 own c6-e7
+    SC  -13,   -7     ; 291 own d2-f7
     SC  -28,   -8     ; 292 own d3-f7
-    SC  -10,   -4     ; 293 own d4-f7
-    SC   -3,    2     ; 294 own d5-f7
-    SC    0,   10     ; 295 own d6-f7
+    SC   -9,   -4     ; 293 own d4-f7
+    SC   -2,    5     ; 294 own d5-f7
+    SC    1,   12     ; 295 own d6-f7
     SC    3,   10     ; 296 own c7-e7
-    SC    4,    6     ; 297 own a2-d2 (file difference 3+)
-    SC    5,    5     ; 298 own a2-d3 (file difference 3+)
-    SC    5,    3     ; 299 own a2-d4 (file difference 3+)
-    SC    1,    0     ; 300 own a2-d5 (file difference 3+)
-    SC  -13,   -4     ; 301 own a2-d6 (file difference 3+)
-    SC  -14,  -16     ; 302 own a2-d7 (file difference 3+)
-    SC    7,    6     ; 303 own a3-d3 (file difference 3+)
-    SC    5,    5     ; 304 own a3-d4 (file difference 3+)
-    SC    3,    1     ; 305 own a3-d5 (file difference 3+)
-    SC   -9,   -4     ; 306 own a3-d6 (file difference 3+)
-    SC   -3,  -13     ; 307 own a3-d7 (file difference 3+)
-    SC    6,    2     ; 308 own a4-d4 (file difference 3+)
-    SC    5,    0     ; 309 own a4-d5 (file difference 3+)
-    SC   -3,   -4     ; 310 own a4-d6 (file difference 3+)
-    SC  -12,   -8     ; 311 own a4-d7 (file difference 3+)
-    SC    8,    2     ; 312 own a5-d5 (file difference 3+)
-    SC   -7,    6     ; 313 own a5-d6 (file difference 3+)
-    SC   -9,   13     ; 314 own a5-d7 (file difference 3+)
-    SC    6,   15     ; 315 own a6-d6 (file difference 3+)
-    SC  -10,   29     ; 316 own a6-d7 (file difference 3+)
-    SC    6,   25     ; 317 own a7-d7 (file difference 3+)
-    SC    1,   14     ; 318 enemy a2-a3
-    SC    6,    6     ; 319 enemy a2-a4
-    SC    5,    6     ; 320 enemy a2-a5
-    SC    2,    0     ; 321 enemy a2-a6
+    SC    7,   11     ; 297 own a2-d2 (file difference 3+)
+    SC    8,    8     ; 298 own a2-d3 (file difference 3+)
+    SC    7,    6     ; 299 own a2-d4 (file difference 3+)
+    SC    1,    5     ; 300 own a2-d5 (file difference 3+)
+    SC  -14,    2     ; 301 own a2-d6 (file difference 3+)
+    SC  -18,   -8     ; 302 own a2-d7 (file difference 3+)
+    SC    9,    9     ; 303 own a3-d3 (file difference 3+)
+    SC    6,    6     ; 304 own a3-d4 (file difference 3+)
+    SC    2,    3     ; 305 own a3-d5 (file difference 3+)
+    SC  -11,   -1     ; 306 own a3-d6 (file difference 3+)
+    SC   -6,  -10     ; 307 own a3-d7 (file difference 3+)
+    SC    7,    2     ; 308 own a4-d4 (file difference 3+)
+    SC    3,    2     ; 309 own a4-d5 (file difference 3+)
+    SC   -8,    0     ; 310 own a4-d6 (file difference 3+)
+    SC  -11,   -4     ; 311 own a4-d7 (file difference 3+)
+    SC    7,    6     ; 312 own a5-d5 (file difference 3+)
+    SC  -10,   12     ; 313 own a5-d6 (file difference 3+)
+    SC  -11,   18     ; 314 own a5-d7 (file difference 3+)
+    SC    8,   21     ; 315 own a6-d6 (file difference 3+)
+    SC  -10,   36     ; 316 own a6-d7 (file difference 3+)
+    SC    7,   28     ; 317 own a7-d7 (file difference 3+)
+    SC    4,   12     ; 318 enemy a2-a3
+    SC    7,    4     ; 319 enemy a2-a4
+    SC    6,    5     ; 320 enemy a2-a5
+    SC    3,   -2     ; 321 enemy a2-a6
     SC    0,    0     ; 322 enemy a2-a7 (always 0)
     SC   -1,   -1     ; 323 enemy a3-a2
-    SC    2,    5     ; 324 enemy a3-a4
-    SC    4,    4     ; 325 enemy a3-a5
+    SC    2,    7     ; 324 enemy a3-a4
+    SC    5,    5     ; 325 enemy a3-a5
     SC    0,    0     ; 326 enemy a3-a6 (always 0)
-    SC   -2,    0     ; 327 enemy a3-a7
+    SC   -2,    3     ; 327 enemy a3-a7
     SC   -1,    2     ; 328 enemy a4-a2
-    SC  -12,    2     ; 329 enemy a4-a3
+    SC  -10,    3     ; 329 enemy a4-a3
     SC    0,    0     ; 330 enemy a4-a5 (always 0)
-    SC   -4,   -4     ; 331 enemy a4-a6
-    SC   -5,   -6     ; 332 enemy a4-a7
+    SC   -5,   -4     ; 331 enemy a4-a6
+    SC   -6,   -4     ; 332 enemy a4-a7
     SC   -2,   -9     ; 333 enemy a5-a2
     SC   -6,   -4     ; 334 enemy a5-a3
     SC    0,    0     ; 335 enemy a5-a4 (always 0)
-    SC   -2,   -5     ; 336 enemy a5-a6
-    SC   -6,   -6     ; 337 enemy a5-a7
+    SC   -2,   -6     ; 336 enemy a5-a6
+    SC   -7,   -4     ; 337 enemy a5-a7
     SC    0,    0     ; 338 enemy a6-a2
     SC    0,    0     ; 339 enemy a6-a3 (always 0)
     SC    6,    4     ; 340 enemy a6-a4
-    SC   12,   -2     ; 341 enemy a6-a5
-    SC   -1,  -14     ; 342 enemy a6-a7
+    SC   10,   -3     ; 341 enemy a6-a5
+    SC   -4,  -11     ; 342 enemy a6-a7
     SC    0,    0     ; 343 enemy a7-a2 (always 0)
     SC    0,    0     ; 344 enemy a7-a3
     SC    2,    9     ; 345 enemy a7-a4
     SC    1,   -2     ; 346 enemy a7-a5
     SC    1,    1     ; 347 enemy a7-a6
-    SC   -2,   14     ; 348 enemy b2-b3
-    SC    2,    6     ; 349 enemy b2-b4
-    SC    2,    6     ; 350 enemy b2-b5
-    SC    2,    1     ; 351 enemy b2-b6
+    SC    0,   16     ; 348 enemy b2-b3
+    SC    1,    6     ; 349 enemy b2-b4
+    SC    3,    5     ; 350 enemy b2-b5
+    SC    1,    0     ; 351 enemy b2-b6
     SC    0,    0     ; 352 enemy b2-b7 (always 0)
-    SC  -27,   -7     ; 353 enemy b3-b2
-    SC    0,    8     ; 354 enemy b3-b4
-    SC   -1,    5     ; 355 enemy b3-b5
+    SC  -25,   -6     ; 353 enemy b3-b2
+    SC    0,   10     ; 354 enemy b3-b4
+    SC    0,    6     ; 355 enemy b3-b5
     SC    0,    0     ; 356 enemy b3-b6 (always 0)
-    SC   -2,   -1     ; 357 enemy b3-b7
-    SC    4,    1     ; 358 enemy b4-b2
-    SC    1,   -4     ; 359 enemy b4-b3
+    SC   -2,    0     ; 357 enemy b3-b7
+    SC    5,    1     ; 358 enemy b4-b2
+    SC    2,   -5     ; 359 enemy b4-b3
     SC    0,    0     ; 360 enemy b4-b5 (always 0)
-    SC    1,   -5     ; 361 enemy b4-b6
+    SC    0,   -6     ; 361 enemy b4-b6
     SC   -2,   -6     ; 362 enemy b4-b7
-    SC   -2,  -20     ; 363 enemy b5-b2
-    SC   -5,    0     ; 364 enemy b5-b3
+    SC   -1,  -20     ; 363 enemy b5-b2
+    SC   -8,   -2     ; 364 enemy b5-b3
     SC    0,    0     ; 365 enemy b5-b4 (always 0)
-    SC    0,   -8     ; 366 enemy b5-b6
+    SC    1,   -9     ; 366 enemy b5-b6
     SC   -2,   -6     ; 367 enemy b5-b7
     SC   -8,  -11     ; 368 enemy b6-b2
     SC    0,    0     ; 369 enemy b6-b3 (always 0)
-    SC    5,    0     ; 370 enemy b6-b4
-    SC   -1,    4     ; 371 enemy b6-b5
-    SC    2,  -14     ; 372 enemy b6-b7
+    SC    8,    2     ; 370 enemy b6-b4
+    SC   -2,    4     ; 371 enemy b6-b5
+    SC    1,  -16     ; 372 enemy b6-b7
     SC    0,    0     ; 373 enemy b7-b2 (always 0)
     SC    8,   11     ; 374 enemy b7-b3
-    SC    2,   20     ; 375 enemy b7-b4
-    SC   -4,   -1     ; 376 enemy b7-b5
-    SC   27,    7     ; 377 enemy b7-b6
-    SC   -3,   20     ; 378 enemy c2-c3
-    SC    3,    7     ; 379 enemy c2-c4
-    SC    5,    2     ; 380 enemy c2-c5
-    SC    4,   -2     ; 381 enemy c2-c6
+    SC    1,   20     ; 375 enemy b7-b4
+    SC   -5,   -1     ; 376 enemy b7-b5
+    SC   25,    6     ; 377 enemy b7-b6
+    SC    1,   22     ; 378 enemy c2-c3
+    SC    3,    6     ; 379 enemy c2-c4
+    SC    5,    1     ; 380 enemy c2-c5
+    SC    3,   -2     ; 381 enemy c2-c6
     SC    0,    0     ; 382 enemy c2-c7 (always 0)
-    SC    6,   11     ; 383 enemy c3-c2
-    SC    3,    8     ; 384 enemy c3-c4
-    SC    2,    2     ; 385 enemy c3-c5
+    SC    6,   10     ; 383 enemy c3-c2
+    SC    2,    9     ; 384 enemy c3-c4
+    SC    3,    2     ; 385 enemy c3-c5
     SC    0,    0     ; 386 enemy c3-c6 (always 0)
-    SC   -4,    2     ; 387 enemy c3-c7
-    SC   -2,   -8     ; 388 enemy c4-c2
-    SC   -2,   -2     ; 389 enemy c4-c3
+    SC   -3,    2     ; 387 enemy c3-c7
+    SC   -4,  -10     ; 388 enemy c4-c2
+    SC   -2,   -3     ; 389 enemy c4-c3
     SC    0,    0     ; 390 enemy c4-c5 (always 0)
-    SC   -2,   -2     ; 391 enemy c4-c6
-    SC   -5,   -2     ; 392 enemy c4-c7
-    SC    2,   -3     ; 393 enemy c5-c2
+    SC   -3,   -2     ; 391 enemy c4-c6
+    SC   -6,   -2     ; 392 enemy c4-c7
+    SC    1,   -5     ; 393 enemy c5-c2
     SC   -3,   -9     ; 394 enemy c5-c3
     SC    0,    0     ; 395 enemy c5-c4 (always 0)
-    SC   -3,   -8     ; 396 enemy c5-c6
+    SC   -2,   -8     ; 396 enemy c5-c6
     SC   -3,   -7     ; 397 enemy c5-c7
     SC   -5,   -3     ; 398 enemy c6-c2
     SC    0,    0     ; 399 enemy c6-c3 (always 0)
     SC    3,    9     ; 400 enemy c6-c4
-    SC    2,    2     ; 401 enemy c6-c5
-    SC    3,  -20     ; 402 enemy c6-c7
+    SC    2,    3     ; 401 enemy c6-c5
+    SC    0,  -22     ; 402 enemy c6-c7
     SC    0,    0     ; 403 enemy c7-c2 (always 0)
     SC    5,    3     ; 404 enemy c7-c3
-    SC   -2,    3     ; 405 enemy c7-c4
-    SC    2,    8     ; 406 enemy c7-c5
-    SC   -6,  -11     ; 407 enemy c7-c6
-    SC  -15,   22     ; 408 enemy d2-d3
-    SC    1,    7     ; 409 enemy d2-d4
-    SC    6,    2     ; 410 enemy d2-d5
-    SC    2,    0     ; 411 enemy d2-d6
+    SC   -1,    5     ; 405 enemy c7-c4
+    SC    4,   10     ; 406 enemy c7-c5
+    SC   -6,  -10     ; 407 enemy c7-c6
+    SC  -10,   22     ; 408 enemy d2-d3
+    SC    3,    2     ; 409 enemy d2-d4
+    SC    8,    0     ; 410 enemy d2-d5
+    SC    4,   -1     ; 411 enemy d2-d6
     SC    0,    0     ; 412 enemy d2-d7 (always 0)
-    SC    5,    3     ; 413 enemy d3-d2
-    SC   -1,   11     ; 414 enemy d3-d4
-    SC    2,    2     ; 415 enemy d3-d5
+    SC    5,    1     ; 413 enemy d3-d2
+    SC    0,   12     ; 414 enemy d3-d4
+    SC    3,    2     ; 415 enemy d3-d5
     SC    0,    0     ; 416 enemy d3-d6 (always 0)
-    SC   -2,    0     ; 417 enemy d3-d7
-    SC    9,   -8     ; 418 enemy d4-d2
-    SC    6,   -2     ; 419 enemy d4-d3
+    SC   -3,    1     ; 417 enemy d3-d7
+    SC    8,  -10     ; 418 enemy d4-d2
+    SC   10,   -5     ; 419 enemy d4-d3
     SC    0,    0     ; 420 enemy d4-d5 (always 0)
-    SC   -2,   -2     ; 421 enemy d4-d6
-    SC   -6,   -2     ; 422 enemy d4-d7
+    SC   -3,   -2     ; 421 enemy d4-d6
+    SC   -7,    0     ; 422 enemy d4-d7
     SC    0,    6     ; 423 enemy d5-d2
-    SC    6,   -9     ; 424 enemy d5-d3
+    SC    7,  -11     ; 424 enemy d5-d3
     SC    0,    0     ; 425 enemy d5-d4 (always 0)
-    SC    1,  -11     ; 426 enemy d5-d6
-    SC   -1,   -7     ; 427 enemy d5-d7
+    SC    0,  -12     ; 426 enemy d5-d6
+    SC   -2,   -2     ; 427 enemy d5-d7
     SC  -10,   -9     ; 428 enemy d6-d2
     SC    0,    0     ; 429 enemy d6-d3 (always 0)
-    SC   -6,    9     ; 430 enemy d6-d4
-    SC   -6,    2     ; 431 enemy d6-d5
-    SC   15,  -22     ; 432 enemy d6-d7
+    SC   -8,   11     ; 430 enemy d6-d4
+    SC  -10,    5     ; 431 enemy d6-d5
+    SC   11,  -22     ; 432 enemy d6-d7
     SC    0,    0     ; 433 enemy d7-d2 (always 0)
     SC   10,    9     ; 434 enemy d7-d3
-    SC    0,   -6     ; 435 enemy d7-d4
-    SC   -9,    8     ; 436 enemy d7-d5
-    SC   -5,   -3     ; 437 enemy d7-d6
-    SC    1,    0     ; 438 enemy d2-e2
-    SC  -17,   -1     ; 439 enemy d2-e3
-    SC  -11,   -2     ; 440 enemy d2-e4
-    SC   -3,    0     ; 441 enemy d2-e5
-    SC    1,    3     ; 442 enemy d2-e6
+    SC    0,   -7     ; 435 enemy d7-d4
+    SC   -8,    9     ; 436 enemy d7-d5
+    SC   -5,   -1     ; 437 enemy d7-d6
+    SC    0,   -1     ; 438 enemy d2-e2
+    SC  -17,    0     ; 439 enemy d2-e3
+    SC  -14,   -3     ; 440 enemy d2-e4
+    SC   -3,   -2     ; 441 enemy d2-e5
+    SC    2,    1     ; 442 enemy d2-e6
     SC    0,    0     ; 443 enemy d2-e7 (always 0)
-    SC    7,   -9     ; 444 enemy d3-e2
-    SC    6,    1     ; 445 enemy d3-e3
-    SC   -4,  -17     ; 446 enemy d3-e4
-    SC   -3,   -1     ; 447 enemy d3-e5
+    SC    6,  -10     ; 444 enemy d3-e2
+    SC    5,   -2     ; 445 enemy d3-e3
+    SC   -5,  -15     ; 446 enemy d3-e4
+    SC   -2,   -1     ; 447 enemy d3-e5
     SC    0,    0     ; 448 enemy d3-e6 (always 0)
-    SC   -1,   -3     ; 449 enemy d3-e7
-    SC    7,   -9     ; 450 enemy d4-e2
-    SC   -2,    1     ; 451 enemy d4-e3
+    SC   -1,   -1     ; 449 enemy d3-e7
+    SC    8,   -9     ; 450 enemy d4-e2
+    SC   -1,    1     ; 451 enemy d4-e3
     SC   -6,    0     ; 452 enemy d4-e4
     SC    0,    0     ; 453 enemy d4-e5 (always 0)
     SC    3,    1     ; 454 enemy d4-e6
-    SC    3,    0     ; 455 enemy d4-e7
-    SC    6,   -9     ; 456 enemy d5-e2
-    SC   -1,   -2     ; 457 enemy d5-e3
+    SC    3,    2     ; 455 enemy d4-e7
+    SC    5,   -9     ; 456 enemy d5-e2
+    SC    1,   -3     ; 457 enemy d5-e3
     SC    0,    0     ; 458 enemy d5-e4 (always 0)
-    SC    6,    0     ; 459 enemy d5-e5
-    SC    4,   17     ; 460 enemy d5-e6
-    SC   11,    2     ; 461 enemy d5-e7
-    SC   -1,    1     ; 462 enemy d6-e2
+    SC    5,    1     ; 459 enemy d5-e5
+    SC    4,   15     ; 460 enemy d5-e6
+    SC   13,    4     ; 461 enemy d5-e7
+    SC    0,    3     ; 462 enemy d6-e2
     SC    0,    0     ; 463 enemy d6-e3 (always 0)
-    SC    1,    2     ; 464 enemy d6-e4
-    SC    2,   -1     ; 465 enemy d6-e5
-    SC   -6,   -1     ; 466 enemy d6-e6
-    SC   17,    1     ; 467 enemy d6-e7
+    SC    0,    3     ; 464 enemy d6-e4
+    SC    1,   -1     ; 465 enemy d6-e5
+    SC   -6,    2     ; 466 enemy d6-e6
+    SC   17,    0     ; 467 enemy d6-e7
     SC    0,    0     ; 468 enemy d7-e2 (always 0)
-    SC    1,   -1     ; 469 enemy d7-e3
+    SC    0,   -2     ; 469 enemy d7-e3
     SC   -6,    9     ; 470 enemy d7-e4
-    SC   -7,    9     ; 471 enemy d7-e5
-    SC   -7,    9     ; 472 enemy d7-e6
-    SC   -1,    0     ; 473 enemy d7-e7
-    SC   25,   13     ; 474 enemy a2-b2
-    SC   12,  -11     ; 475 enemy a2-b3
-    SC    0,    2     ; 476 enemy a2-b4
-    SC    2,    3     ; 477 enemy a2-b5
-    SC    2,    1     ; 478 enemy a2-b6
-    SC    2,    1     ; 479 enemy a2-b7
-    SC    9,    7     ; 480 enemy a3-b2
-    SC    8,    1     ; 481 enemy a3-b3
-    SC    0,    4     ; 482 enemy a3-b4
-    SC    3,    3     ; 483 enemy a3-b5
-    SC    4,    1     ; 484 enemy a3-b6
-    SC    3,    0     ; 485 enemy a3-b7
-    SC    6,  -11     ; 486 enemy a4-b2
-    SC   -2,    0     ; 487 enemy a4-b3
+    SC   -9,    9     ; 471 enemy d7-e5
+    SC   -6,   10     ; 472 enemy d7-e6
+    SC    0,    1     ; 473 enemy d7-e7
+    SC   23,    8     ; 474 enemy a2-b2
+    SC   12,  -12     ; 475 enemy a2-b3
+    SC    0,    1     ; 476 enemy a2-b4
+    SC    2,    2     ; 477 enemy a2-b5
+    SC    1,    1     ; 478 enemy a2-b6
+    SC    1,    3     ; 479 enemy a2-b7
+    SC    9,    5     ; 480 enemy a3-b2
+    SC   11,   -2     ; 481 enemy a3-b3
+    SC   -1,    4     ; 482 enemy a3-b4
+    SC    2,    4     ; 483 enemy a3-b5
+    SC    2,    2     ; 484 enemy a3-b6
+    SC    2,    2     ; 485 enemy a3-b7
+    SC    6,  -12     ; 486 enemy a4-b2
+    SC    1,   -1     ; 487 enemy a4-b3
     SC    4,    4     ; 488 enemy a4-b4
-    SC   13,    6     ; 489 enemy a4-b5
-    SC    4,    3     ; 490 enemy a4-b6
-    SC    4,    2     ; 491 enemy a4-b7
-    SC    0,   -9     ; 492 enemy a5-b2
-    SC   -2,   -3     ; 493 enemy a5-b3
-    SC   -2,    3     ; 494 enemy a5-b4
-    SC   -5,    6     ; 495 enemy a5-b5
-    SC   19,   11     ; 496 enemy a5-b6
-    SC   11,    5     ; 497 enemy a5-b7
-    SC    6,    5     ; 498 enemy a6-b2
-    SC    5,    0     ; 499 enemy a6-b3
-    SC   -5,    8     ; 500 enemy a6-b4
-    SC  -10,    3     ; 501 enemy a6-b5
-    SC    2,    4     ; 502 enemy a6-b6
-    SC   37,   10     ; 503 enemy a6-b7
+    SC   11,    7     ; 489 enemy a4-b5
+    SC    4,    4     ; 490 enemy a4-b6
+    SC    4,    4     ; 491 enemy a4-b7
+    SC   -1,   -8     ; 492 enemy a5-b2
+    SC   -4,   -2     ; 493 enemy a5-b3
+    SC   -2,    1     ; 494 enemy a5-b4
+    SC   -5,    8     ; 495 enemy a5-b5
+    SC   18,   12     ; 496 enemy a5-b6
+    SC   10,    9     ; 497 enemy a5-b7
+    SC    7,    6     ; 498 enemy a6-b2
+    SC    5,    1     ; 499 enemy a6-b3
+    SC   -5,    7     ; 500 enemy a6-b4
+    SC  -10,    4     ; 501 enemy a6-b5
+    SC    0,    7     ; 502 enemy a6-b6
+    SC   34,   13     ; 503 enemy a6-b7
     SC    5,    5     ; 504 enemy a7-b2
-    SC   -7,   18     ; 505 enemy a7-b3
-    SC   -4,    8     ; 506 enemy a7-b4
-    SC  -10,   17     ; 507 enemy a7-b5
-    SC  -22,   12     ; 508 enemy a7-b6
+    SC   -8,   19     ; 505 enemy a7-b3
+    SC   -5,    8     ; 506 enemy a7-b4
+    SC  -11,   18     ; 507 enemy a7-b5
+    SC  -23,   13     ; 508 enemy a7-b6
     SC  -29,   -8     ; 509 enemy a7-b7
     SC   29,    8     ; 510 enemy b2-a2
-    SC  -37,  -10     ; 511 enemy b2-a3
-    SC  -11,   -5     ; 512 enemy b2-a4
-    SC   -4,   -2     ; 513 enemy b2-a5
-    SC   -3,    0     ; 514 enemy b2-a6
-    SC   -2,   -1     ; 515 enemy b2-a7
-    SC   22,  -12     ; 516 enemy b3-a2
-    SC   -2,   -4     ; 517 enemy b3-a3
-    SC  -19,  -11     ; 518 enemy b3-a4
-    SC   -4,   -3     ; 519 enemy b3-a5
-    SC   -4,   -1     ; 520 enemy b3-a6
-    SC   -2,   -1     ; 521 enemy b3-a7
-    SC   10,  -17     ; 522 enemy b4-a2
-    SC   10,   -3     ; 523 enemy b4-a3
-    SC    5,   -6     ; 524 enemy b4-a4
-    SC  -13,   -6     ; 525 enemy b4-a5
-    SC   -3,   -3     ; 526 enemy b4-a6
-    SC   -2,   -3     ; 527 enemy b4-a7
-    SC    4,   -8     ; 528 enemy b5-a2
-    SC    5,   -8     ; 529 enemy b5-a3
-    SC    2,   -3     ; 530 enemy b5-a4
+    SC  -33,  -13     ; 511 enemy b2-a3
+    SC  -10,   -8     ; 512 enemy b2-a4
+    SC   -4,   -3     ; 513 enemy b2-a5
+    SC   -2,   -2     ; 514 enemy b2-a6
+    SC   -1,   -2     ; 515 enemy b2-a7
+    SC   23,  -13     ; 516 enemy b3-a2
+    SC   -1,   -8     ; 517 enemy b3-a3
+    SC  -17,  -12     ; 518 enemy b3-a4
+    SC   -5,   -3     ; 519 enemy b3-a5
+    SC   -2,   -1     ; 520 enemy b3-a6
+    SC   -1,   -2     ; 521 enemy b3-a7
+    SC   11,  -18     ; 522 enemy b4-a2
+    SC   10,   -4     ; 523 enemy b4-a3
+    SC    5,   -8     ; 524 enemy b4-a4
+    SC  -11,   -8     ; 525 enemy b4-a5
+    SC   -2,   -4     ; 526 enemy b4-a6
+    SC   -1,   -3     ; 527 enemy b4-a7
+    SC    5,   -7     ; 528 enemy b5-a2
+    SC    5,   -7     ; 529 enemy b5-a3
+    SC    3,   -2     ; 530 enemy b5-a4
     SC   -4,   -4     ; 531 enemy b5-a5
     SC    0,   -4     ; 532 enemy b5-a6
-    SC    0,   -2     ; 533 enemy b5-a7
-    SC    7,  -18     ; 534 enemy b6-a2
+    SC    1,   -1     ; 533 enemy b5-a7
+    SC    8,  -19     ; 534 enemy b6-a2
     SC   -5,    0     ; 535 enemy b6-a3
-    SC    2,    3     ; 536 enemy b6-a4
-    SC    2,    0     ; 537 enemy b6-a5
-    SC   -8,   -1     ; 538 enemy b6-a6
-    SC  -12,   11     ; 539 enemy b6-a7
+    SC    4,    2     ; 536 enemy b6-a4
+    SC   -1,    1     ; 537 enemy b6-a5
+    SC  -11,    2     ; 538 enemy b6-a6
+    SC  -12,   12     ; 539 enemy b6-a7
     SC   -5,   -5     ; 540 enemy b7-a2
-    SC   -6,   -5     ; 541 enemy b7-a3
-    SC    0,    9     ; 542 enemy b7-a4
-    SC   -6,   11     ; 543 enemy b7-a5
-    SC   -9,   -7     ; 544 enemy b7-a6
-    SC  -25,  -13     ; 545 enemy b7-a7
-    SC   12,    2     ; 546 enemy b2-c2
-    SC  -14,   -8     ; 547 enemy b2-c3
-    SC   -2,   -4     ; 548 enemy b2-c4
+    SC   -7,   -6     ; 541 enemy b7-a3
+    SC    0,    8     ; 542 enemy b7-a4
+    SC   -6,   12     ; 543 enemy b7-a5
+    SC   -9,   -5     ; 544 enemy b7-a6
+    SC  -23,   -8     ; 545 enemy b7-a7
+    SC   13,   -1     ; 546 enemy b2-c2
+    SC  -10,   -8     ; 547 enemy b2-c3
+    SC   -4,   -5     ; 548 enemy b2-c4
     SC   -3,   -2     ; 549 enemy b2-c5
     SC   -3,   -4     ; 550 enemy b2-c6
-    SC   -3,   -1     ; 551 enemy b2-c7
-    SC    2,   -4     ; 552 enemy b3-c2
+    SC   -2,   -2     ; 551 enemy b2-c7
+    SC    2,   -6     ; 552 enemy b3-c2
     SC    0,   -1     ; 553 enemy b3-c3
-    SC   -5,  -16     ; 554 enemy b3-c4
+    SC   -7,  -15     ; 554 enemy b3-c4
     SC   -1,   -4     ; 555 enemy b3-c5
-    SC   -3,   -2     ; 556 enemy b3-c6
-    SC   -3,   -1     ; 557 enemy b3-c7
-    SC  -14,   -5     ; 558 enemy b4-c2
-    SC    5,    1     ; 559 enemy b4-c3
-    SC    2,   -3     ; 560 enemy b4-c4
-    SC    0,   -6     ; 561 enemy b4-c5
-    SC    0,   -5     ; 562 enemy b4-c6
-    SC    2,   -4     ; 563 enemy b4-c7
+    SC   -3,   -1     ; 556 enemy b3-c6
+    SC   -1,   -1     ; 557 enemy b3-c7
+    SC  -14,   -6     ; 558 enemy b4-c2
+    SC    6,    1     ; 559 enemy b4-c3
+    SC    1,   -3     ; 560 enemy b4-c4
+    SC    1,   -6     ; 561 enemy b4-c5
+    SC    1,   -4     ; 562 enemy b4-c6
+    SC    4,   -3     ; 563 enemy b4-c7
     SC    4,  -10     ; 564 enemy b5-c2
-    SC    5,   -5     ; 565 enemy b5-c3
+    SC    4,   -5     ; 565 enemy b5-c3
     SC   -1,    0     ; 566 enemy b5-c4
-    SC    3,    0     ; 567 enemy b5-c5
-    SC    6,    1     ; 568 enemy b5-c6
-    SC    7,   -1     ; 569 enemy b5-c7
-    SC    8,   -8     ; 570 enemy b6-c2
-    SC    8,    0     ; 571 enemy b6-c3
-    SC   -2,   -1     ; 572 enemy b6-c4
-    SC   -3,    0     ; 573 enemy b6-c5
-    SC    2,    0     ; 574 enemy b6-c6
-    SC   28,   -7     ; 575 enemy b6-c7
+    SC    4,   -2     ; 567 enemy b5-c5
+    SC    7,   -1     ; 568 enemy b5-c6
+    SC    9,    0     ; 569 enemy b5-c7
+    SC    9,   -8     ; 570 enemy b6-c2
+    SC    8,    1     ; 571 enemy b6-c3
+    SC   -3,   -1     ; 572 enemy b6-c4
+    SC   -2,    1     ; 573 enemy b6-c5
+    SC    1,    2     ; 574 enemy b6-c6
+    SC   28,   -5     ; 575 enemy b6-c7
     SC   -1,   -6     ; 576 enemy b7-c2
-    SC   -2,    2     ; 577 enemy b7-c3
-    SC   -3,   17     ; 578 enemy b7-c4
-    SC   -4,    4     ; 579 enemy b7-c5
-    SC  -13,   11     ; 580 enemy b7-c6
-    SC  -32,   -4     ; 581 enemy b7-c7
-    SC   32,    4     ; 582 enemy c2-b2
-    SC  -28,    7     ; 583 enemy c2-b3
-    SC   -7,    1     ; 584 enemy c2-b4
-    SC   -2,    4     ; 585 enemy c2-b5
-    SC    3,    1     ; 586 enemy c2-b6
+    SC   -2,    1     ; 577 enemy b7-c3
+    SC   -4,   15     ; 578 enemy b7-c4
+    SC   -5,    5     ; 579 enemy b7-c5
+    SC  -12,   11     ; 580 enemy b7-c6
+    SC  -32,   -1     ; 581 enemy b7-c7
+    SC   32,    1     ; 582 enemy c2-b2
+    SC  -28,    5     ; 583 enemy c2-b3
+    SC   -8,   -1     ; 584 enemy c2-b4
+    SC   -3,    4     ; 585 enemy c2-b5
+    SC    1,    1     ; 586 enemy c2-b6
     SC    3,    1     ; 587 enemy c2-b7
-    SC   13,  -11     ; 588 enemy c3-b2
-    SC   -2,    0     ; 589 enemy c3-b3
-    SC   -6,   -1     ; 590 enemy c3-b4
+    SC   12,  -11     ; 588 enemy c3-b2
+    SC   -2,   -1     ; 589 enemy c3-b3
+    SC   -7,    1     ; 590 enemy c3-b4
     SC    0,    5     ; 591 enemy c3-b5
-    SC    3,    2     ; 592 enemy c3-b6
+    SC    2,    2     ; 592 enemy c3-b6
     SC    3,    4     ; 593 enemy c3-b7
-    SC    4,   -4     ; 594 enemy c4-b2
-    SC    3,    0     ; 595 enemy c4-b3
-    SC   -3,    0     ; 596 enemy c4-b4
-    SC    0,    6     ; 597 enemy c4-b5
+    SC    5,   -5     ; 594 enemy c4-b2
+    SC    2,   -1     ; 595 enemy c4-b3
+    SC   -4,    2     ; 596 enemy c4-b4
+    SC   -1,    6     ; 597 enemy c4-b5
     SC    1,    4     ; 598 enemy c4-b6
-    SC    3,    2     ; 599 enemy c4-b7
-    SC    3,  -17     ; 600 enemy c5-b2
-    SC    2,    1     ; 601 enemy c5-b3
+    SC    4,    2     ; 599 enemy c4-b7
+    SC    4,  -15     ; 600 enemy c5-b2
+    SC    2,    2     ; 601 enemy c5-b3
     SC    1,    0     ; 602 enemy c5-b4
-    SC   -2,    3     ; 603 enemy c5-b5
-    SC    5,   16     ; 604 enemy c5-b6
-    SC    2,    4     ; 605 enemy c5-b7
-    SC    2,   -2     ; 606 enemy c6-b2
+    SC   -2,    2     ; 603 enemy c5-b5
+    SC    7,   15     ; 604 enemy c5-b6
+    SC    3,    5     ; 605 enemy c5-b7
+    SC    2,   -1     ; 606 enemy c6-b2
     SC   -8,    0     ; 607 enemy c6-b3
-    SC   -5,    5     ; 608 enemy c6-b4
-    SC   -5,   -1     ; 609 enemy c6-b5
+    SC   -3,    4     ; 608 enemy c6-b4
+    SC   -7,   -1     ; 609 enemy c6-b5
     SC    0,    1     ; 610 enemy c6-b6
-    SC   14,    8     ; 611 enemy c6-b7
+    SC   10,    7     ; 611 enemy c6-b7
     SC    1,    6     ; 612 enemy c7-b2
-    SC   -8,    8     ; 613 enemy c7-b3
+    SC   -9,    8     ; 613 enemy c7-b3
     SC   -4,   10     ; 614 enemy c7-b4
-    SC   14,    5     ; 615 enemy c7-b5
-    SC   -2,    4     ; 616 enemy c7-b6
-    SC  -12,   -2     ; 617 enemy c7-b7
-    SC   12,  -12     ; 618 enemy c2-d2
-    SC  -24,  -17     ; 619 enemy c2-d3
-    SC  -12,   -1     ; 620 enemy c2-d4
-    SC   -6,    1     ; 621 enemy c2-d5
-    SC   -1,   -1     ; 622 enemy c2-d6
-    SC   -2,    1     ; 623 enemy c2-d7
-    SC    1,    0     ; 624 enemy c3-d2
-    SC   -1,    0     ; 625 enemy c3-d3
-    SC   -9,  -11     ; 626 enemy c3-d4
-    SC   -4,   -1     ; 627 enemy c3-d5
+    SC   15,    6     ; 615 enemy c7-b5
+    SC   -2,    6     ; 616 enemy c7-b6
+    SC  -13,    1     ; 617 enemy c7-b7
+    SC   11,  -13     ; 618 enemy c2-d2
+    SC  -22,  -19     ; 619 enemy c2-d3
+    SC  -13,   -3     ; 620 enemy c2-d4
+    SC   -6,   -2     ; 621 enemy c2-d5
+    SC   -2,   -2     ; 622 enemy c2-d6
+    SC   -4,    1     ; 623 enemy c2-d7
+    SC    2,    0     ; 624 enemy c3-d2
+    SC   -1,   -3     ; 625 enemy c3-d3
+    SC   -8,  -12     ; 626 enemy c3-d4
+    SC   -3,   -3     ; 627 enemy c3-d5
     SC   -2,    0     ; 628 enemy c3-d6
-    SC   -2,    2     ; 629 enemy c3-d7
-    SC    7,   -8     ; 630 enemy c4-d2
-    SC   -1,    1     ; 631 enemy c4-d3
-    SC   -6,    3     ; 632 enemy c4-d4
+    SC   -1,    1     ; 629 enemy c3-d7
+    SC    8,   -8     ; 630 enemy c4-d2
+    SC   -1,    0     ; 631 enemy c4-d3
+    SC   -7,    4     ; 632 enemy c4-d4
     SC    2,   -3     ; 633 enemy c4-d5
-    SC    3,   -3     ; 634 enemy c4-d6
-    SC    6,   -1     ; 635 enemy c4-d7
-    SC   -6,    2     ; 636 enemy c5-d2
-    SC   -4,    0     ; 637 enemy c5-d3
+    SC    3,   -2     ; 634 enemy c4-d6
+    SC    7,   -1     ; 635 enemy c4-d7
+    SC   -7,    2     ; 636 enemy c5-d2
+    SC   -4,   -2     ; 637 enemy c5-d3
     SC   -2,   -1     ; 638 enemy c5-d4
     SC   -1,    2     ; 639 enemy c5-d5
-    SC    4,    7     ; 640 enemy c5-d6
-    SC    8,    4     ; 641 enemy c5-d7
+    SC    4,    4     ; 640 enemy c5-d6
+    SC    8,    6     ; 641 enemy c5-d7
     SC    6,    3     ; 642 enemy c6-d2
     SC   -7,   -3     ; 643 enemy c6-d3
-    SC    4,    0     ; 644 enemy c6-d4
-    SC    4,   -2     ; 645 enemy c6-d5
-    SC    7,    2     ; 646 enemy c6-d6
-    SC    2,    8     ; 647 enemy c6-d7
+    SC    6,    0     ; 644 enemy c6-d4
+    SC    4,   -3     ; 645 enemy c6-d5
+    SC    8,    7     ; 646 enemy c6-d6
+    SC    3,    9     ; 647 enemy c6-d7
     SC    5,    1     ; 648 enemy c7-d2
-    SC    8,    6     ; 649 enemy c7-d3
-    SC    7,   11     ; 650 enemy c7-d4
-    SC   -6,    8     ; 651 enemy c7-d5
+    SC    8,    5     ; 649 enemy c7-d3
+    SC    6,   10     ; 650 enemy c7-d4
+    SC   -7,    8     ; 651 enemy c7-d5
     SC    0,    2     ; 652 enemy c7-d6
-    SC   -4,   -4     ; 653 enemy c7-d7
-    SC    4,    4     ; 654 enemy d2-c2
-    SC   -2,   -8     ; 655 enemy d2-c3
-    SC   -8,   -4     ; 656 enemy d2-c4
-    SC   -6,    1     ; 657 enemy d2-c5
+    SC   -3,   -3     ; 653 enemy c7-d7
+    SC    3,    3     ; 654 enemy d2-c2
+    SC   -3,   -9     ; 655 enemy d2-c3
+    SC   -8,   -5     ; 656 enemy d2-c4
+    SC   -7,    1     ; 657 enemy d2-c5
     SC    2,   -2     ; 658 enemy d2-c6
-    SC    2,   -1     ; 659 enemy d2-c7
+    SC    4,   -1     ; 659 enemy d2-c7
     SC    0,   -2     ; 660 enemy d3-c2
-    SC   -7,   -2     ; 661 enemy d3-c3
-    SC   -4,   -7     ; 662 enemy d3-c4
-    SC   -3,    3     ; 663 enemy d3-c5
-    SC    2,    0     ; 664 enemy d3-c6
-    SC    1,    1     ; 665 enemy d3-c7
-    SC    6,   -8     ; 666 enemy d4-c2
-    SC   -4,    2     ; 667 enemy d4-c3
-    SC    1,   -2     ; 668 enemy d4-c4
+    SC   -9,   -7     ; 661 enemy d3-c3
+    SC   -4,   -3     ; 662 enemy d3-c4
+    SC   -3,    2     ; 663 enemy d3-c5
+    SC    1,    1     ; 664 enemy d3-c6
+    SC    3,    1     ; 665 enemy d3-c7
+    SC    7,   -8     ; 666 enemy d4-c2
+    SC   -4,    3     ; 667 enemy d4-c3
+    SC    2,   -3     ; 668 enemy d4-c4
     SC   -2,    3     ; 669 enemy d4-c5
-    SC    4,    1     ; 670 enemy d4-c6
-    SC    6,   -1     ; 671 enemy d4-c7
-    SC   -7,  -11     ; 672 enemy d5-c2
-    SC   -4,    0     ; 673 enemy d5-c3
-    SC    2,    1     ; 674 enemy d5-c4
-    SC    6,   -3     ; 675 enemy d5-c5
-    SC    9,   11     ; 676 enemy d5-c6
-    SC   12,    1     ; 677 enemy d5-c7
-    SC   -8,   -6     ; 678 enemy d6-c2
-    SC    7,    3     ; 679 enemy d6-c3
-    SC    4,    0     ; 680 enemy d6-c4
-    SC    1,   -1     ; 681 enemy d6-c5
-    SC    1,    0     ; 682 enemy d6-c6
-    SC   24,   17     ; 683 enemy d6-c7
+    SC    2,    3     ; 670 enemy d4-c6
+    SC    6,    2     ; 671 enemy d4-c7
+    SC   -6,  -10     ; 672 enemy d5-c2
+    SC   -6,    0     ; 673 enemy d5-c3
+    SC    1,    1     ; 674 enemy d5-c4
+    SC    7,   -3     ; 675 enemy d5-c5
+    SC    8,   12     ; 676 enemy d5-c6
+    SC   13,    3     ; 677 enemy d5-c7
+    SC   -8,   -4     ; 678 enemy d6-c2
+    SC    6,    3     ; 679 enemy d6-c3
+    SC    4,    2     ; 680 enemy d6-c4
+    SC    1,    1     ; 681 enemy d6-c5
+    SC    1,    4     ; 682 enemy d6-c6
+    SC   23,   19     ; 683 enemy d6-c7
     SC   -5,   -1     ; 684 enemy d7-c2
     SC   -6,   -3     ; 685 enemy d7-c3
-    SC    6,   -2     ; 686 enemy d7-c4
-    SC   -7,    8     ; 687 enemy d7-c5
-    SC   -1,    0     ; 688 enemy d7-c6
-    SC  -12,   12     ; 689 enemy d7-c7
-    SC    1,    2     ; 690 enemy a2-c2
-    SC    9,    1     ; 691 enemy a2-c3
-    SC    1,    1     ; 692 enemy a2-c4
-    SC    1,    1     ; 693 enemy a2-c5
+    SC    7,   -2     ; 686 enemy d7-c4
+    SC   -8,    8     ; 687 enemy d7-c5
+    SC   -2,   -1     ; 688 enemy d7-c6
+    SC  -11,   13     ; 689 enemy d7-c7
+    SC    2,    0     ; 690 enemy a2-c2
+    SC    8,   -1     ; 691 enemy a2-c3
+    SC    1,    0     ; 692 enemy a2-c4
+    SC    0,   -1     ; 693 enemy a2-c5
     SC    0,    0     ; 694 enemy a2-c6
-    SC   -1,   -2     ; 695 enemy a2-c7
-    SC    3,  -10     ; 696 enemy a3-c2
-    SC   10,    0     ; 697 enemy a3-c3
+    SC   -1,   -1     ; 695 enemy a2-c7
+    SC    0,  -12     ; 696 enemy a3-c2
+    SC    9,    0     ; 697 enemy a3-c3
     SC    1,    2     ; 698 enemy a3-c4
     SC   -2,    0     ; 699 enemy a3-c5
-    SC   -1,    0     ; 700 enemy a3-c6
-    SC    0,   -2     ; 701 enemy a3-c7
-    SC   -7,   -8     ; 702 enemy a4-c2
-    SC    6,   -3     ; 703 enemy a4-c3
-    SC   -2,    0     ; 704 enemy a4-c4
-    SC   -1,    0     ; 705 enemy a4-c5
-    SC   -2,    0     ; 706 enemy a4-c6
-    SC   -2,   -1     ; 707 enemy a4-c7
-    SC    0,   -5     ; 708 enemy a5-c2
-    SC   12,   -6     ; 709 enemy a5-c3
-    SC    0,    0     ; 710 enemy a5-c4
-    SC   -1,    0     ; 711 enemy a5-c5
-    SC    1,   -1     ; 712 enemy a5-c6
+    SC    0,   -1     ; 700 enemy a3-c6
+    SC    1,   -1     ; 701 enemy a3-c7
+    SC   -7,  -11     ; 702 enemy a4-c2
+    SC    7,   -5     ; 703 enemy a4-c3
+    SC   -1,   -1     ; 704 enemy a4-c4
+    SC   -2,    1     ; 705 enemy a4-c5
+    SC   -3,    0     ; 706 enemy a4-c6
+    SC   -3,    0     ; 707 enemy a4-c7
+    SC   -1,   -6     ; 708 enemy a5-c2
+    SC   10,   -5     ; 709 enemy a5-c3
+    SC   -2,    0     ; 710 enemy a5-c4
+    SC   -1,   -1     ; 711 enemy a5-c5
+    SC    1,    0     ; 712 enemy a5-c6
     SC    2,   -3     ; 713 enemy a5-c7
-    SC    5,  -12     ; 714 enemy a6-c2
-    SC   19,   -5     ; 715 enemy a6-c3
-    SC   -5,    6     ; 716 enemy a6-c4
-    SC   -5,    5     ; 717 enemy a6-c5
-    SC   -2,    3     ; 718 enemy a6-c6
-    SC    7,   -1     ; 719 enemy a6-c7
-    SC    3,    6     ; 720 enemy a7-c2
-    SC    6,    9     ; 721 enemy a7-c3
-    SC  -14,   12     ; 722 enemy a7-c4
-    SC    1,   13     ; 723 enemy a7-c5
-    SC  -24,   20     ; 724 enemy a7-c6
-    SC    4,   -5     ; 725 enemy a7-c7
-    SC   -4,    5     ; 726 enemy c2-a2
-    SC   -7,    1     ; 727 enemy c2-a3
-    SC   -2,    3     ; 728 enemy c2-a4
-    SC    2,    1     ; 729 enemy c2-a5
-    SC    0,    2     ; 730 enemy c2-a6
+    SC    5,  -11     ; 714 enemy a6-c2
+    SC   20,   -6     ; 715 enemy a6-c3
+    SC   -7,    4     ; 716 enemy a6-c4
+    SC   -5,    4     ; 717 enemy a6-c5
+    SC   -4,    3     ; 718 enemy a6-c6
+    SC    9,   -1     ; 719 enemy a6-c7
+    SC    3,    8     ; 720 enemy a7-c2
+    SC    5,    7     ; 721 enemy a7-c3
+    SC  -16,   12     ; 722 enemy a7-c4
+    SC    0,   13     ; 723 enemy a7-c5
+    SC  -24,   19     ; 724 enemy a7-c6
+    SC    8,   -4     ; 725 enemy a7-c7
+    SC   -8,    4     ; 726 enemy c2-a2
+    SC   -9,    1     ; 727 enemy c2-a3
+    SC   -2,    4     ; 728 enemy c2-a4
+    SC    2,    0     ; 729 enemy c2-a5
+    SC    0,    1     ; 730 enemy c2-a6
     SC    1,    2     ; 731 enemy c2-a7
-    SC   24,  -20     ; 732 enemy c3-a2
-    SC    2,   -3     ; 733 enemy c3-a3
+    SC   25,  -19     ; 732 enemy c3-a2
+    SC    4,   -2     ; 733 enemy c3-a3
     SC   -1,    1     ; 734 enemy c3-a4
-    SC    2,    0     ; 735 enemy c3-a5
-    SC    1,    0     ; 736 enemy c3-a6
-    SC    0,    0     ; 737 enemy c3-a7
-    SC   -1,  -13     ; 738 enemy c4-a2
+    SC    3,    0     ; 735 enemy c3-a5
+    SC    1,    1     ; 736 enemy c3-a6
+    SC    1,    1     ; 737 enemy c3-a7
+    SC    0,  -13     ; 738 enemy c4-a2
     SC    5,   -5     ; 739 enemy c4-a3
-    SC    1,    0     ; 740 enemy c4-a4
-    SC    1,    0     ; 741 enemy c4-a5
+    SC    2,    0     ; 740 enemy c4-a4
+    SC    2,    0     ; 741 enemy c4-a5
     SC    2,    0     ; 742 enemy c4-a6
-    SC   -1,   -1     ; 743 enemy c4-a7
-    SC   14,  -12     ; 744 enemy c5-a2
-    SC    5,   -6     ; 745 enemy c5-a3
-    SC    0,    0     ; 746 enemy c5-a4
-    SC    2,    0     ; 747 enemy c5-a5
-    SC   -1,   -2     ; 748 enemy c5-a6
-    SC   -1,   -1     ; 749 enemy c5-a7
-    SC   -6,   -9     ; 750 enemy c6-a2
-    SC  -19,    5     ; 751 enemy c6-a3
-    SC  -12,    6     ; 752 enemy c6-a4
-    SC   -6,    3     ; 753 enemy c6-a5
+    SC    0,    1     ; 743 enemy c4-a7
+    SC   16,  -12     ; 744 enemy c5-a2
+    SC    7,   -4     ; 745 enemy c5-a3
+    SC    2,    1     ; 746 enemy c5-a4
+    SC    1,    1     ; 747 enemy c5-a5
+    SC   -1,   -1     ; 748 enemy c5-a6
+    SC   -1,    1     ; 749 enemy c5-a7
+    SC   -5,   -7     ; 750 enemy c6-a2
+    SC  -20,    5     ; 751 enemy c6-a3
+    SC  -10,    5     ; 752 enemy c6-a4
+    SC   -8,    5     ; 753 enemy c6-a5
     SC  -10,    0     ; 754 enemy c6-a6
-    SC   -9,   -1     ; 755 enemy c6-a7
-    SC   -3,   -6     ; 756 enemy c7-a2
-    SC   -5,   12     ; 757 enemy c7-a3
-    SC    0,    5     ; 758 enemy c7-a4
-    SC    7,    8     ; 759 enemy c7-a5
-    SC   -3,   10     ; 760 enemy c7-a6
-    SC   -1,   -2     ; 761 enemy c7-a7
-    SC   -5,    2     ; 762 enemy b2-d2
-    SC    2,   -1     ; 763 enemy b2-d3
-    SC    1,    1     ; 764 enemy b2-d4
+    SC   -9,    1     ; 755 enemy c6-a7
+    SC   -3,   -7     ; 756 enemy c7-a2
+    SC   -5,   11     ; 757 enemy c7-a3
+    SC    1,    6     ; 758 enemy c7-a4
+    SC    7,   11     ; 759 enemy c7-a5
+    SC    0,   12     ; 760 enemy c7-a6
+    SC   -2,    0     ; 761 enemy c7-a7
+    SC   -5,    0     ; 762 enemy b2-d2
+    SC    0,   -1     ; 763 enemy b2-d3
+    SC    2,    0     ; 764 enemy b2-d4
     SC    0,    1     ; 765 enemy b2-d5
-    SC    0,   -1     ; 766 enemy b2-d6
-    SC   -2,    0     ; 767 enemy b2-d7
-    SC    7,  -15     ; 768 enemy b3-d2
-    SC    1,   -1     ; 769 enemy b3-d3
-    SC   -3,    0     ; 770 enemy b3-d4
+    SC    0,    0     ; 766 enemy b2-d6
+    SC   -1,   -2     ; 767 enemy b2-d7
+    SC    6,  -14     ; 768 enemy b3-d2
+    SC    1,   -2     ; 769 enemy b3-d3
+    SC   -3,   -1     ; 770 enemy b3-d4
     SC   -1,    0     ; 771 enemy b3-d5
-    SC   -1,    1     ; 772 enemy b3-d6
-    SC   -5,    3     ; 773 enemy b3-d7
-    SC   -5,   -7     ; 774 enemy b4-d2
-    SC   -8,   -6     ; 775 enemy b4-d3
-    SC    0,   -1     ; 776 enemy b4-d4
-    SC   -1,   -1     ; 777 enemy b4-d5
-    SC    1,   -1     ; 778 enemy b4-d6
-    SC   -3,    1     ; 779 enemy b4-d7
+    SC   -1,    0     ; 772 enemy b3-d6
+    SC   -2,    3     ; 773 enemy b3-d7
+    SC   -5,   -9     ; 774 enemy b4-d2
+    SC   -7,   -7     ; 775 enemy b4-d3
+    SC    1,   -2     ; 776 enemy b4-d4
+    SC    0,    0     ; 777 enemy b4-d5
+    SC    0,    0     ; 778 enemy b4-d6
+    SC   -2,    2     ; 779 enemy b4-d7
     SC  -11,   -9     ; 780 enemy b5-d2
-    SC   -7,   -4     ; 781 enemy b5-d3
+    SC   -8,   -6     ; 781 enemy b5-d3
     SC    0,   -2     ; 782 enemy b5-d4
-    SC    2,   -2     ; 783 enemy b5-d5
-    SC    2,    0     ; 784 enemy b5-d6
-    SC   -2,    5     ; 785 enemy b5-d7
-    SC   -7,   -9     ; 786 enemy b6-d2
-    SC  -11,    4     ; 787 enemy b6-d3
-    SC    2,    4     ; 788 enemy b6-d4
-    SC    2,    3     ; 789 enemy b6-d5
-    SC    6,    1     ; 790 enemy b6-d6
-    SC   -5,    5     ; 791 enemy b6-d7
-    SC    5,   -5     ; 792 enemy b7-d2
-    SC    8,    6     ; 793 enemy b7-d3
-    SC    8,    6     ; 794 enemy b7-d4
-    SC    0,    8     ; 795 enemy b7-d5
-    SC  -11,   18     ; 796 enemy b7-d6
+    SC    2,   -3     ; 783 enemy b5-d5
+    SC    2,   -1     ; 784 enemy b5-d6
+    SC   -2,    4     ; 785 enemy b5-d7
+    SC   -7,   -8     ; 786 enemy b6-d2
+    SC  -13,    1     ; 787 enemy b6-d3
+    SC    2,    3     ; 788 enemy b6-d4
+    SC    1,    2     ; 789 enemy b6-d5
+    SC    7,    1     ; 790 enemy b6-d6
+    SC   -4,    5     ; 791 enemy b6-d7
+    SC    6,   -5     ; 792 enemy b7-d2
+    SC    7,    4     ; 793 enemy b7-d3
+    SC    7,    8     ; 794 enemy b7-d4
+    SC    0,    9     ; 795 enemy b7-d5
+    SC   -9,   20     ; 796 enemy b7-d6
     SC   19,   -2     ; 797 enemy b7-d7
     SC  -19,    2     ; 798 enemy d2-b2
-    SC    5,   -5     ; 799 enemy d2-b3
-    SC    2,   -5     ; 800 enemy d2-b4
-    SC    3,   -1     ; 801 enemy d2-b5
-    SC    5,   -3     ; 802 enemy d2-b6
-    SC    2,    0     ; 803 enemy d2-b7
-    SC   11,  -18     ; 804 enemy d3-b2
-    SC   -6,   -1     ; 805 enemy d3-b3
-    SC   -2,    0     ; 806 enemy d3-b4
-    SC   -1,    1     ; 807 enemy d3-b5
-    SC    1,   -1     ; 808 enemy d3-b6
-    SC    0,    1     ; 809 enemy d3-b7
-    SC    0,   -8     ; 810 enemy d4-b2
-    SC   -2,   -3     ; 811 enemy d4-b3
+    SC    4,   -5     ; 799 enemy d2-b3
+    SC    2,   -4     ; 800 enemy d2-b4
+    SC    2,   -2     ; 801 enemy d2-b5
+    SC    2,   -3     ; 802 enemy d2-b6
+    SC    2,    1     ; 803 enemy d2-b7
+    SC    9,  -19     ; 804 enemy d3-b2
+    SC   -8,   -1     ; 805 enemy d3-b3
+    SC   -2,    2     ; 806 enemy d3-b4
+    SC   -1,    0     ; 807 enemy d3-b5
+    SC    0,   -1     ; 808 enemy d3-b6
+    SC    0,    0     ; 809 enemy d3-b7
+    SC    0,   -9     ; 810 enemy d4-b2
+    SC   -1,   -3     ; 811 enemy d4-b3
     SC   -2,    2     ; 812 enemy d4-b4
-    SC    1,    1     ; 813 enemy d4-b5
-    SC    1,    0     ; 814 enemy d4-b6
-    SC    0,   -1     ; 815 enemy d4-b7
-    SC   -8,   -6     ; 816 enemy d5-b2
-    SC   -2,   -4     ; 817 enemy d5-b3
-    SC    0,    2     ; 818 enemy d5-b4
-    SC    0,    1     ; 819 enemy d5-b5
+    SC    1,    0     ; 813 enemy d4-b5
+    SC    0,    0     ; 814 enemy d4-b6
+    SC    1,    0     ; 815 enemy d4-b7
+    SC   -7,   -7     ; 816 enemy d5-b2
+    SC   -2,   -3     ; 817 enemy d5-b3
+    SC    0,    3     ; 818 enemy d5-b4
+    SC   -1,    2     ; 819 enemy d5-b5
     SC    3,    0     ; 820 enemy d5-b6
-    SC   -1,   -1     ; 821 enemy d5-b7
-    SC   -8,   -6     ; 822 enemy d6-b2
-    SC   11,   -4     ; 823 enemy d6-b3
-    SC    7,    4     ; 824 enemy d6-b4
-    SC    8,    6     ; 825 enemy d6-b5
-    SC   -1,    1     ; 826 enemy d6-b6
-    SC   -2,    1     ; 827 enemy d6-b7
-    SC   -5,    5     ; 828 enemy d7-b2
-    SC    7,    9     ; 829 enemy d7-b3
+    SC   -1,    1     ; 821 enemy d5-b7
+    SC   -7,   -5     ; 822 enemy d6-b2
+    SC   13,   -1     ; 823 enemy d6-b3
+    SC    8,    7     ; 824 enemy d6-b4
+    SC    8,    8     ; 825 enemy d6-b5
+    SC   -2,    2     ; 826 enemy d6-b6
+    SC   -1,    2     ; 827 enemy d6-b7
+    SC   -6,    5     ; 828 enemy d7-b2
+    SC    7,    8     ; 829 enemy d7-b3
     SC   11,    9     ; 830 enemy d7-b4
-    SC    5,    7     ; 831 enemy d7-b5
-    SC   -7,   15     ; 832 enemy d7-b6
-    SC    5,   -2     ; 833 enemy d7-b7
-    SC    5,   -6     ; 834 enemy c2-e2
-    SC   -3,    2     ; 835 enemy c2-e3
-    SC   -5,    4     ; 836 enemy c2-e4
-    SC   -4,    3     ; 837 enemy c2-e5
-    SC   -1,    1     ; 838 enemy c2-e6
-    SC   -2,    2     ; 839 enemy c2-e7
-    SC   -2,   -4     ; 840 enemy c3-e2
+    SC    5,    9     ; 831 enemy d7-b5
+    SC   -6,   13     ; 832 enemy d7-b6
+    SC    5,   -1     ; 833 enemy d7-b7
+    SC    2,   -8     ; 834 enemy c2-e2
+    SC   -4,    0     ; 835 enemy c2-e3
+    SC   -6,    2     ; 836 enemy c2-e4
+    SC   -4,    1     ; 837 enemy c2-e5
+    SC   -2,    1     ; 838 enemy c2-e6
+    SC   -2,    4     ; 839 enemy c2-e7
+    SC   -3,   -8     ; 840 enemy c3-e2
     SC   -7,    4     ; 841 enemy c3-e3
     SC   -7,    1     ; 842 enemy c3-e4
-    SC   -4,    1     ; 843 enemy c3-e5
+    SC   -3,    0     ; 843 enemy c3-e5
     SC    0,    0     ; 844 enemy c3-e6
-    SC   -2,    2     ; 845 enemy c3-e7
-    SC    6,  -13     ; 846 enemy c4-e2
+    SC   -2,    1     ; 845 enemy c3-e7
+    SC    7,  -14     ; 846 enemy c4-e2
     SC   -1,   -6     ; 847 enemy c4-e3
     SC   -1,   -1     ; 848 enemy c4-e4
-    SC   -2,   -1     ; 849 enemy c4-e5
-    SC    2,   -1     ; 850 enemy c4-e6
-    SC    1,   -2     ; 851 enemy c4-e7
-    SC   -8,  -12     ; 852 enemy c5-e2
-    SC   -7,   -5     ; 853 enemy c5-e3
-    SC   -1,    0     ; 854 enemy c5-e4
-    SC    1,   -2     ; 855 enemy c5-e5
-    SC    2,    1     ; 856 enemy c5-e6
-    SC    0,    3     ; 857 enemy c5-e7
-    SC   13,   -8     ; 858 enemy c6-e2
-    SC    7,   -1     ; 859 enemy c6-e3
-    SC   -2,    6     ; 860 enemy c6-e4
-    SC   -1,    6     ; 861 enemy c6-e5
+    SC   -2,   -2     ; 849 enemy c4-e5
+    SC    1,    0     ; 850 enemy c4-e6
+    SC    1,    1     ; 851 enemy c4-e7
+    SC   -7,  -11     ; 852 enemy c5-e2
+    SC   -7,   -7     ; 853 enemy c5-e3
+    SC   -2,    0     ; 854 enemy c5-e4
+    SC    1,    1     ; 855 enemy c5-e5
+    SC    3,    0     ; 856 enemy c5-e6
+    SC    0,    6     ; 857 enemy c5-e7
+    SC   13,   -6     ; 858 enemy c6-e2
+    SC    6,   -2     ; 859 enemy c6-e3
+    SC   -4,    6     ; 860 enemy c6-e4
+    SC   -1,    7     ; 861 enemy c6-e5
     SC    5,    1     ; 862 enemy c6-e6
-    SC   -8,    5     ; 863 enemy c6-e7
-    SC   -8,   -2     ; 864 enemy c7-e2
-    SC   -3,    0     ; 865 enemy c7-e3
-    SC    1,    7     ; 866 enemy c7-e4
-    SC    0,    5     ; 867 enemy c7-e5
-    SC  -11,    8     ; 868 enemy c7-e6
-    SC    4,   -2     ; 869 enemy c7-e7
-    SC   -4,    2     ; 870 enemy d2-f2
-    SC    8,   -5     ; 871 enemy d2-f3
-    SC    0,   -3     ; 872 enemy d2-f4
-    SC   -1,    2     ; 873 enemy d2-f5
-    SC    2,   -2     ; 874 enemy d2-f6
-    SC    2,   -2     ; 875 enemy d2-f7
-    SC   11,   -8     ; 876 enemy d3-f2
-    SC   -5,   -1     ; 877 enemy d3-f3
-    SC   -2,   -1     ; 878 enemy d3-f4
-    SC   -2,    1     ; 879 enemy d3-f5
-    SC    0,    0     ; 880 enemy d3-f6
-    SC    1,   -1     ; 881 enemy d3-f7
-    SC    0,   -5     ; 882 enemy d4-f2
-    SC    1,   -6     ; 883 enemy d4-f3
-    SC   -1,    2     ; 884 enemy d4-f4
-    SC    2,    1     ; 885 enemy d4-f5
-    SC    4,   -1     ; 886 enemy d4-f6
-    SC    4,   -3     ; 887 enemy d4-f7
-    SC   -1,   -7     ; 888 enemy d5-f2
-    SC    2,   -6     ; 889 enemy d5-f3
-    SC    1,    0     ; 890 enemy d5-f4
+    SC   -7,    5     ; 863 enemy c6-e7
+    SC   -7,   -1     ; 864 enemy c7-e2
+    SC   -3,    1     ; 865 enemy c7-e3
+    SC    2,    9     ; 866 enemy c7-e4
+    SC    0,    7     ; 867 enemy c7-e5
+    SC  -11,   10     ; 868 enemy c7-e6
+    SC    4,   -1     ; 869 enemy c7-e7
+    SC   -4,    1     ; 870 enemy d2-f2
+    SC    7,   -5     ; 871 enemy d2-f3
+    SC    0,   -7     ; 872 enemy d2-f4
+    SC   -1,    0     ; 873 enemy d2-f5
+    SC    2,    0     ; 874 enemy d2-f6
+    SC    3,   -4     ; 875 enemy d2-f7
+    SC   11,   -9     ; 876 enemy d3-f2
+    SC   -4,   -1     ; 877 enemy d3-f3
+    SC   -3,   -1     ; 878 enemy d3-f4
+    SC   -2,   -1     ; 879 enemy d3-f5
+    SC    1,    1     ; 880 enemy d3-f6
+    SC    2,    0     ; 881 enemy d3-f7
+    SC    0,   -8     ; 882 enemy d4-f2
+    SC    1,   -7     ; 883 enemy d4-f3
+    SC    0,    0     ; 884 enemy d4-f4
+    SC    2,    2     ; 885 enemy d4-f5
+    SC    4,    0     ; 886 enemy d4-f6
+    SC    3,   -1     ; 887 enemy d4-f7
+    SC   -2,   -8     ; 888 enemy d5-f2
+    SC    4,   -5     ; 889 enemy d5-f3
+    SC    2,    0     ; 890 enemy d5-f4
     SC    1,    1     ; 891 enemy d5-f5
-    SC    7,   -1     ; 892 enemy d5-f6
-    SC    5,   -4     ; 893 enemy d5-f7
-    SC    3,    0     ; 894 enemy d6-f2
-    SC   -7,    1     ; 895 enemy d6-f3
-    SC    7,    5     ; 896 enemy d6-f4
-    SC    1,    6     ; 897 enemy d6-f5
-    SC    7,   -4     ; 898 enemy d6-f6
-    SC    3,   -2     ; 899 enemy d6-f7
-    SC    8,    2     ; 900 enemy d7-f2
-    SC  -13,    8     ; 901 enemy d7-f3
-    SC    8,   12     ; 902 enemy d7-f4
-    SC   -6,   13     ; 903 enemy d7-f5
-    SC    2,    4     ; 904 enemy d7-f6
-    SC   -5,    6     ; 905 enemy d7-f7
-    SC    0,   -8     ; 906 enemy a2-d2 (file difference 3+)
-    SC   -2,   -5     ; 907 enemy a2-d3 (file difference 3+)
-    SC   -2,   -3     ; 908 enemy a2-d4 (file difference 3+)
-    SC   -2,   -1     ; 909 enemy a2-d5 (file difference 3+)
-    SC    0,    0     ; 910 enemy a2-d6 (file difference 3+)
+    SC    8,   -1     ; 892 enemy d5-f6
+    SC    6,   -2     ; 893 enemy d5-f7
+    SC    3,   -1     ; 894 enemy d6-f2
+    SC   -6,    1     ; 895 enemy d6-f3
+    SC    7,    6     ; 896 enemy d6-f4
+    SC    1,    7     ; 897 enemy d6-f5
+    SC    6,   -4     ; 898 enemy d6-f6
+    SC    4,    0     ; 899 enemy d6-f7
+    SC    7,    1     ; 900 enemy d7-f2
+    SC  -13,    6     ; 901 enemy d7-f3
+    SC    7,   11     ; 902 enemy d7-f4
+    SC   -7,   14     ; 903 enemy d7-f5
+    SC    3,    8     ; 904 enemy d7-f6
+    SC   -3,    7     ; 905 enemy d7-f7
+    SC   -2,  -10     ; 906 enemy a2-d2 (file difference 3+)
+    SC   -3,   -5     ; 907 enemy a2-d3 (file difference 3+)
+    SC   -3,   -4     ; 908 enemy a2-d4 (file difference 3+)
+    SC   -2,   -3     ; 909 enemy a2-d5 (file difference 3+)
+    SC    0,   -1     ; 910 enemy a2-d6 (file difference 3+)
     SC    0,    0     ; 911 enemy a2-d7 (file difference 3+) (always 0)
     SC    0,  -10     ; 912 enemy a3-d2 (file difference 3+)
-    SC   -2,   -6     ; 913 enemy a3-d3 (file difference 3+)
+    SC   -3,   -7     ; 913 enemy a3-d3 (file difference 3+)
     SC   -3,   -3     ; 914 enemy a3-d4 (file difference 3+)
-    SC   -2,   -1     ; 915 enemy a3-d5 (file difference 3+)
+    SC   -2,   -2     ; 915 enemy a3-d5 (file difference 3+)
     SC    0,    0     ; 916 enemy a3-d6 (file difference 3+) (always 0)
-    SC    0,    0     ; 917 enemy a3-d7 (file difference 3+)
-    SC   -2,  -10     ; 918 enemy a4-d2 (file difference 3+)
+    SC    1,    0     ; 917 enemy a3-d7 (file difference 3+)
+    SC   -2,   -9     ; 918 enemy a4-d2 (file difference 3+)
     SC   -1,   -6     ; 919 enemy a4-d3 (file difference 3+)
     SC   -1,   -2     ; 920 enemy a4-d4 (file difference 3+)
     SC    0,    0     ; 921 enemy a4-d5 (file difference 3+) (always 0)
-    SC    2,    1     ; 922 enemy a4-d6 (file difference 3+)
-    SC    2,    1     ; 923 enemy a4-d7 (file difference 3+)
+    SC    2,    2     ; 922 enemy a4-d6 (file difference 3+)
+    SC    2,    2     ; 923 enemy a4-d7 (file difference 3+)
     SC   -6,   -8     ; 924 enemy a5-d2 (file difference 3+)
-    SC    2,   -5     ; 925 enemy a5-d3 (file difference 3+)
+    SC    3,   -5     ; 925 enemy a5-d3 (file difference 3+)
     SC    0,    0     ; 926 enemy a5-d4 (file difference 3+) (always 0)
     SC    1,    2     ; 927 enemy a5-d5 (file difference 3+)
-    SC    3,    3     ; 928 enemy a5-d6 (file difference 3+)
-    SC    2,    3     ; 929 enemy a5-d7 (file difference 3+)
-    SC    0,   -5     ; 930 enemy a6-d2 (file difference 3+)
+    SC    4,    3     ; 928 enemy a5-d6 (file difference 3+)
+    SC    3,    4     ; 929 enemy a5-d7 (file difference 3+)
+    SC   -1,   -3     ; 930 enemy a6-d2 (file difference 3+)
     SC    0,    0     ; 931 enemy a6-d3 (file difference 3+) (always 0)
-    SC   -2,    5     ; 932 enemy a6-d4 (file difference 3+)
-    SC    1,    6     ; 933 enemy a6-d5 (file difference 3+)
+    SC   -3,    5     ; 932 enemy a6-d4 (file difference 3+)
+    SC    0,    6     ; 933 enemy a6-d5 (file difference 3+)
     SC    2,    6     ; 934 enemy a6-d6 (file difference 3+)
-    SC    2,    5     ; 935 enemy a6-d7 (file difference 3+)
+    SC    3,    6     ; 935 enemy a6-d7 (file difference 3+)
     SC    0,    0     ; 936 enemy a7-d2 (file difference 3+) (always 0)
-    SC    0,    5     ; 937 enemy a7-d3 (file difference 3+)
-    SC    6,    8     ; 938 enemy a7-d4 (file difference 3+)
-    SC    2,   10     ; 939 enemy a7-d5 (file difference 3+)
+    SC    1,    3     ; 937 enemy a7-d3 (file difference 3+)
+    SC    6,    9     ; 938 enemy a7-d4 (file difference 3+)
+    SC    3,   10     ; 939 enemy a7-d5 (file difference 3+)
     SC    0,   10     ; 940 enemy a7-d6 (file difference 3+)
-    SC    0,    8     ; 941 enemy a7-d7 (file difference 3+)
+    SC    3,    9     ; 941 enemy a7-d7 (file difference 3+)
 ppv_end:
 %endif
 %if EVAL_FULL

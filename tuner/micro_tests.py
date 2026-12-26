@@ -1124,7 +1124,8 @@ def _():
         import gzip
         z = os.path.join(td, "z"); os.mkdir(z); gzip.open(os.path.join(z, "g.jsonl.gz"), "wt").write(open(p).read())
         rz = subprocess.run([z if x == p else os.path.join(td, "z.epd") if x == out else x for x in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-        ok(rz.returncode == 0 and open(os.path.join(td, "z.epd.info")).read().count("\n") == len(inf), f"a folder with a .jsonl.gz: {rz.stdout.decode()[-300:]}")
+        iz = [l.split("\t") for l in open(os.path.join(td, "z.epd.info")).read().splitlines()]             # the file name draws other plies: as many searched, not as many kept
+        ok(rz.returncode == 0 and "searched 8," in txt and "searched 8," in rz.stdout.decode() and 0 < len(iz) <= 8 and {int(t[1]) for t in iz} <= {1, 4}, f"a folder with a .jsonl.gz: {rz.stdout.decode()[-300:]}")
         want = [sorted(open(out + x).read().splitlines()) for x in ("", ".info", ".done")]                    # as after a kill: half a line in every file, the last game not in .done
         d = open(out + ".done").read().splitlines(True); open(out + ".done", "w").write("".join(d[:-1]) + d[-1][:-2])
         for x in ("", ".info"): open(out + x, "a").write(open(out + x).readline()[:30])

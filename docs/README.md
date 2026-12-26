@@ -43,7 +43,7 @@ screening only. A result needs about 1,000 games to resolve ±14 Elo, and change
 | `M` | multi-thread |
 | `S` | speed |
 
-Evaluation candidates keep a fixed number, `E1` .. `E43`. The next free number is `E44`.
+Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number is `E45`.
 
 ---
 
@@ -457,7 +457,7 @@ eval    = ±e + TEMPO                                                       (spe
 ```
 
 Every term with parameters is linear in them, so `tuner/` tunes every table; the scale factor, the special endgames, the piece-pair and king-zone values (`EV_PAIRS`, `EV_KZONE`; fixed offsets) and the switches marked as non-linear below are outside that model. `tuner/check_eval.py` proves that the Python model
-matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pair table `ppv` (`EV_PPAIRS`), the bishop pair (`BP_MG` / `BP_EG` 17 / 69) and `TEMPO` (17) are tuned values.
+matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pair table `ppv` (`EV_PPAIRS`), the bishop pair (`BP_MG` / `BP_EG` 16 / 71) and `TEMPO` (17) are tuned values.
 
 **Always on with `EVAL_FULL` 1** (`E0_PSTEVAL` = material + PST + piece pairs + king zones + bishop pair + tempo only):
 
@@ -509,7 +509,7 @@ matches the engine bit for bit. Material, PST, the `evp` term table, the pawn-pa
 | E39 | `CORR_CC` 1 | Continuation correction of the pair (move of ply − 2, move of ply − 1) | 0 | Low priority | not run: E41 went on |
 | E40 | `CORR_CC` 3 | Both pairs: plies 2 and 1, plies 4 and 1, with `CORR_TOT` 32 | 0 | Low priority | not run: E41 went on (now `-DCORR_TOT=32` against the default) |
 | E41 | `CORR_CC` 3, `CORR_TOT` 64 | Both pairs, the sum of all tables up to 64 cp | 1 | Default | +3.7 ± 3.4 (11,080 games, 10+0.1, SPRT [0, 4] stopped by hand at LLR +2.28); ablation `X47_NOCC` |
-| E42 | `EV_KZONE` | King-zone piece values: every piece is worth `kzone_pf[zone][side][type][square]` for each of the two kings, in the frame of that king (ranks from its own side, the board mirrored to files a – d when it stands on e – h); 12 zones: files a–b / d / c × rank 1 / 2 / 3–4 / 5–8. 18,432 integers fitted to reference evaluations (`CREDITS.md`), since E43 half of the way to a fit together with `pairs_pf`; written by `tools/gen_kzone.py`, expanded into `kztab` by `init_kzone`. Kept in `mgsc` / `egsc` by `domove`; `kz_rezone` goes over the board when a king changes its zone. A fixed offset in the tuner (`kzone_offset`); the other tables are not retuned for it. Needs `BB` 1 | 1 | Default | 10+0.1: SPRT [0, 4] H1 (+19.7 ± 9.5, 1552 games) and a second run (+15.7 ± 11.3, 1310 games, stopped by hand), together +17.9 ± 7.3 (2862); fixed nodes (15,000): +22.7 ± 9.6 (3000 games); at 100 % +15.1 ± 9.8 (3000). +1.7 % instructions and 2 to 4 % time per node. `check_eval`, `tests/t_kzone.py`; ablation `X54_NOKZONE` |
+| E42 | `EV_KZONE` | King-zone piece values: every piece is worth `kzone_pf[zone][side][type][square]` for each of the two kings, in the frame of that king (ranks from its own side, the board mirrored to files a – d when it stands on e – h); 12 zones: files a–b / d / c × rank 1 / 2 / 3–4 / 5–8. 18,432 integers fitted to reference evaluations (`CREDITS.md`), since E43 half of the way to a fit together with `pairs_pf`; written by `tools/gen_kzone.py`, expanded into `kztab` by `init_kzone`. Kept in `mgsc` / `egsc` by `domove`; `kz_rezone` goes over the board when a king changes its zone. A fixed offset in the tuner (`kzone_offset`); the other tables were retuned with it (E44). Needs `BB` 1 | 1 | Default | 10+0.1: SPRT [0, 4] H1 (+19.7 ± 9.5, 1552 games) and a second run (+15.7 ± 11.3, 1310 games, stopped by hand), together +17.9 ± 7.3 (2862); fixed nodes (15,000): +22.7 ± 9.6 (3000 games); at 100 % +15.1 ± 9.8 (3000). +1.7 % instructions and 2 to 4 % time per node. `check_eval`, `tests/t_kzone.py`; ablation `X54_NOKZONE` |
 
 The other numbers are not evaluation switches:
 
@@ -529,10 +529,17 @@ The other numbers are not evaluation switches:
   pair corpus with soft labels): +20.6 ± 9.8 against the pair build with the old tables (1810 games, 10+0.1). The explicit threat terms had counted
   what the pair table already holds. E34 replaces these tables.
 - **E34** is the retune of all tables with `EV_PPAIRS=1` (the pawn-pair values a term of the tune, from 0) and `EV_PAIRS=1`, on the same positions
-  (K 2.876, prior 100, `--norm-scale asm`). Bishop pair 17 / 69, tempo 17. SPRT: see E34 above. The tables are tuned for both switches on.
+  (K 2.876, prior 100, `--norm-scale asm`). Bishop pair 17 / 69, tempo 17. SPRT: see E34 above. The tables are tuned for both switches on. E44 replaces
+  these tables.
 - **E43** is a new fit of `pairs_pf` and `kzone_pf` together, half of the way from the tables before; the other tables stay. Against the
   tables before: +10.4 ± 8.3 at 10+0.1 (2000 games, fixed length), +9.7 ± 8.4 at 15,000 nodes (4000). The pawn pairs in the same fit gave
   nothing more: −1.6 ± 8.3 (4000) against E43.
+- **E44** is the retune of all tables next to E43, with `EV_KS2`, `EV_PAIRS` and `EV_KZONE` as a fixed offset, on 5.93 million positions, every label
+  a game result: 0.89 million from 114,760 self-play games of the engine (20,000 nodes a move, resolved at depth 12) and 5.03 million from external
+  sets (K 3.076, prior 3000, `--norm-scale asm`). 2,317 of the 3,495 values change, by 3.2 cp on average; bishop pair 16 / 71, tempo 17; held-out loss
+  0.06130 → 0.06103. At 20,000 nodes: a first tune on 1.93 million of these positions, 46 % of them from the own games, +8.9 ± 8.2 against the
+  tables before (4000 games); this one +3.6 ± 7.9 against that first tune (4000). 10+0.1, against the
+  tables before: +6.0 ± 8.4 (2200, SPRT [0, 4] stopped by hand at LLR +0.88).
 
 ### 2.3 Infrastructure switches
 
@@ -572,7 +579,7 @@ These are not tuned by `tuner/tune.py`:
 | Scale rules (`EV_SCALE2`) | `SC_*` (18 constants) | `tuner/fit_scale.py`, with `EV_SCMG` 0 (before it became the default); SPSA did not move them | 40 .. 57 |
 | Special endgames (`EV_ENDG2`) | `EG2_*` (7 constants) | `tuner/fit_special.py` | – |
 | Endgame class rules (`EV_ENDG3`) | `E3_*` (10 constants) | a least-squares fit of the scale factor to tablebase verdicts of random quiet positions per material class; the fit script is not part of the repository | – |
-| King safety core (`EV_KS2`) | `KS2_*` (28 constants, the limit `KS2_DMAX` of the danger, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games), made before E33 and E34; `tuner/fit_ks2.py` fits them again | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
+| King safety core (`EV_KS2`) | `KS2_*` (28 constants, the limit `KS2_DMAX` of the danger, and `KS2_SHCBITS`, the size of the shelter cache) | a logistic fit of the static evaluation to game results (self-play and external games), made before E33, E34 and E44; `tuner/fit_ks2.py` fits them again | 87, 88 (`KS2_MGS`, `KS2_EGS`) |
 | Piece-pair values (`EV_PAIRS`) | `pairs_pf` (17,280 `int16`: colour kind × type × type × 120 relative positions × mg / eg) | `tuner/fit_tables.py`, together with `kzone_pf` (E43), on reference evaluations (`CREDITS.md`), written by `tools/gen_pairs.py`; never changed by `tuner/apply_params.py` | – |
 | King-zone piece values (`EV_KZONE`) | `kzone_pf` (18,432 `int16`: 12 king zones × own / enemy × type × square × mg / eg) | `tuner/fit_tables.py`, together with `pairs_pf` (E43), on reference evaluations (`CREDITS.md`), written by `tools/gen_kzone.py`; never changed by `tuner/apply_params.py` | – |
 
@@ -758,7 +765,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- an SPSA on the current evaluation (E34 with `EV_PAIRS`, `EV_PPAIRS` and `EV_KZONE`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
+- an SPSA on the current evaluation (E44 with `EV_PAIRS`, `EV_PPAIRS` and `EV_KZONE`) of the constants that were in no run: T85 (`B2_TTM`), T86 (`B2_PRMS`),
   T89 (`SEE_QA`) and T76 (`LMP_B`, which decides which moves reach the deferred SEE test of `SEE_PQ` 2), then an SPRT; after it,
   the constants of the 23,000-game run (section 1.3) once more;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
@@ -817,7 +824,7 @@ T84 (time horizon and cap), T85, T86 (history feedback) and T87, T88 (king dange
 `EV_KS2` is on, the default) and T89 (`SEE_QA` of `SEE_PQ` 2; a run of its own at 10+0.1 stayed at 10.0 .. 10.3 over its first 800
 games) and T90 (`QS_SEEM`). The time constants T12 .. T16 and T80 .. T82 had a run of their own at 10+0.1 (`X23_TMSPSA`, section
 1.3): T13, T80 and T81 moved, the other five stayed within the noise. An SPSA result becomes a default only after an SPRT.
-All of these runs predate E33 / E34 and `EV_PAIRS` / `EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 kept
+All of these runs predate E33 / E34 and `EV_PAIRS` / `EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 and E44 kept
 its scale (`--norm-scale asm`); the search constants were not tuned again since (section 4).
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).

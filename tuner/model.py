@@ -51,7 +51,7 @@ _o = 0
 for _n, _c in TERMS:
     TERM_OFS[_n] = _o; _o += _c
 EV_N = _o
-K_TUNE = 2.876                  # K of the current tables (sigmoid(K * cp / 400)): fitted by tuner/tune.py on the start tables of the E34 retune;
+K_TUNE = 3.076                  # K of the current tables (sigmoid(K * cp / 400)): fitted by tuner/tune.py on the start tables of the E44 retune;
                                 # the default --k of fit_init.py, fit_scale.py, fit_special.py and eg_report.py.  Update it after a retune.
 EVP_TAB = TERM_OFS["ppairs"]    # = EV_N of src/eval.asm: the entries of evp; ppairs, the last term, lives in its own table ppv (assembled with EV_PPAIRS only)
 NF = EVP0 + EV_N                # number of tapered parameters (each has an mg and an eg value)

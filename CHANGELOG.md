@@ -103,6 +103,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Evaluation
 
+- Retuned tables (E44): material + PST, bishop pair, every term of `evp` and the pawn pairs `ppv`, next to the tables of E43, on 5.93 million positions
+  with game results; 0.89 million of them come from 114,760 self-play games of the engine, the others from external sets. Against the tables before:
+  +6.0 ± 8.4 Elo at 10+0.1 (2200 games, SPRT [0, 4] stopped by hand at LLR +0.88). `K_TUNE` is 3.076. The golden references and the instruction
+  count are recorded again: the 60 positions at depth 8 take 1,278,115 nodes instead of 1,196,216. Tuning data extracted before stays valid.
 - `pairs_pf` and `kzone_pf` (E43): a new fit of both tables together, half of the way from the tables before (`tuner/fit_tables.py both` and `mix`);
   both hold where a piece stands to a king, and until now each had been fitted alone. Against the tables before: +10.4 ± 8.3 Elo at 10+0.1 (a match
   of 2000 games) and +9.7 ± 8.4 at 15,000 nodes per move (4000 games). The golden references and the instruction count are
@@ -119,6 +123,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tests
 
+- `tuner/micro_tests.py` R2 compared the number of kept positions of two runs that draw different plies (`resolve.py` draws them by file name);
+  it now compares the number of searched ones.
 - `match.py --state FILE` keeps the counts of the finished pairs: the same command goes on after a stop.
 - New `tests/t_kzone.py`: `EV_KZONE` against `tuner/model.py`, and under `PAIRVERIFY` on every move class and every zone change of a
   king; nine faults must be caught (also in `tools/ci_invariants.sh`, eval part). `t_smp_audit.py` knows the table. New golden reference
