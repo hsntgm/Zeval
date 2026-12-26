@@ -836,6 +836,22 @@ drifts: leave it out. T66, T68 and T70 are caps that act from depth 10 to 11 on,
 Step sizes: c at the last iteration (`tools/spsa.py` prints it) about 10 to 15 % of the value; `--param` takes the c of the first iteration, 2.5 times
 as much for 10,000 iterations.
 
+Constants of the search code without an option, in no run so far (effect of one change on 50 positions at depth 13; it shows that the constant acts, not
+that a change gains):
+
+| Constant | Now | Changed to | Tree changed | Nodes |
+|---|---|---|---|---|
+| history malus against the bonus (quiet and continuation, at a cutoff) | 1 | 0.75 / 1.25 | 100 % | +13.4 % / −3.5 % |
+| scale of the correction sum (all six entries count the same) | 1 | 0.75 / 1.25 | 100 % | −1.1 % / +5.0 % |
+| butterfly history against the continuation rows in the move order | 2 | 3 | 100 % | +5.9 % |
+| value of a reverse futility cutoff, share of beta / eval in 1/1024 (`RFP_EXT`) | 661 / 363 | 512 / 512 | 100 % | +1.2 % |
+| victim against capture history in the capture order | 16 | 12 | 98 % | +4.1 % |
+| bonus of a TT cutoff against a normal one | 1/2 | 1 | 100 % | +2.0 % |
+| parent malus of `B2_TTH`: move number below | 5 | 7 | 100 % | +8.9 % |
+| `CORR_TOT` | 64 | 48 | 94 % | +3.9 % |
+
+`SEE_MAXD` 6 and `RAZOR_MAXD` 3 need no test: one ply more changes 0 % and 4 % of the trees, because the margins are out of reach there.
+
 Runs so far: T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 in one run of 23,000 games, which ended on a plateau (section 1.3); T12 .. T16 and
 T80 .. T82 at 10+0.1 (`X23_TMSPSA`, section 1.3): T13, T80 and T81 moved, the other five stayed within the noise; T89 alone at 10+0.1 stayed at
 10.0 .. 10.3 over 800 games. T10, T11, T76, T78, T85, T86 and T92 were in no run. An SPSA result becomes a default only after an SPRT.

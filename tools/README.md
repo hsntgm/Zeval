@@ -228,7 +228,7 @@ python3 tools/spsa.py zeval_tune --param T0=82,20,30,200 --param T4=95,25,0,250 
   - Use `--no-adj` for evaluation constants, so that adjudication by the engine's own score does not bias them.
   - Use `--tc` for time-management parameters; they are refused with `--movetime`.
 - **Results** are saved to `--out` every 30 seconds, at the end and on Ctrl-C. `--resume` (with the same arguments) continues a stopped run;
-  the pairs that were running are played again.
+  the pairs that were running are played again. It warns when the engine is another build.
 - **The result** includes the mean over the last iterations (`--avg-last`), which is less noisy than the final point.
 
 Tune the constants that act together in one run, each with a clear effect at the time control of the run; section 4 of
@@ -263,9 +263,9 @@ Linux: `sh tests/build1.sh zeval_tune -DTUNE`, then `python3 tools/tune_group.py
 - **Start values** are the defaults of the build, so build it again after a change of the source. The steps and bounds are in `GROUPS` of the
   script; `tests/t_spsa.py` checks that every option is in one group.
 - **Results** go to `results/`. An SPSA run does not overwrite the file of an earlier one: move it away or give `--out`. A match goes on from its
-  state file with the same command and refuses the state of another build.
+  state file with the same command; another build or time control has a file of its own.
 - **Workers:** by default `search` leaves two logical processors free, the groups at 10+0.1 use half of them.
-- Other arguments go to `spsa.py` or `match.py` and win over the settings of the group (`--tc 8+0.08`).
+- Other arguments go to `spsa.py` or `match.py` and win over the settings of the group.
 
 ### tb_calibrate.py
 

@@ -45,7 +45,7 @@ T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with
 T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.
 """
-import argparse, json, math, multiprocessing, os, random, signal, sys, time
+import argparse, hashlib, json, math, multiprocessing, os, random, signal, sys, time
 from multiprocessing.connection import wait
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -312,6 +312,8 @@ def main():
     if book: run_args["book"] = os.path.basename(book)
     if a.opt: run_args["opt"] = a.opt
     if a.win_cp != 700: run_args["win_cp"] = a.win_cp
+    exe = match.resolve(a.engine)[0]
+    build = hashlib.sha256(open(exe, "rb").read()).hexdigest() if os.path.isfile(exe) else ""
     hist = []; done = nxt = fails = 0; again = []                        # pairs finished, the next new pair, pairs to play again after a stop
     if a.resume:
         if not os.path.exists(a.out): raise SystemExit(f"--resume: {a.out} does not exist")
@@ -322,6 +324,7 @@ def main():
         if old is not None and old != json.loads(json.dumps(run_args)):
             new = json.loads(json.dumps(run_args)); diff = ", ".join(k for k in sorted(set(new) | set(old)) if old.get(k) != new.get(k))
             raise SystemExit(f"--resume: {a.out} was started with other arguments ({diff}); a resumed run must use the same ones")
+        if st.get("engine", build) != build: print(f"WARNING: {a.engine} is not the build that {a.out} was started with", flush=True)
         theta = list(st["theta_float"]); hist = st.get("history_full", []); fails = st.get("fails", 0)
         done = st.get("pairs_done", st["iters"] * a.pairs); nxt = st.get("next", done); again = st.get("running", [])
         print(f"resumed after {2 * done} of {2 * total} games", flush=True)
@@ -331,7 +334,7 @@ def main():
         navg = min(len(hist), a.avg_last if a.avg_last > 0 else max(1, len(hist) // 5))
         mean = [sum(h[i] for h in hist[-navg:]) / navg for i in range(len(names))] if hist else sp.theta
         out = {"names": names, "theta": [int(round(x)) for x in sp.theta], "theta_float": sp.theta, "iters": done // a.pairs,
-               "games": 2 * done, "pairs_done": done, "next": nxt, "running": sorted(running), "fails": fails, "args": run_args,
+               "games": 2 * done, "pairs_done": done, "next": nxt, "running": sorted(running), "fails": fails, "args": run_args, "engine": build,
                "history": hist[::10], "history_full": hist, "mean_last": navg, "theta_mean": [round(x, 2) for x in mean],
                "theta_mean_int": [int(round(x)) for x in mean]}
         match.save_state(a.out, out, tries)                              # atomic: an interrupted run leaves the last complete state

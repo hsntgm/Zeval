@@ -9,14 +9,15 @@ usage:  python3 tools/tune_group.py                      list the groups
         --iters N         SPSA groups: iterations of two pairs (four games)
         --out FILE        SPSA groups: the state and result file (default results/spsa_GROUP.json)
         --only T2,T6      match groups: only these options
+        --tc TC           another time control than the one of the group
         --show            print the commands without running them
-        Anything else goes to spsa.py / match.py, after the options given here, so it wins (e.g. --tc 8+0.08).
+        Anything else goes to spsa.py / match.py, after the options given here, so it wins (e.g. --r-end 0.02).
 
 The start value of every option is the default of the engine, read from the build: after a new default is set and the engine is built again, the
 next run starts from it.  GROUPS has only the step and the bounds.  The step is c at the LAST iteration (about 10 to 15 % of the value);
 spsa.py takes the first one, c * iters^0.101.
 SPSA is for constants that change the search smoothly.  Whole plies and other coarse steps are played as matches, value against default, SPRT [0, 4]."""
-import argparse, json, os, subprocess, sys
+import argparse, hashlib, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 SPSA = os.path.join(HERE, "spsa.py"); MATCH = os.path.join(ROOT, "tests", "match.py")
@@ -64,20 +65,21 @@ def spsa_cmd(name, g, a, start, extra):
     cmd = [sys.executable, SPSA, a.engine]
     for t, (c, lo, hi) in g["params"].items():
         cmd += ["--param", f"T{t}={start[t]},{max(c * iters ** 0.101, 0.5):.4g},{lo},{hi}"]
-    cmd += ["--iters", str(iters), "--pairs", "2", "--tc", g["tc"], "--r-end", str(g["r_end"]), "--workers", str(a.workers), "--out", out]
+    cmd += ["--iters", str(iters), "--pairs", "2", "--tc", a.tc or g["tc"], "--r-end", str(g["r_end"]), "--workers", str(a.workers), "--out", out]
     return cmd + ["--resume"] * a.resume + extra, out
 
 
 def match_cmds(g, a, start, only, extra):
     """[(option, default, value, state file, command)]"""
-    r = []
+    r = []; tc = a.tc or g["tc"]
+    with open(a.engine, "rb") as f: build = hashlib.sha256(f.read()).hexdigest()[:8]   # another build or clock is another match, with a file of its own
     for t in options(g):
         if only and t not in only: continue
         vals = g["values"][t] if "values" in g else [start[t] + d for d in g["params"][t]]
         for v in vals:
             if v < 0 or v == start[t]: continue
-            state = os.path.join("results", f"tune_T{t}_{v}_vs_{start[t]}.json")
-            r.append((t, start[t], v, state, [sys.executable, MATCH, a.engine, a.engine, "--optA", f"T{t}={v}", "--tc", g["tc"], "--games", "20000", "--elo0", "0",
+            state = os.path.join("results", f"tune_T{t}_{v}_vs_{start[t]}_{tc.replace('/', 'in')}_{build}.json")
+            r.append((t, start[t], v, state, [sys.executable, MATCH, a.engine, a.engine, "--optA", f"T{t}={v}", "--tc", tc, "--games", "20000", "--elo0", "0",
                                              "--elo1", "4", "--seed", str(1000 * (t + 1) + v), "--workers", str(a.workers), "--state", state] + extra))
     return r
 
@@ -91,9 +93,11 @@ def main():
     ap.add_argument("--iters", type=int, default=0)
     ap.add_argument("--out", default="")
     ap.add_argument("--only", default="")
+    ap.add_argument("--tc", default="")
     ap.add_argument("--show", action="store_true")
     a, extra = ap.parse_known_args()
     if not a.group:
+        if len(sys.argv) > 1: raise SystemExit("no group given: " + ", ".join(GROUPS))
         for n, g in GROUPS.items():
             how = {"spsa": f"SPSA at {g.get('tc')}", "match": f"matches at {g.get('tc')}", "tuner": "tuner/autotune.py"}[g["kind"]]
             print(f"{n:10} {how:20} {g['about']}\n{'':31} " + " ".join(f"T{t}" for t in options(g)))
@@ -110,6 +114,7 @@ def main():
     if only - set(options(g)): raise SystemExit("--only: not in this group: " + ", ".join(f"T{t}" for t in sorted(only - set(options(g)))))
     cpus = os.cpu_count() or 1
     a.workers = a.workers or max(1, cpus - 2 if a.group == "search" else cpus // 2)
+    if os.path.isfile(a.engine): a.engine = os.path.abspath(a.engine)    # as given, from the folder of the caller; else from the root of the checkout
     os.chdir(ROOT)
     if not os.path.isfile(a.engine): raise SystemExit(f"{a.engine} not found: build it with tune.bat build (Linux: sh tests/build1.sh zeval_tune -DTUNE)")
     start = spsa.engine_slots(a.engine)
@@ -122,13 +127,13 @@ def main():
         if os.path.exists(out) and not a.resume:
             raise SystemExit(f"{out} exists: --resume goes on with that run; for a new one move the file away or give --out")
         return run(cmd)[0]
-    todo = match_cmds(g, a, start, only, extra); rc = 0
+    todo = match_cmds(g, a, start, only, extra); stop = False
     if a.show: print("\n".join(text(x[4]) for x in todo)); return 0
     for i, (t, d, v, state, cmd) in enumerate(todo, 1):
         print(f"\n[{i}/{len(todo)}] T{t}={v} against the default {d}", flush=True)
         rc, stop = run(cmd)
-        if rc and not stop: print(f"the match ended with an error; if its state is of another build or other options, move {state} away")
-        if stop or rc: break
+        if rc and not stop: print(f"the match ended with an error; if {state} was started with other options, move it away"); return rc
+        if stop: break
     print("\noption  value  default   games  Elo of the value")
     for t, d, v, state, _ in todo:
         P = json.load(open(state))["P"] if os.path.exists(state) else [0] * 5
@@ -136,7 +141,7 @@ def main():
         elo, err = sprt.elo_and_error(P, sprt.PENTA_X)
         print(f"T{t:<6} {v:5}  {d:7}  {2 * sum(P):6}  {elo:+.1f} +-{err:.1f}")
     if stop: print("stopped; the same command goes on")
-    return 130 if stop else rc
+    return 130 if stop else 0
 
 
 if __name__ == "__main__":

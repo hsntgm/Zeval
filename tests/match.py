@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _eng import resolve
 import sprt
 import chess
-from multiprocessing import Pool
+from multiprocessing import Pool, TimeoutError as PoolTimeout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -347,6 +347,15 @@ def get_openings(pairs, pool, seed, ref, plies, cp):
     return ops
 
 
+def polled(it):
+    """the results of Pool.imap in order, waited for one second at a time: under Windows Ctrl-C does not end a wait without a time limit"""
+    while True:
+        try: r = it.next(1.0)
+        except PoolTimeout: continue
+        except StopIteration: return
+        yield r
+
+
 def save_state(path, x, tries):
     """--state: replaced in one step.  Windows refuses that while another program reads the file: the next pair writes it then"""
     with open(path + ".tmp", "w") as fh: json.dump(x, fh)
@@ -444,7 +453,7 @@ if __name__ == "__main__":
         # ordered imap: the SPRT must look at pairs in the order they were started (imap_unordered would favour short games)
         it = pool.imap(worker, [(a.A, a.B, a.optA, a.optB, o, mode, bool(a.save_games), False if a.no_adj else ("win" if a.no_draw_adj else True), a.single) for o in ops])
         gf = open(a.save_games, "a") if a.save_games else None
-        for n, (r1, r2, w1, w2, ra, rb) in enumerate(it, done0 + 1):
+        for n, (r1, r2, w1, w2, ra, rb) in enumerate(polled(it), done0 + 1):
             if gf:
                 for res, rec, who in ((r1, ra, "A_white"),) if a.single else ((r1, ra, "A_white"), (1.0 - r2, rb, "A_black")):
                     rec.update({"result_white": res, "who": who, "mode": list(mode), "movetime": mode[1] if mode[0] == "movetime" else None, "A": a.A, "B": a.B})
