@@ -130,6 +130,8 @@ def engine(eng, tmp):
     if not slots: chk("ENGINE is a -DTUNE build", False); return
     groups = tune_group.GROUPS; held = sorted(t for g in groups.values() for t in tune_group.options(g))
     chk("tools/tune_group.py: every option of the build is in one group", held == sorted(slots), set(held) ^ set(slots))
+    chk("tools/tune_group.py: --only takes lists and ranges", tune_group.parse_only("T2, T93-T95,6") == {2, 6, 93, 94, 95}
+        and tune_group.label({2, 93, 94, 95}) == "_T2_T93-T95" and tune_group.label(set()) == "")
     off = [t for g in groups.values() if g["kind"] == "spsa" for t, (c, lo, hi) in g["params"].items()
            if t in slots and not (lo <= slots[t] <= hi and hi - lo >= 2 * c * g["iters"] ** 0.101)]
     chk("tools/tune_group.py: the defaults are within the bounds, the bounds wider than the first step", not off, off)

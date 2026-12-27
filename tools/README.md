@@ -246,6 +246,7 @@ tune.bat build                              build zeval_tune.exe ("x64 Native To
 tune.bat search --workers 10                start
 tune.bat search --workers 12 --resume       go on after Ctrl+C, also with another number of workers
 tune.bat ply --only T2,T6                   matches of these options only
+tune.bat search --only T93-T101             SPSA of a part of the group, with a result file of its own
 tune.bat time --show                        print the command without running it
 ```
 
@@ -253,15 +254,15 @@ Linux: `sh tests/build1.sh zeval_tune -DTUNE`, then `python3 tools/tune_group.py
 
 | Group | Options | Run |
 |---|---|---|
-| `search` | the 28 continuous search constants | SPSA, 5+0.05, 10,000 iterations (40,000 games) |
+| `search` | the 37 continuous search constants | SPSA, 5+0.05, 10,000 iterations (40,000 games) |
 | `time` | T12 .. T16, T80 .. T84 | SPSA, 10+0.1, 5,000 iterations (20,000 games) |
 | `movestogo` | T91 | SPSA, 40 moves in 10 s, 2,000 iterations (8,000 games) |
-| `ply` | T2, T6, T61, T62, T63, T74, T75, T77, T79 | matches at 10+0.1: one below and one above the default, SPRT [0, 4], at most 20,000 games each |
+| `ply` | T2, T6, T61, T62, T63, T74, T75, T77, T79, T102 | matches at 10+0.1: one below and one above the default, SPRT [0, 4], at most 20,000 games each |
 | `qsee` | T90 | matches at 10+0.1: 15 and 100 against the default |
 | `eval` | T40 .. T57, T87, T88 | no games: names the [tuner](../tuner/README.md) |
 
 - **Start values** are the defaults of the build, so build it again after a change of the source. The steps and bounds are in `GROUPS` of the
-  script; `tests/t_spsa.py` checks that every option is in one group.
+  script; `--start FILE` takes the start values from the result of an earlier run instead; `tests/t_spsa.py` checks that every option is in one group.
 - **Results** go to `results/`. An SPSA run does not overwrite the file of an earlier one: move it away or give `--out`. A match goes on from its
   state file with the same command; another build or time control has a file of its own.
 - **Workers:** by default `search` leaves two logical processors free, the groups at 10+0.1 use half of them.

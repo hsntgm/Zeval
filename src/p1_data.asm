@@ -493,7 +493,7 @@ section .bss  align=64
 ; ----            (RAZOR_SQ 1, default: 383 / 1151 / 2431 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
 ; ----   RAZOR_MATE 1  no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
 ; ----            quiet mate, so a shorter mate below a found one was cut away (the mirror of the beta guard RFP already has)
-; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture, and returns (661 * beta + 363 * eval) / 1024 instead of eval - margin
+; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture, and returns (RFP_BB * beta + (1024 - RFP_BB) * eval) / 1024 instead of eval - margin
 ; ----   IIR_CUT 1  IIR only at PV / cut nodes and depth >= IIR_MIND (6)       TTCUT_COND 1  TT cutoff needs (cutNode == (ttScore >= beta)) or depth > 4
 ; ----   FUT_LMRD 1 futility pruning on lmrDepth = depth - 1 - R(depth, move number) instead of the plain depth (also in the pre-make test)
 ; ----   EVALDIFF_HIST 1  history of the opponent's last quiet move is nudged by the change of the static eval, EDH_M per unit
@@ -508,7 +508,7 @@ section .bss  align=64
 ; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
 ; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
 ; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 3, default: 1/8; 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T92 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T102 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -560,6 +560,10 @@ section .bss  align=64
 %else
 %define CORR_TOT 64
 %endif
+%endif
+; ---- CORR_SC (T97): the sum of the entries counts CORR_SC / 128, before the limit CORR_TOT (T98); with CORR_X or CORR_CC only
+%ifndef CORR_SC
+%define CORR_SC 128
 %endif
 %if CORR_X < 0 || CORR_X > 3
 %error "CORR_X must be 0 .. 3 (bit 0 minor pieces, bit 1 the other pieces of each side)"
@@ -951,13 +955,43 @@ section .bss  align=64
 %ifndef HIST_BA
 %define HIST_BA 15
 %endif
+; ---- Malus of the other moves searched, at a cutoff and at an exact node (B2_BEST), in 1/128 of the bonus of the best move:
+; ---- quiet history T93, continuation rows T94 (with CH_BL 0 they share the quiet bonus), capture history T95.
+%ifndef HIST_MAL
+%define HIST_MAL 128
+%endif
+%ifndef CH_MAL
+%define CH_MAL 128
+%endif
+%ifndef CAP_MAL
+%define CAP_MAL 128
+%endif
+; ---- ORD_HW (T96, 0 .. 256): order of the quiet moves = (2 * ORD_HW * histtab + (256 - ORD_HW) * (row(ply - 1) + row(ply - 2))) / 128.  128: 2 * histtab
+; ----   + both rows.  The two weights always add up to the same, so the score stays within +-ORD_QMAX.  Fixed at 128 with PAWN_HIST and without CONTHIST.
+%ifndef ORD_HW
+%define ORD_HW 128
+%endif
+%if ORD_HW < 0 || ORD_HW > 256
+%error "ORD_HW must be 0 .. 256"
+%endif
+; ---- CAP_MVW (T99): weight of the victim in the capture order: CAP_MVW * victim - attacker + captab
+%ifndef CAP_MVW
+%define CAP_MVW 16
+%endif
+; ---- RFP_BB (T101): RFP_EXT 1 returns (RFP_BB * beta + (1024 - RFP_BB) * eval) / 1024
+%ifndef RFP_BB
+%define RFP_BB 661
+%endif
+%if RFP_BB < 0 || RFP_BB > 1024
+%error "RFP_BB must be 0 .. 1024"
+%endif
 ; ---- History feedback of the search (batch 2).  Default: B2_TTH 1, B2_BEST 1, B2_PRM 1 with B2_PRMS 8 (all 0 = the search of Zeval 1.1).
 ; ---- Without CONTHIST all three are 0; B2_TTH needs the bitboard generator (BB 1) for tt_pseudo, which it assembles also without TTFIRST.
 ; ---- "The parent's move" is the move that led to the node (made at ply - 1); the parent's move number counts the
 ; ---- moves the parent has made so far, the TT move included.
-; ---- B2_TTH 1: a TT cutoff of a non-PV node with ttScore >= beta and a TT move: a quiet TT move that tt_pseudo accepts gets half the cutoff
-; ----   bonus (histtab: min(HIST_BA * depth^2, HIST_BMAX) / 2, continuation rows: min(CH_BA * depth, CH_BMAX) / 2); the parent's quiet move
-; ----   gets the continuation malus B2_TTM (T85) when it was one of the parent's first four moves.
+; ---- B2_TTH 1: a TT cutoff of a non-PV node with ttScore >= beta and a TT move: a quiet TT move that tt_pseudo accepts gets B2_TTB / 128 (T100: a half)
+; ----   of the cutoff bonus (histtab: min(HIST_BA * depth^2, HIST_BMAX), continuation rows: min(CH_BA * depth, CH_BMAX)); the parent's quiet move
+; ----   gets the continuation malus B2_TTM (T85) when its move number was below B2_TTN (T102: one of the parent's first four moves).
 ; ---- B2_BEST 1: a node with an exact score: the cutoff bonus to the best move (histtab and continuation rows, or captab) and the malus to
 ; ----   every other quiet move and capture searched (also when the best move is a capture).  B2_BEST 2: the bonus to the best move only.
 ; ---- B2_PRM 1: at a beta cutoff the parent's quiet move gets the continuation malus  min(CH_BA * depth, CH_BMAX) * B2_PRMS (T86) / 8  when it was
@@ -967,6 +1001,12 @@ section .bss  align=64
 %endif
 %ifndef B2_TTM
 %define B2_TTM 1500
+%endif
+%ifndef B2_TTB
+%define B2_TTB 64
+%endif
+%ifndef B2_TTN
+%define B2_TTN 5
 %endif
 %ifndef B2_BEST
 %define B2_BEST 1
@@ -1230,7 +1270,7 @@ section .bss  align=64
 ; ---- The table is initialised from the defaults at start-up (p5_main) and overwritten by "setoption name T<index> value <n>".
 ; ---- TUSE index marks a slot as used by the code assembled into this build (every read of tunetab goes through it, so a slot whose code
 ; ---- sits behind a switch that is off stays unmarked); "uci" declares an option T<index> for each marked slot (tune_options, p5_main).
-%define TUNEN 96
+%define TUNEN 128
 %macro TUSE 1
 %ifdef TUNE
 %assign TU_%1 1
@@ -1259,6 +1299,19 @@ section .bss  align=64
     add %1, [tunetab+(%2)*4]
 %else
     add %1, %3
+%endif
+%endmacro
+; SHARE reg, index, default: reg * constant / 128, rounded down (also a negative one: the correction sum); no instruction in the release for 128, a shift for 64
+%macro SHARE 3
+%ifdef TUNE
+    TUSE %2
+    imul %1, [tunetab+(%2)*4]
+    sar %1, 7
+%elif %3 == 64
+    sar %1, 1
+%elif %3 != 128
+    imul %1, %1, %3
+    sar %1, 7
 %endif
 %endmacro
 %if BB == 0
@@ -1323,11 +1376,16 @@ section .bss  align=64
 %define PV_Q       900
 %define ORD_TT     0x40000000       ; the TT move, the unique maximum
 %define ORD_QPROMO 0x1100000        ; a queen promotion that captures nothing
-%define ORD_GOOD   0x1000000        ; base of the good captures: + MVV-LVA (victim * 16 - attacker) + captab
+%define ORD_GOOD   0x1000000        ; base of the good captures: + MVV-LVA (victim * CAP_MVW - attacker) + captab
 %define ORD_KILL1  0x800000         ; first killer
 %define ORD_KILL2  0x7FFFFF         ; second killer
-%define ORD_MVVLO  (PV_P * 16 - PV_Q)   ; lowest MVV-LVA (queen takes pawn)
-%define ORD_MVVHI  (PV_Q * 16)          ; highest (king takes queen; pvalue of the king is 0)
+%ifdef TUNE
+%define ORD_MVVLO  (-PV_Q)              ; room for T99 = 0 .. 48
+%define ORD_MVVHI  (PV_Q * 48)
+%else
+%define ORD_MVVLO  (PV_P * CAP_MVW - PV_Q)   ; lowest MVV-LVA (queen takes pawn)
+%define ORD_MVVHI  (PV_Q * CAP_MVW)          ; highest (king takes queen; pvalue of the king is 0)
+%endif
 %if CAPHIST
 %define ORD_CAPH   CAP_LIM
 %else
@@ -1355,6 +1413,12 @@ section .bss  align=64
 %define ORD_QMAX   (HIST_LIM + ORD_CHK)       ; |quiet score| = |histtab (+ ORD_CHK)|
 %define ORD_QBAND  (20000 + ORD_CHK)
 %define ORD_UNDER  (-50000 - ORD_CHK)
+%endif
+%if ORD_HW != 128 && (PAWN_HIST || CONTHIST == 0)
+%error "ORD_HW acts only with CONTHIST and without PAWN_HIST"
+%endif
+%if CORR_SC != 128 && (EV_CORR == 0 || (CORR_X == 0 && CORR_CC == 0))
+%error "CORR_SC needs CORR_X or CORR_CC"
 %endif
 %if ORD_QMAX >= ORD_QBAND || ORD_UNDER >= -ORD_QBAND
 %error "move ordering: a quiet score can leave the band of LMR_HIST and CH_PRUNE, or an under-promotion can enter it"

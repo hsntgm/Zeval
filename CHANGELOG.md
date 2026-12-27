@@ -140,7 +140,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   defaults of the build. `tune.bat build` makes `zeval_tune.exe`.
 - `spsa.py --resume` warns when the engine is another build than at the start of the run.
 - `match.py` waits for results one second at a time: under Windows Ctrl-C does not end a wait without a time limit.
-- **T92:** the margin of the double extension (`SE_DBL`) is an option of a `-DTUNE` build.
+- **T92 .. T102:** new options of a `-DTUNE` build: double extension margin (`SE_DBL`), malus scales (`HIST_MAL`, `CH_MAL`, `CAP_MAL`), weights of the move order
+  (`ORD_HW`, `CAP_MVW`), scale and limit of the correction sum (`CORR_SC`, `CORR_TOT`), bonus of a TT cutoff (`B2_TTB`), value of a reverse futility cutoff
+  (`RFP_BB`), limit of the parent malus (`B2_TTN`). The defaults are the constants of before; the release build is the same.
 - `tests/match.py`: the game clock uses `time.perf_counter()`; `time.time()` moves in steps of up to 15.6 ms under Windows before Python 3.13. The runner
   wakes up once per move, not for every info line.
 - Engine start in the test scripts (`tests/_eng.py`, `tests/match.py`): the reader thread of an engine that had quit could read the pipe of the next one, which had

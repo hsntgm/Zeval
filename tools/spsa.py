@@ -2,7 +2,8 @@
 """SPSA tuning of the numeric options T<n> of a -DTUNE build (search margins T0 .. T19, evaluation constants T20 .. T39, endgame scale T40 .. T57, qsearch delta margin T58, continuation history T59 .. T61,
 further search constants T62 .. T79, time curve T80 .. T84, history feedback T85 .. T86,
 king danger conversion T87 .. T88 (EV_KS2), quiet-move SEE margin T89 (SEE_PQ 2), quiescence SEE limit T90
-(QS_SEEM), stop point with movestogo T91 (TM_MTG), double extension margin T92 (SE_DBL): see tune_def in src/p5_main.asm).
+(QS_SEEM), stop point with movestogo T91 (TM_MTG), double extension margin T92 (SE_DBL), malus scales T93 .. T95, weights of the move order T96, T99,
+correction sum T97, T98, bonus of a TT cutoff T100, value of a reverse futility cutoff T101, parent malus T102: see tune_def in src/p5_main.asm).
 
 The unit of work is a game pair (colours swapped, same opening) between theta + c_k*delta and theta - c_k*delta with the same engine binary;
 delta = random signs, new for every pair.  Each of the --workers processes plays one pair after the other: a worker that has finished gets the
@@ -40,7 +41,7 @@ file: the pairs that were running are played again (opening, signs and rounding 
 A few thousand games only move the parameters coarsely; real runs use tens of thousands.
 Parameters that do nothing in the default -DTUNE build (their switch is off; build with the switch on to tune them): T17 (EVALDIFF_HIST),
 T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT) and T59 (CH_LMR);
-T93 .. T95 are unused.  The build does not declare them as options, and the start-up check refuses them.
+T103 .. T127 are unused.  The build does not declare them as options, and the start-up check refuses them.
 T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
 T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.

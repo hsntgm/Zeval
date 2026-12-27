@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T92`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T102`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -75,7 +75,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 
 
 **Move ordering scores** (`score_moves`; the constants and their assembler checks are in `src/p1_data.asm`, the defaults `CONTHIST` 1,
-`CAPHIST` 2, `SEE_BADLAST` 1; MVV-LVA = victim · 16 − attacker with the piece values of section 1.3, 700 .. 14,400):
+`CAPHIST` 2, `SEE_BADLAST` 1; MVV-LVA = victim · `CAP_MVW` (16) − attacker with the piece values of section 1.3, 700 .. 14,400):
 
 | Class | Score | Constant |
 |---|---|---|
@@ -103,7 +103,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `RAZOR_SQ` | 1 | Razor margin grows with d² (0 = linear in d) | Default | quadratic +23.2 ± 29.5, linear +33.7 ± 27.1 (300 each, 30 ms), neither significant |
 | `RAZOR_MATE` | 1 | No razoring when alpha is a mate score (the mirror of the beta guard of reverse futility) | Default | 120 positions with a brute-force mate distance (mate ≤ 4, depth 20): exact distance 90 → 104, 1.6 % fewer nodes; tactics suites: same solutions, a shorter mate in 12 of 94 mate scores, a longer one in 1; golden identical except the 2 positions that already score a mate |
 | `SEEKM` | 0 | After a completed iteration with \|score\| ≥ `SEEKM_T` (5000: a mate, a tablebase win or a won class value of the special evaluations) the next iteration of that thread does no razoring and no reverse futility, so a quiet mating move is not cut off; a root below the threshold searches the same tree | Retest | candidate `S7_SEEKM`. Alone: +0.3 ± 11.9 (1000 games, 10+0.1, no decision); on together with `ROOT_INFO`: −16.8 ± 13.4 (620 games), so both are off, to be retested one at a time. `tests/t_matedist.py`, shortest mate at depth 6: 84.8 % → 98.3 % |
-| `RFP_EXT` | 1 | Reverse futility only without a TT move or with a capture TT move; returns (661 · beta + 363 · eval) / 1024 | Default | same group |
+| `RFP_EXT` | 1 | Reverse futility only without a TT move or with a capture TT move; returns (`RFP_BB` · beta + (1024 − `RFP_BB`) · eval) / 1024 | Default | same group |
 | `FUT_LMRD` | 1 | Futility pruning on the LMR-reduced depth | Default | same group |
 | `NMP_TTG` | 1 | No null move when the TT already proves score < beta | Default | same group |
 | `TTCUT_COND` | 1 | A TT cutoff needs cutNode == (ttScore ≥ beta) or depth > 4 | Default | same group |
@@ -174,7 +174,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CAPT_HIST` | 0 | Capture history split by the threat on the destination: `captab[piece][to attacked][to][victim]`, "attacked" = attacked by the side not to move (the set of `QT_HIST`: the victim is defended); every read and write takes the entry of the capture's class (ordering, the SEE split of `CAPHIST` 2, `CAP_LMR`, the updates). The bit is bit 3 of the 0x88 square, so the table keeps its 32 KB. Needs `CAPHIST` and `QT_HIST` 1; the scoring fetches the attack set once, which most quiescence nodes did not need before | Closed | candidate `X51_CAPTHIST`: −2.8 ± 5.3 (4780 in two runs, 10+0.1, SPRT [0, 4], the second one at LLR −2.47). No gain in Elo; may be looked at again later. Cutoffs by a good capture that is the first one picked: 60 positions at depth 12 89.84 → 90.41 %, self-play from 12 openings at 50,000 nodes per move, two seeds, 92.82 → 93.78 % and 92.77 → 94.51 %; first-move cutoffs of quiescence without check 87.75 → 88.02 %, 89.67 → 90.05 % and 89.25 → 90.96 %; nodes at depth 12 −0.6 %. On a tree where the bit is found but not used: +0.97 % instructions per node (`tools/ir_node.sh`) |
 | `EVALDIFF_HIST` | 0 | Update the history of the opponent's last move by the change of the static eval | Closed | −111 ± 38 (200, 30 ms) |
 | `CH_SHARED` | 0 | One continuation history table shared by all threads | Retest | −12.5 ± 14.4 (1000, Threads 2, 40 ms); open for 8 or more threads |
-| `B2_TTH` | 1 | TT cutoff with a TT move and ttScore ≥ beta: half the cutoff bonus to a quiet TT move; continuation malus `B2_TTM` (1500) to the parent's quiet move when it was one of the parent's first four moves | Default | alone: +20.4 ± 12.1 (1040, 10+0.1); with `B2_BEST` and `B2_PRM`: +25.5 ± 11.1 (1080, 10+0.1, SPRT [0, 4] accepted) |
+| `B2_TTH` | 1 | TT cutoff with a TT move and ttScore ≥ beta: `B2_TTB`/128 (a half) of the cutoff bonus to a quiet TT move; continuation malus `B2_TTM` (1500) to the parent's quiet move when its move number was below `B2_TTN` (5) | Default | alone: +20.4 ± 12.1 (1040, 10+0.1); with `B2_BEST` and `B2_PRM`: +25.5 ± 11.1 (1080, 10+0.1, SPRT [0, 4] accepted) |
 | `B2_BEST` | 1 | Exact node: the cutoff history bonus to the best move and the malus to every other quiet move and capture searched (2: the bonus only) | Default | part of the `B2_TTH` result; 2 with smaller maluses: +4.4 ± 12.2 (950, 10+0.1) |
 | `B2_PRM` | 1 | Beta cutoff: continuation malus of `B2_PRMS`/8 (default 8) times the continuation bonus to the parent's quiet move when it was the parent's first move, or its second after a TT move | Default | part of the `B2_TTH` result |
 
@@ -266,6 +266,12 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 132 / 288 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
 | `TMM_K` | 768 | 91 | `TM_MTG`: stop point with movestogo in 1/1024 of the even share |
 | `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
+| `B2_TTB` / `B2_TTN` | 64 / 5 | 100 / 102 | `B2_TTH`: bonus in 1/128 of the cutoff bonus; the parent malus below this move number |
+| `HIST_MAL` / `CH_MAL` / `CAP_MAL` | 128 / 128 / 128 | 93 / 94 / 95 | malus of the other moves searched, in 1/128 of the bonus: quiet history, continuation rows, capture history |
+| `ORD_HW` | 128 | 96 | move order of the quiet moves: (2 · `ORD_HW` · butterfly history + (256 − `ORD_HW`) · continuation rows) / 128 |
+| `CAP_MVW` | 16 | 99 | capture order: `CAP_MVW` · victim − attacker + capture history |
+| `RFP_BB` | 661 | 101 | `RFP_EXT`: share of beta in 1/1024 |
+| `CORR_SC` | 128 | 97 | scale of the correction sum in 1/128 |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` 1 |
 | `SEE_QA` | 10 | 89 | `SEE_PQ` 2: centipawns per lmrDepth² |
@@ -279,7 +285,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CORR_RS` | 3 | – | `EV_CORR`: one update at depth 8 moves the entry by 2^−`CORR_RS` of the error (0 .. 5) |
 | `CORR_CAP` | 16 | – | `EV_CORR`: largest correction in cp (1 .. 127) |
 | `CORR_RSX` | 4 | – | `CORR_X`, `CORR_CC`: learning rate 2^−`CORR_RSX` of the tables other than the pawn table (0 .. 5) |
-| `CORR_TOT` | 64 | – | `CORR_X`, `CORR_CC`: largest sum of all entries in cp (32 with `DEV8SEARCH`; 32 before `CORR_CC`, see E41) |
+| `CORR_TOT` | 64 | 98 | `CORR_X`, `CORR_CC`: largest sum of all entries in cp (32 with `DEV8SEARCH`; 32 before `CORR_CC`, see E41) |
 
 The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
 iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
@@ -671,7 +677,7 @@ difference. Most of these are Linux builds.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T92` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T102` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -766,7 +772,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- one SPSA run of 28 constants on the current evaluation (the list below), then an SPRT;
+- one SPSA run of 37 constants on the current evaluation (the list below), then an SPRT;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
   the same engine); a few values compared in games (15, 36, 100) suit it better than SPSA;
 - the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them;
@@ -816,19 +822,19 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 - an easy-move rule at the root;
 - counting a repetition before the root as a draw only at the third occurrence.
 
-**Search constants for SPSA:** a `-DTUNE` build declares 69 options. They fall into these groups:
+**Search constants for SPSA:** a `-DTUNE` build declares 79 options. They fall into these groups:
 
 `tune.bat GROUP` (Linux: `tools/tune_group.py`) runs a group with its settings: `search`, `ply`, `qsee`, `time`, `movestogo` (T91).
 
 | Group | Options | How to set them |
 |---|---|---|
-| Continuous search constants (28) | T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89, T92 | one SPSA run with all of them |
-| Whole plies, or steps as coarse as that (9) | T2, T6, T61, T62, T63, T74, T75, T77, T79 | matches between neighbouring values |
+| Continuous search constants (37) | T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89, T92 .. T101 | one SPSA run with all of them |
+| Whole plies, or steps as coarse as that (10) | T2, T6, T61, T62, T63, T74, T75, T77, T79, T102 | matches between neighbouring values |
 | Quiescence SEE limit (1) | T90 | matches: every SEE value is a multiple of 10 cp |
 | Time management (11) | T12 .. T16, T80 .. T84; T91 with a repeating control | a run of their own at 10+0.1 or longer |
 | Evaluation (20) | T40 .. T57, T87, T88 | the tuner (section 2.4) |
 
-The 28 belong together: the margins, the reductions and the history scales act on the same moves (T7 is a threshold on what T67 and T68 build up,
+The 37 belong together: the margins, the reductions and the history scales act on the same moves (T7 is a threshold on what T67 and T68 build up,
 T60 on T65, T66, T85 and T86). SPSA moves every constant with every game, so splitting the list costs games: in a simulation of 28 constants and 40,000
 games one run was as good as or better than two or four runs that share the games. A constant that does nothing at the time control of the run only
 drifts: leave it out. T66, T68 and T70 are caps that act from depth 10 to 11 on, so the run needs a time control that gets well past that depth.
@@ -836,19 +842,17 @@ drifts: leave it out. T66, T68 and T70 are caps that act from depth 10 to 11 on,
 Step sizes: c at the last iteration (`tools/spsa.py` prints it) about 10 to 15 % of the value; `--param` takes the c of the first iteration, 2.5 times
 as much for 10,000 iterations.
 
-Constants of the search code without an option, in no run so far (effect of one change on 50 positions at depth 13; it shows that the constant acts, not
-that a change gains):
+T93 .. T102 were in no run so far. Effect of one change on 50 positions at depth 13 (it shows that the constant acts, not that a change gains):
 
-| Constant | Now | Changed to | Tree changed | Nodes |
+| Option | Now | Changed to | Tree changed | Nodes |
 |---|---|---|---|---|
-| history malus against the bonus (quiet and continuation, at a cutoff) | 1 | 0.75 / 1.25 | 100 % | +13.4 % / −3.5 % |
-| scale of the correction sum (all six entries count the same) | 1 | 0.75 / 1.25 | 100 % | −1.1 % / +5.0 % |
-| butterfly history against the continuation rows in the move order | 2 | 3 | 100 % | +5.9 % |
-| value of a reverse futility cutoff, share of beta / eval in 1/1024 (`RFP_EXT`) | 661 / 363 | 512 / 512 | 100 % | +1.2 % |
-| victim against capture history in the capture order | 16 | 12 | 98 % | +4.1 % |
-| bonus of a TT cutoff against a normal one | 1/2 | 1 | 100 % | +2.0 % |
-| parent malus of `B2_TTH`: move number below | 5 | 7 | 100 % | +8.9 % |
-| `CORR_TOT` | 64 | 48 | 94 % | +3.9 % |
+| T93 + T94, at a cutoff | 128 | 96 / 160 | 100 % | +13.4 % / −3.5 % |
+| T97 | 128 | 96 / 160 | 100 % | −1.1 % / +5.0 % |
+| T98 | 64 | 48 | 94 % | +3.9 % |
+| T99 | 16 | 12 | 98 % | +4.1 % |
+| T100 | 64 | 128 | 100 % | +2.0 % |
+| T101 | 661 | 512 | 100 % | +1.2 % |
+| T102 | 5 | 7 | 100 % | +8.9 % |
 
 `SEE_MAXD` 6 and `RAZOR_MAXD` 3 need no test: one ply more changes 0 % and 4 % of the trees, because the margins are out of reach there.
 

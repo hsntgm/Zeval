@@ -1320,8 +1320,16 @@ score_moves:
     movzx eax, byte [board+rcx]
     mov eax, [pvalue+rax*4]     ; attacker value
     mov edx, [pvalue+rsi*4]     ; victim value
+%ifdef TUNE
+    TUSE 99
+    mov esi, [tunetab+99*4]
+    imul esi, edx               ; victim * T99 (CAP_MVW)
+%elif CAP_MVW == 16
     lea esi, [rdx*8]
-    add esi, esi                ; victim*16
+    add esi, esi                ; victim * CAP_MVW
+%else
+    imul esi, edx, CAP_MVW
+%endif
     sub esi, eax                ; MVV-LVA
 %if SEE_ORD && CAPHIST >= 2
     push r8                     ; CAPHIST 2: good / bad by SEE >= CAP_SEEB - (captab >> CAP_SEESH)
@@ -1527,8 +1535,26 @@ score_moves:
 %endif
     movsx eax, word [histtab+rax*2]
 %if CONTHIST
+%if PAWN_HIST
+%define ORD_FIX 1
+%elifdef TUNE
+%define ORD_FIX 0
+%else
+%define ORD_FIX (ORD_HW == 128)
+%endif
+%if ORD_FIX
     add eax, eax                    ; 2 * history + the two continuation values: within +-ORD_QMAX (p1_data.asm)
     add eax, esi
+%else
+    LOADT edx, 96, ORD_HW           ; (2 * T96 * history + (256 - T96) * the two continuation values) / 128
+    imul eax, edx
+    add eax, eax
+    neg edx
+    add edx, 256
+    imul esi, edx
+    add eax, esi
+    sar eax, 7
+%endif
 %endif
 %if ORD_CHK
     add eax, [r9+rbx*4]             ; + ORD_CHK for a direct check
@@ -2572,7 +2598,13 @@ cap_update:
     add esi, ecx
 %%cc4:
 %endif
+    SHARE esi, 97, CORR_SC          ; scale and limit of the sum
+%ifdef TUNE
+    LOADT ecx, 98, CORR_TOT
+    shl ecx, 8
+%else
     mov ecx, CORR_TOT * 256
+%endif
     cmp esi, ecx
     cmovg esi, ecx
     neg ecx
@@ -4025,8 +4057,8 @@ search:
     call tt_pseudo                  ; (a key collision or a damaged entry: no update)
     test eax, eax
     jz .tth2
-    B2HB                            ; half the cutoff bonus to the quiet TT move
-    sar eax, 1
+    B2HB                            ; B2_TTB / 128 (a half) of the cutoff bonus to the quiet TT move
+    SHARE eax, 100, B2_TTB
     mov esi, eax
     mov edi, [rbp+L_TTMV]
 %if PAWN_HIST
@@ -4034,18 +4066,23 @@ search:
 %endif
     call hist_update
     B2CB
-    sar eax, 1
+    SHARE eax, 100, B2_TTB
     mov esi, eax
     mov edi, [rbp+L_TTMV]
     call ch_update
 .tth2:
-    mov ecx, [ply]                  ; the parent's quiet move, one of its first four moves: continuation malus
+    mov ecx, [ply]                  ; the parent's quiet move with a move number below B2_TTN: continuation malus
     mov edi, [b2mv+rcx*4+4]
     test edi, edi
     jz .tth4
     test byte [b2q+rcx*4+4], 1
     jz .tth4
-    cmp dword [b2mc+rcx*4+4], 5
+%ifdef TUNE
+    mov eax, [b2mc+rcx*4+4]
+    TCMP eax, 102, B2_TTN
+%else
+    cmp dword [b2mc+rcx*4+4], B2_TTN
+%endif
     jge .tth4
 %ifdef TUNE
     LOADT esi, 85, B2_TTM
@@ -4455,10 +4492,20 @@ search:
     jge .rfpx
 %endif
 %if RFP_EXT
-    mov eax, [rbp+L_BETA]           ; (661 * beta + 363 * eval) / 1024: never below beta here (eval >= beta + margin)
-    imul eax, eax, 661
+%ifdef TUNE
+    LOADT ecx, 101, RFP_BB          ; (T101 * beta + (1024 - T101) * eval) / 1024
+    mov eax, [rbp+L_BETA]
+    imul eax, ecx
+    neg ecx
+    add ecx, 1024
     mov edx, [rbp+L_SEVAL]
-    imul edx, edx, 363
+    imul edx, ecx
+%else
+    mov eax, [rbp+L_BETA]           ; (RFP_BB * beta + (1024 - RFP_BB) * eval) / 1024: never below beta here (eval >= beta + margin)
+    imul eax, eax, RFP_BB
+    mov edx, [rbp+L_SEVAL]
+    imul edx, edx, 1024 - RFP_BB
+%endif
     add eax, edx
     sar eax, 10
 %endif
@@ -6263,6 +6310,7 @@ search:
 %endif
     mov edi, [rbp+rbx*4+L_QUIETS]
     mov esi, [rbp+L_BONUS]
+    SHARE esi, 93, HIST_MAL
     neg esi
 %if PAWN_HIST
     call ph_update
@@ -6271,6 +6319,7 @@ search:
 %if CONTHIST
     mov edi, [rbp+rbx*4+L_QUIETS]
     mov esi, [rbp+L_TMP2]
+    SHARE esi, 94, CH_MAL
     neg esi
     call ch_update
 %endif
@@ -6301,7 +6350,9 @@ search:
     TCMP eax, 70, CAP_BMAX
     jle .cc2
     LOADT eax, 70, CAP_BMAX
-.cc2:neg eax
+.cc2:
+    SHARE eax, 95, CAP_MAL
+    neg eax
     mov [rbp+L_TMP], eax
     xor ebx, ebx
 .cml:
@@ -6795,6 +6846,7 @@ search:
     cmp edi, [rbp+L_BESTMV]
     je .b2bn
     mov esi, [rbp+L_BONUS]
+    SHARE esi, 93, HIST_MAL
     neg esi
 %if PAWN_HIST
     call ph_update
@@ -6802,6 +6854,7 @@ search:
     call hist_update
     mov edi, [rbp+rbx*4+L_QUIETS]
     mov esi, [rbp+L_TMP2]
+    SHARE esi, 94, CH_MAL
     neg esi
     call ch_update
 .b2bn:
@@ -6820,6 +6873,7 @@ search:
     jle .b2b4
     LOADT eax, 70, CAP_BMAX
 .b2b4:
+    SHARE eax, 95, CAP_MAL
     neg eax
     mov [rbp+L_TMP], eax
     xor ebx, ebx

@@ -2,7 +2,7 @@
 """The tuning options of a -DTUNE build (tools/spsa.py relies on them).
 
 1. Source: every read of the option table (tunetab) marks its slot with TUSE, so that "uci" declares the slot (src/p1_data.asm).
-2. Engine: "uci" declares options T<n> with n in 0 .. 92, among them T0 (reverse futility margin, always compiled), and "default"
+2. Engine: "uci" declares options T<n> with n in 0 .. 102, among them T0 (reverse futility margin, always compiled), and "default"
    shows the current value (setoption name T0 value 77, then uci again).
   sh tests/build1.sh zeval_tune -DTUNE
   ENGINE=./zeval_tune python3 tests/t_tune.py
@@ -43,7 +43,7 @@ chk(f"every read of tunetab is marked with TUSE ({reads} reads)", reads > 0 and 
 
 # ---- 2. engine
 try:
-    out = subprocess.run(ENGINE, input="uci\nsetoption name T0 value 77\nuci\nquit\n", capture_output=True, text=True, timeout=30).stdout
+    out = subprocess.run(ENGINE, input="uci\nsetoption name T0 value 77\nsetoption name T102 value 7\nuci\nquit\n", capture_output=True, text=True, timeout=30).stdout
 except (OSError, subprocess.TimeoutExpired) as ex:
     out = ""; chk("engine answers uci", False, ex)
 blocks = out.split("uciok")
@@ -55,9 +55,10 @@ def slots(lines):
 s1, s2 = slots(first), slots(second)
 chk("uci declares T options (a -DTUNE build)", bool(s1), "none: build with -DTUNE")
 if s1:
-    chk(f"declared slots lie in 0 .. 92 ({len(s1)} slots)", all(0 <= n <= 92 for n in s1), sorted(n for n in s1 if not 0 <= n <= 92))
+    chk(f"declared slots lie in 0 .. 102 ({len(s1)} slots)", all(0 <= n <= 102 for n in s1), sorted(n for n in s1 if not 0 <= n <= 102))
     chk("T0 is declared", 0 in s1)
     chk("the default shown is the current value (T0 77 after setoption)", s2.get(0) == 77, s2.get(0))
+    chk("an option with three digits is set (T102 7 after setoption)", 102 not in s1 or s2.get(102) == 7, s2.get(102))
     chk("the second uci declares the same slots", set(s1) == set(s2))
 print("PASSED" if bad == 0 else f"FAILED ({bad})")
 sys.exit(1 if bad else 0)

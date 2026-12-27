@@ -22,7 +22,7 @@ o_threads:    db "threads",0
 o_moh:        db "move overhead",0
 %ifdef TUNE
 align 4
-; ---- -DTUNE test build: T0 .. T92.  index: 0 RFP margin per ply (RFP_M), 1 RFP improving credit (RFP_IMP), 2 NMP base R (3), 3 NMP eval divisor (NMP_EDIV),
+; ---- -DTUNE test build: T0 .. T102.  index: 0 RFP margin per ply (RFP_M), 1 RFP improving credit (RFP_IMP), 2 NMP base R (3), 3 NMP eval divisor (NMP_EDIV),
 ; ---- 4 futility base (FUT_B), 5 futility per ply (FUT_M), 6 LMR_CUT extra R (1), 7 LMR_HIST threshold (LMR_HT), 8 RAZOR base (RAZOR_B), 9 RAZOR per ply^2 (RAZOR_M; per ply with -DRAZOR_SQ=0), 10 LMR_RES deeper margin (60),
 ; ---- 11 LMR_RES shallower margin (8), 12 TM_FALL per cp vs previous search (TM_FALLS), 13 TM_FALL per cp vs previous iteration (TM_FALLI), 14 TM_STAB factor /1024 (TM_STABF),
 ; ---- 15 TM_EFFORT factor /1024 (TM_EFFF), 16 TM_INST per change /1024 (TM_INSTF), 17 EVALDIFF_HIST scale (4), 18 NMP_VER min depth (14), 19 IIR_CUT min depth (6)
@@ -58,7 +58,12 @@ tune_def:     dd RFP_M, RFP_IMP, NMP_RB, NMP_EDIV, FUT_B, FUT_M, LMR_CUTP, LMR_H
               dd TMM_K
               ; 92 SE_DBL: the TT move is extended by two plies when its exclusion search fails more than this below singularBeta
               dd SE_DBL
-              times TUNEN-93 dd 0
+              ; malus in 1/128 of the bonus: 93 quiet history (HIST_MAL), 94 continuation rows (CH_MAL), 95 capture history (CAP_MAL); 96 weight of the
+              ; quiet history in the move order (ORD_HW), 97, 98 scale in 1/128 and limit in cp of the correction sum (CORR_SC, CORR_TOT),
+              ; 99 weight of the victim in the capture order (CAP_MVW), 100 bonus of a TT cutoff in 1/128 (B2_TTB), 101 share of beta in
+              ; the value of a reverse futility cutoff in 1/1024 (RFP_BB), 102 B2_TTH: the parent malus below this move number (B2_TTN)
+              dd HIST_MAL, CH_MAL, CAP_MAL, ORD_HW, CORR_SC, CORR_TOT, CAP_MVW, B2_TTB, RFP_BB, B2_TTN
+              times TUNEN-103 dd 0
 %endif
 c_quit:       db "quit",0
 c_q:          db "q",0
@@ -1201,7 +1206,7 @@ do_setoption:
 .tdd:
     test esi, esi
     jz .ret
-    cmp esi, 2
+    cmp esi, 3
     ja .ret
     cmp edx, TUNEN
     jae .ret
