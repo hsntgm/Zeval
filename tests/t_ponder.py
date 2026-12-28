@@ -7,7 +7,8 @@ With Threads 1 and 4:
      the nodes of the same search with go alone.  On a 4 s clock the hard limit (at most 56 % of the clock) is gone after 3 s of pondering:
      ponderhit then gives the bestmove at once (under 150 ms).  Under the hard limit the answer may wait for the end of the iteration: on the
      60 s clock that is usually 1 to 3 s and at most the hard limit of 6.5 s, so the checks wait up to SLOW s for a bestmove, and the long
-     ponder search lasts at least three times as long as the plain search did.
+     ponder search lasts at least three times as long as the plain search did.  The nodes are those of the last info line, which comes at the end of
+     an iteration: ponderhit waits until a line shows more than twice the nodes, LONG s at most (a search that has ended never shows it).
   2. ponder miss: stop answers at once; go ponder with movetime, depth, nodes, searchmoves: the limit acts from ponderhit on;
      go ponder infinite: ponderhit does not end it, stop does.
   3. a finished game (mate, stalemate), a single legal move and a mate in 1: no bestmove before ponderhit (and before stop under go infinite).
@@ -59,6 +60,7 @@ ms_ = lambda ms: "no answer" if ms is None else f"{ms:.0f} ms"
 SP = "position startpos moves e2e4 e7e5"
 CLK = "wtime 60000 btime 60000 winc 0 binc 0"
 SLOW = 15                     # s, well above the hard limit on CLK (6.5 s)
+LONG = 60                     # s, for the info line that shows twice the nodes of the plain search: one iteration can take longer than all before it
 def chk(n, ok, info=""):
     print(("PASS " if ok else "FAIL ") + n + (f"  [{info}]" if info else ""))
     if not ok: fails.append(n)
@@ -78,12 +80,14 @@ for th in (1, 4):
     t0 = time.time(); e.send("ucinewgame", SP, f"go {CLK}"); dplain, b = e.drain(SLOW); nplain = e.nodes; tplain = time.time() - t0
     chk("plain clock search answers", b, f"depth {dplain}, {nplain} nodes")
     for hold in (0.05, 0.3, max(6.0, 3 * tplain)):
-        e.send("ucinewgame", SP, f"go ponder {CLK}"); dp, b = e.drain(hold); ok = not b; ms, l = bm(e, "ponderhit")
+        e.send("ucinewgame", SP, f"go ponder {CLK}"); dp, b = e.drain(hold); end = time.time() + LONG
+        while hold >= 6 and not b and e.nodes <= 2 * nplain and time.time() < end: d, b = e.drain(0.5); dp = max(dp, d)
+        npond = e.nodes; ok = not b; ms, l = bm(e, "ponderhit")
         chk(f"ponderhit after {hold:.4g}s: quiet before, one bestmove after", ok and l is not None, ms_(ms))
         if hold == 0.05: chk("ponderhit early: the search goes on with the clock (more than 100 ms)", ms is not None and ms > 100, ms_(ms))
         if hold >= 6:                                   # well past the time that the plain search used
-            chk("pondering goes on after the time is up: twice the nodes of the plain search", e.nodes > 2 * nplain,
-                f"{e.nodes} nodes against {nplain}, depth {dp} against {dplain}")
+            chk("pondering goes on after the time is up: twice the nodes of the plain search", npond > 2 * nplain,
+                f"{npond} nodes against {nplain}, depth {dp} against {dplain}")
     e.send("ucinewgame", SP, "go ponder wtime 4000 btime 4000 winc 0 binc 0"); _, b = e.drain(3.0); ms, l = bm(e, "ponderhit")
     chk("ponderhit past the hard limit: bestmove at once (under 150 ms)", not b and ms is not None and ms < 150, ms_(ms))
     ok = silent(f"go ponder {CLK}", 1.5); ms, l = bm(e, "stop"); chk("ponder miss: stop answers at once", ok and ms is not None and ms < 100, ms_(ms))
