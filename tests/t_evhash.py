@@ -5,7 +5,8 @@ Builds single-unit engines with tests/build1.sh (needs nasm + ld, Linux) and req
 tests/golden_depth8.json (t_golden.py: IDENTICAL): the default, -DEV_HASH=0 (no cache), -DEV_HBITS=1 (2 entries, a replacement at nearly
 every store) and -DEVHVERIFY (every hit is evaluated again; a difference ends the process with exit code 45).
 The EVHVERIFY build then searches the endgame starts of tests/endgames.epd (bare kings and pawnless endings, whose special evaluations
-depend on the side to move and must stay out of the cache) and also with EV_R50 and EV_LAZY on.
+depend on the side to move and must stay out of the cache) and also with EV_R50, EV_LAZY and EV_ENDG3 on (the rules of EV_ENDG3 read the
+side to move: pawn against pawn, rook or queen against pawn, two knights against pawn).
 Self-test: with -DEVHBREAK=1 (a hit without the sign of Black) the check must stop with exit code 45.  Prints the hit rate.
 usage: python3 tests/t_evhash.py [--depth 10]     about 1 minute.   Exit code 0 = PASSED, 1 = a difference, 2 = nasm / ld missing."""
 import argparse, os, shutil, subprocess, sys, tempfile
@@ -68,6 +69,10 @@ with tempfile.TemporaryDirectory() as d:
     for flags in (["-DEV_R50=1"], ["-DEV_LAZY=1"]):
         rc, o = search(build(d, "v", ["-DEVHVERIFY"] + flags), ends[::4] + [START], a.depth)
         check(rc == 0, f"EVHVERIFY {' '.join(flags)}: exit code {rc}")
+    kpkp = ["8/8/8/1p6/8/4K3/5P2/3k4 w - - 0 1", "8/5p2/8/8/1P6/8/3k4/5K2 b - - 0 1", "8/8/3k4/8/1p6/8/6K1/R7 w - - 0 1", "8/8/8/8/2k5/2p5/8/3K3R b - - 0 1",
+            "8/8/8/8/8/1kp5/8/4K2Q w - - 0 1", "8/8/3k4/3p4/8/2N1N3/3K4/8 w - - 0 1"]
+    rc, o = search(build(d, "e3", ["-DEVHVERIFY", "-DEV_ENDG3=1"]), kpkp + ends[::4] + [START], a.depth)
+    check(rc == 0, f"EVHVERIFY -DEV_ENDG3=1: exit code {rc}")
     rc, o = search(build(d, "brk", ["-DEVHVERIFY", "-DEVHBREAK=1"]), [START], a.depth)
     check(rc == 45, f"self-test: the deliberate fault stops with exit code {rc} (45 expected)")
     rc, o = search(build(d, "prof", ["-DEVALPROF"]), [START], 13, "evalprof\n")

@@ -123,7 +123,7 @@
 ;   EV_HASH    1 (default; 0 with -DTUNE, whose options change values, and in the test build -DKS2VERIFY).  Evaluation cache: White's score of the
 ;              positions that ev_eval evaluated is kept in a table of 2^EV_HBITS entries of 8 bytes per thread unit, probed before the pending pair
 ;              sum is added.  The key is hashk without the side to move: the side to move decides only the sign and TEMPO there, so a null-move
-;              child takes the value of its parent.  Entry: key bits 16-63 | score (i16); index = the low EV_HBITS bits of the key.  The special
+;              child takes the value of its parent (EV_ENDG3 1: with it, its rules read the side to move).  Entry: key bits 16-63 | score (i16); index = the low EV_HBITS bits of the key.  The special
 ;              evaluations (ev_bare, ev_spec2) depend on the side to move and are never stored; the console command "eval" does not read it.  Same values, same search tree.  0: no cache.
 ;              -DEVHVERIFY (Linux test build) evaluates every hit again and compares (exit code 45); -DEVHBREAK=1 (a hit without the sign of Black) tests that check.
 ;   EV_FILT    1 (default).  Speed only, same values: slider lookups whose result is known beforehand are skipped.  Pins: none when no enemy slider of
@@ -6802,13 +6802,18 @@ section .bss                        ; evaluation cache of this thread unit: key 
 alignb 64
 ev_eh:      resq 1 << EV_HBITS
 section .text
-; EVHKEY: rcx = key of the evaluation cache = hashk without the side to move.  clobbers rax
+; EVHKEY: rcx = key of the evaluation cache = hashk without the side to move; with EV_ENDG3 hashk itself, because its class rules read the side
+; to move.  clobbers rax
 %macro EVHKEY 0
+%if EV_ENDG3
+    mov rcx, [hashk]
+%else
     xor eax, eax
     cmp dword [stm], 0
     cmovne rax, [zobs]
     xor rax, [hashk]
     mov rcx, rax
+%endif
 %endmacro
 %endif
 %if EV_KS2
