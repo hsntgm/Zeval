@@ -243,6 +243,7 @@ Runs `spsa.py` or `tests/match.py` for one group of options. Under Windows:
 ```bat
 tune.bat                                    list the groups
 tune.bat build                              build zeval_tune.exe ("x64 Native Tools Command Prompt", nasm on PATH)
+tune.bat build "-DTM_EFFORT=2"              the same with a switch set (in quotes)
 tune.bat search --workers 10                start
 tune.bat search --workers 12 --resume       go on after Ctrl+C, also with another number of workers
 tune.bat ply --only T2,T6                   matches of these options only
@@ -255,7 +256,7 @@ Linux: `sh tests/build1.sh zeval_tune -DTUNE`, then `python3 tools/tune_group.py
 | Group | Options | Run |
 |---|---|---|
 | `search` | the 37 continuous search constants | SPSA, 5+0.05, 10,000 iterations (40,000 games) |
-| `time` | T12 .. T16, T80 .. T84 | SPSA, 10+0.1, 5,000 iterations (20,000 games) |
+| `time` | T12 .. T16, T80 .. T84 (a build with `TM_EFFORT` 2: T103, T104 instead of T15) | SPSA, 10+0.1, 5,000 iterations (20,000 games) |
 | `movestogo` | T91 | SPSA, 40 moves in 10 s, 2,000 iterations (8,000 games) |
 | `ply` | T2, T6, T61, T62, T63, T74, T75, T77, T79, T102 | matches at 10+0.1: one below and one above the default, SPRT [0, 4], at most 20,000 games each |
 | `qsee` | T90 | matches at 10+0.1: 15 and 100 against the default |

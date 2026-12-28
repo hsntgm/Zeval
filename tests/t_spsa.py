@@ -129,7 +129,8 @@ def engine(eng, tmp):
     slots = spsa.engine_slots(eng)
     if not slots: chk("ENGINE is a -DTUNE build", False); return
     groups = tune_group.GROUPS; held = sorted(t for g in groups.values() for t in tune_group.options(g))
-    chk("tools/tune_group.py: every option of the build is in one group", held == sorted(slots), set(held) ^ set(slots))
+    chk("tools/tune_group.py: every option of the build is in one group", len(held) == len(set(held)) and set(held) ^ set(slots) <= tune_group.SWITCHED - set(slots),
+        set(held) ^ set(slots))
     chk("tools/tune_group.py: --only takes lists and ranges", tune_group.parse_only("T2, T93-T95,6") == {2, 6, 93, 94, 95}
         and tune_group.label({2, 93, 94, 95}) == "_T2_T93-T95" and tune_group.label(set()) == "")
     off = [t for g in groups.values() if g["kind"] == "spsa" for t, (c, lo, hi) in g["params"].items()

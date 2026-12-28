@@ -13,7 +13,7 @@ NASMFLAGS="-DSING=0 -DEV_SPACE=1" sh build/build.sh       # Linux
 set NASMFLAGS=-DSING=0 -DEV_SPACE=1 & build\build.bat     # Windows
 ```
 
-**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T102`, which is
+**Tunable constants** are immediates in the release build. A `-DTUNE` build reads them from the UCI options `T0` .. `T104`, which is
 what `tools/spsa.py` and `tests/match.py --optA "T0=90"` use. Its `uci` answer declares only the options its code uses: a constant behind a
 switch that is off is not offered. In the tables below, the `T` column gives the option index.
 
@@ -186,7 +186,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `TM_STAB` | 1 | Shorter when the best move is stable for `TM_STABN` (8) iterations | Default | time management group: +26.1 ± 36 (160, 2+0.02) |
 | `TM_FALL` | 1 | Longer when the score falls | Default | same group |
 | `TM_INST` | 1 | Longer when the best move changes | Default | same group |
-| `TM_EFFORT` | 1 | Shorter when one root move takes ≥ 93 % of the nodes | Default | same group |
+| `TM_EFFORT` | 1 | Shorter when one root move takes ≥ 93 % of the nodes of the iteration. Only the last attempt of an iteration is counted, so the rule never acts when the window was missed. 2: time × (`TM_EFFB` − `TM_EFFS` · s) / 1024 from depth 4 on, s = share of the best move in all nodes of the search | 1: Default; 2: Candidate | 1: same group. 2: candidate `X55_TMEFF2`, +9.1 ± 13.7 (880, 2+0.02); the constants keep the mean time per move of 1 (1915 moves of 10+0.1 games, replay on search traces; the mean loss of the moves chosen: −0.009 ± 0.012 % of a point per move) |
 | `TM_INCD` | 0 | Do not deepen after an iteration that ended past half of the time | Closed | −24.0 ± 19.1 (580, 1+0.01) |
 | `TM_MTG` | 1 | With movestogo: stop point at F = 1 is `TMM_K`/1024 of the even share of the time to the control (0: half of clock/(m + 1), at most clock/8; ablation `X40_NOMTG`) | Default | +17.0 ± 12.3 (900, 40/10, SPRT [0, 4] stopped at LLR +1.55); 0 spends 0.5–0.6 of the even share and keeps 19–27 % of a period at the control (replay on search traces) |
 
@@ -242,7 +242,8 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 130 / 250 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
 | `LMR_DEEPM` / `LMR_SHALM` | 61 / 8 | 10 / 11 | `LMR_RES` margins |
 | `TM_FALLS` / `TM_FALLI` (TM fall per cp: search / iteration) | 24 / 10 | 12 / 13 | `TM_FALL` |
-| `TM_STABF` / `TM_EFFF` (TM stable / effort factor, /1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
+| `TM_STABF` / `TM_EFFF` (TM stable / effort factor, /1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` 1 |
+| `TM_EFFB` / `TM_EFFS` (factor at share 0 / slope, /1024) | 2360 / 1792 | 103 / 104 | `TM_EFFORT` 2 |
 | `TM_INSTF` (TM per best-move change, /1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
 | `IIR_TTDO` | 4 | – | `IIR_TTD`: plies |
@@ -636,7 +637,7 @@ These flags are never set in a release build. They are set with `-DNAME` and mos
 | `EVALPROF` | `evalprof` | Eval calls (without the hits of `EV_HASH`), rdtsc cycles, probes and hits of the pawn cache and of the evaluation cache | `tests/t_phash.py`, `tests/t_evhash.py` |
 | `TBPROF` | `tbprof` | Tablebase probes of the main thread's search and their rdtsc cycles, failed probes, slow probes and the cycles of their `check_time`, moves made and table reads of the probes, root rankings and their cycles (needs `SYZYGY` 1) | `tests/t_tbspeed.py` |
 | `CHSHTEST` | `chsum` | Entries of every unit's continuation history table (`CH_SHARED`) | `tests/t_chshared.py` |
-| `TMCDBG` | `info string tmc ...` | Soft and hard time limit of every clock-based `go` | `tests/t_tmcurve.py` |
+| `TMCDBG` | `info string tmc ...`, `tme ...` | Soft and hard time limit of every clock-based `go`; with `TM_EFFORT` 2 the node counts and the factor of every iteration | `tests/t_tmcurve.py`, `tests/t_tmeffort.py` |
 | `VOTETEST` | `info string vote ...` | Candidates and winner of the Lazy SMP vote | `tests/t_smp_vote.py` |
 | `SEETEST` | `see MOVE THRESHOLD` | SEE of a single move against a threshold | `tests/t_see.py` |
 | `KS2VERIFY` | `ks2v` | The values of the last `EV_KS2` evaluation, per side (Linux) | `tests/t_ks2.py` |
@@ -690,7 +691,7 @@ difference. Most of these are Linux builds.
 | `TTRACE` | A pause between the two TT stores to provoke races | `tests/t_ttrace.py` |
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
-| `TUNE` | Constants read from the options `T0` .. `T102` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `TUNE` | Constants read from the options `T0` .. `T104` (sections 1.3, 2.4) | `tools/spsa.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -748,6 +749,7 @@ subtract two readings.
 | Best-move vote | `VOTETEST` (`tests/t_smp_vote.py`) | the engine's choice against the written rules |
 | Shared continuation history | `CHSHTEST` (`tests/t_chshared.py`) | which tables the helpers fill |
 | Time allocation formula | `TMCDBG` (`tests/t_tmcurve.py`) | soft and hard limit against the model |
+| Node share of the best move (`TM_EFFORT` 2) | `TMCDBG` (`tests/t_tmeffort.py`) | nodes that belong to no root move; a factor that is not the one of the formula |
 | Evaluation terms, attack maps, pawn cache | `EVALPROF` (`tests/t_phash.py` for the cache) | rdtsc cycles per eval call A/B (the cost of a term), pawn cache hit rate, eval calls saved by `EVCACHE`. The cycle counts are noisy on a shared or virtual machine: repeat the run, and measure speed with `tests/bench_ab.py`. |
 
 Evaluation values are checked without a special build: `tuner/check_eval.py` (engine against the Python model) and
@@ -845,7 +847,7 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 | Continuous search constants (37) | T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89, T92 .. T101 | one SPSA run with all of them |
 | Whole plies, or steps as coarse as that (10) | T2, T6, T61, T62, T63, T74, T75, T77, T79, T102 | matches between neighbouring values |
 | Quiescence SEE limit (1) | T90 | matches: every SEE value is a multiple of 10 cp |
-| Time management (11) | T12 .. T16, T80 .. T84; T91 with a repeating control | a run of their own at 10+0.1 or longer |
+| Time management (11) | T12 .. T16, T80 .. T84; T91 with a repeating control. A build with `TM_EFFORT` 2 has T103 and T104 instead of T15 | a run of their own at 10+0.1 or longer |
 | Evaluation (20) | T40 .. T57, T87, T88 | the tuner (section 2.4) |
 
 The 37 belong together: the margins, the reductions and the history scales act on the same moves (T7 is a threshold on what T67 and T68 build up,

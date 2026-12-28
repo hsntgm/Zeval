@@ -6,6 +6,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Time management
 
+- `TM_EFFORT` 2 (off; candidate `X55_TMEFF2`, +9.1 ± 13.7 Elo in 880 games at 2+0.02, no decision): the nodes of every root move are summed over all attempts and iterations of the
+  search, and the time factor falls in a line with the share of the best move in all nodes: (`TM_EFFB` 2360 − `TM_EFFS` 1792 · s) / 1024 (T103, T104).
+  `TM_EFFORT` 1, the default, counts the best move only in the last attempt of an iteration but divides by the nodes of all of them, so it never
+  acts when the window was missed. The default build is the same. New `tests/t_tmeffort.py` (also in `tools/ci_invariants.sh`); `tools/tune_group.py`
+  takes T103 and T104 instead of T15 when the build has them, and `tune.bat build` takes a switch.
 - `TM_MTG` (default 1; +17.0 ± 12.3 Elo, 900 games at 40/10, SPRT [0, 4] stopped at LLR +1.55): with movestogo the stop point at F = 1 is `TMM_K`/1024 (768,
   T91) of the even share of the time to the control: rem = clock + inc · (m − 1) − overhead · m, target = rem · `TMM_K` / 1024 / m,
   softlim = 2 · target. Until now softlim was clock/(m + 1), which the stop rule halves, so a move stopped at about half of the even

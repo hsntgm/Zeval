@@ -3,7 +3,8 @@
 further search constants T62 .. T79, time curve T80 .. T84, history feedback T85 .. T86,
 king danger conversion T87 .. T88 (EV_KS2), quiet-move SEE margin T89 (SEE_PQ 2), quiescence SEE limit T90
 (QS_SEEM), stop point with movestogo T91 (TM_MTG), double extension margin T92 (SE_DBL), malus scales T93 .. T95, weights of the move order T96, T99,
-correction sum T97, T98, bonus of a TT cutoff T100, value of a reverse futility cutoff T101, parent malus T102: see tune_def in src/p5_main.asm).
+correction sum T97, T98, bonus of a TT cutoff T100, value of a reverse futility cutoff T101, parent malus T102, share of the best move in the time management T103, T104 (TM_EFFORT 2): see tune_def
+in src/p5_main.asm).
 
 The unit of work is a game pair (colours swapped, same opening) between theta + c_k*delta and theta - c_k*delta with the same engine binary;
 delta = random signs, new for every pair.  Each of the --workers processes plays one pair after the other: a worker that has finished gets the
@@ -40,9 +41,9 @@ The result (rounded theta, history) is written to --out every 30 seconds, at the
 file: the pairs that were running are played again (opening, signs and rounding of pair n depend on --seed and n only).  Verify it with an SPRT (tests/match.py --optA "T0=..;T4=..").
 A few thousand games only move the parameters coarsely; real runs use tens of thousands.
 Parameters that do nothing in the default -DTUNE build (their switch is off; build with the switch on to tune them): T17 (EVALDIFF_HIST),
-T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT) and T59 (CH_LMR);
-T103 .. T127 are unused.  The build does not declare them as options, and the start-up check refuses them.
-T12 .. T16, T80 .. T84 and T91 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
+T18 (NMP_VER), T19 (IIR_CUT; the live IIR depth is T77), T28 / T29 (EV_LAZY), T30 (EV_R50), T31 .. T39 (EV_INIT), T59 (CH_LMR) and
+T103 / T104 (TM_EFFORT 2, which replaces T15); T105 .. T127 are unused.  The build does not declare them as options, and the start-up check refuses them.
+T12 .. T16, T80 .. T84, T91, T103 and T104 are time-management constants: they act only with --tc (go wtime / btime), not with --movetime (refused);
 T91 acts only with movestogo, that is with a repeating control (--tc 40/10; refused without the moves).  Adjudication (win / draw by the engines' own scores) leans towards the engine's own judgement: for
 evaluation constants (T20 .. T57) use --no-adj.
 """
@@ -163,7 +164,7 @@ class Spsa:
         self.theta = [min(h, max(l, t + s * res)) for t, s, l, h in zip(self.theta, step, self.lo, self.hi)]
 
 
-TM_SLOTS = set(range(12, 17)) | set(range(80, 85)) | {91}   # time-management constants: they act with a clock only
+TM_SLOTS = set(range(12, 17)) | set(range(80, 85)) | {91, 103, 104}   # time-management constants: they act with a clock only
 MTG_SLOTS = {91}                                             # ... and T91 with movestogo only (a repeating control)
 CACHED_SLOTS = {88}                                          # constants inside a cache that ucinewgame does not clear (KS2_EGS, shelter cache): new engines per pair
 CHECK_FENS = ["r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",

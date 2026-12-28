@@ -6106,6 +6106,29 @@ search:
     call undomove
     STOPTEST
     jne .ret0
+%if TM_EFFORT == 2 && HELPER == 0
+    cmp dword [rbp+L_ROOT], 0
+    je .noefs
+    mov ecx, [rbp+L_MV]             ; root move: add the nodes of its search to its sum
+    mov eax, [effn]
+    mov [effmv+rax*4], ecx          ; the search below always ends here
+    xor edx, edx
+.efs:
+    cmp [effmv+rdx*4], ecx
+    je .eff
+    inc edx
+    jmp .efs
+.eff:
+    cmp edx, eax
+    jb .efa
+    inc dword [effn]                ; a new move
+    mov qword [effnd+rdx*8], 0
+.efa:
+    mov rax, [nodes]
+    sub rax, [rbp+L_NB]
+    add [effnd+rdx*8], rax
+.noefs:
+%endif
     mov eax, [rbp+L_SC]
     cmp eax, [rbp+L_BEST]
     jle .nobest
@@ -6114,7 +6137,7 @@ search:
     jle .nobest
     mov ecx, [rbp+L_MV]
     mov [rbp+L_BESTMV], ecx
-%if TM_EFFORT && HELPER == 0
+%if TM_EFFORT == 1 && HELPER == 0
     cmp dword [rbp+L_ROOT], 0
     je .noeff
     mov rdx, [nodes]
@@ -7593,9 +7616,18 @@ print_info:
 ; ============================================================
 ; Dynamic time management (main thread, real clock only).  After every completed iteration think asks for a factor F (1/1024; 1024 = the plain
 ; rule "stop when elapsed >= softlim / 2"): the search stops when  elapsed * 2 * 1024 >= softlim * F.  Components: TM_STAB stable best move -> shorter, TM_INST best move changes -> longer,
-; TM_FALL score falling against the previous iteration / the previous search -> longer, TM_EFFORT one root move took >= 93 % of the iteration's nodes -> shorter.
+; TM_FALL score falling against the previous iteration / the previous search -> longer, TM_EFFORT one root move took >= 93 % of the iteration's nodes -> shorter
+; (2: a factor that falls with the share of the best move in all nodes of the search).
 ; tm_iter: ebp = score of the iteration just completed, r12d = its depth  ->  eax = F.  Updates the bookkeeping in S_*.  clobbers rcx, rdx.
 ; ============================================================
+%ifdef TMCDBG
+%if TM_EFFORT == 2
+section .data
+s_tmedbg:   db "info string tme "
+s_tmedbg_l  equ $-s_tmedbg
+section .text
+%endif
+%endif
 tm_iter:
     push rbx
     mov ebx, 1024
@@ -7661,7 +7693,89 @@ tm_iter:
     shr ebx, 10
 .nfall:
 %endif
-%if TM_EFFORT
+%if TM_EFFORT == 2
+    cmp r12d, 4
+    jl .neff
+    mov ecx, [rootbest]
+    xor edx, edx
+.efs:
+    cmp edx, [effn]
+    jae .neff                           ; no sum for this move: no factor
+    cmp [effmv+rdx*4], ecx
+    je .eff
+    inc edx
+    jmp .efs
+.eff:
+    mov rax, [effnd+rdx*8]
+%ifdef TMCDBG
+    push rax                            ; its nodes, F before the rule: printed below
+    push rbx
+%endif
+    shl rax, 10
+    xor edx, edx
+    div qword [nodes]                   ; share of the best move in all nodes, 0 .. 1024
+    LOADT ecx, 104, TM_EFFS
+    imul eax, ecx
+    sar eax, 10
+    LOADT ecx, 103, TM_EFFB
+    sub ecx, eax
+    mov eax, 1
+    cmp ecx, eax
+    cmovl ecx, eax
+    imul ebx, ecx
+    shr ebx, 10
+%ifdef TMCDBG
+    pop rcx                             ; test build: "info string tme ..." (p1_data.asm)
+    pop rax
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push rcx
+    push rax
+    OBS s_tmedbg, s_tmedbg_l
+    mov eax, r12d
+    call ob_num
+    mov al, 32
+    call ob_ch
+    pop rax
+    call ob_num
+    mov al, 32
+    call ob_ch
+    xor edx, edx
+    xor eax, eax
+.dbs:
+    add rax, [effnd+rdx*8]
+    inc edx
+    cmp edx, [effn]
+    jb .dbs
+    call ob_num
+    mov al, 32
+    call ob_ch
+    mov rax, [nodes]
+    call ob_num
+    mov al, 32
+    call ob_ch
+    pop rax
+    call ob_num
+    mov al, 32
+    call ob_ch
+    mov eax, ebx
+    call ob_num
+    mov al, 10
+    call ob_ch
+    call ob_flush
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+%endif
+.neff:
+%elif TM_EFFORT
     cmp r12d, 10
     jl .neff
     mov rax, [nodes]
@@ -7741,6 +7855,9 @@ think:
     mov dword [S_PREVIT], 0
     mov qword [S_ITSTART], 0
     mov qword [S_ROOTEFF], 0
+%if TM_EFFORT == 2
+    mov dword [effn], 0
+%endif
     mov eax, [tm_prev]
     mov [S_PS], eax
     mov eax, [tm_prevok]

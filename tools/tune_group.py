@@ -37,7 +37,7 @@ GROUPS = {
                    99: (2, 4, 40), 100: (10, 8, 256), 101: (75, 128, 1024)}},
     "time": {"kind": "spsa", "about": "time management with a clock", "tc": "10+0.1", "iters": 5000, "r_end": 0.01,
              "params": {12: (4, 0, 80), 13: (2, 0, 60), 14: (80, 300, 1200), 15: (80, 300, 1200), 16: (110, 300, 3000), 80: (16, 60, 200),
-                        81: (32, 200, 600), 82: (8, 10, 200), 83: (5, 15, 100), 84: (1.5, 4, 30)}},
+                        81: (32, 200, 600), 82: (8, 10, 200), 83: (5, 15, 100), 84: (1.5, 4, 30), 103: (110, 1024, 3000), 104: (110, 0, 2600)}},
     "movestogo": {"kind": "spsa", "about": "time management with a repeating control (40 moves in ...)", "tc": "40/10", "iters": 2000, "r_end": 0.01,
                   "params": {91: (90, 200, 1600)}},
     "ply": {"kind": "match", "about": "whole plies and other coarse steps: one below and one above the default", "tc": "10+0.1",
@@ -45,6 +45,7 @@ GROUPS = {
     "qsee": {"kind": "match", "about": "SEE limit of quiescence (every SEE value is a multiple of 10)", "tc": "10+0.1", "values": {90: (15, 100)}},
     "eval": {"kind": "tuner", "about": "evaluation constants: tuner/README.md, not games", "params": dict.fromkeys(list(range(40, 58)) + [87, 88])},
 }
+SWITCHED = {15, 103, 104}     # options that depend on the setting of a switch (T15: TM_EFFORT 1, T103 and T104: TM_EFFORT 2): left out when the build has none
 
 
 def options(g): return list(g.get("params") or g["values"])
@@ -140,8 +141,9 @@ def main():
     os.chdir(ROOT)
     if not os.path.isfile(a.engine): raise SystemExit(f"{a.engine} not found: build it with tune.bat build (Linux: sh tests/build1.sh zeval_tune -DTUNE)")
     start = spsa.engine_slots(a.engine)
-    gone = [f"T{t}" for t in options(g) if t not in start]
+    gone = [f"T{t}" for t in options(g) if t not in start and (t not in SWITCHED or t in only)]
     if gone: raise SystemExit(f"{a.engine} does not declare {', '.join(gone)}: not a -DTUNE build, or a switch is off")
+    if "params" in g: g = {**g, "params": {t: v for t, v in g["params"].items() if t in start}}
     if a.start and not a.resume:
         try: st = json.load(open(a.start)); old = dict(zip((int(n[1:]) for n in st["names"]), st["theta_mean_int"]))
         except (OSError, ValueError, KeyError) as ex: raise SystemExit(f"--start {a.start}: not a result of spsa.py ({ex})")

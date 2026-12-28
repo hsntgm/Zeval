@@ -499,7 +499,7 @@ section .bss  align=64
 ; ----   EVALDIFF_HIST 1  history of the opponent's last quiet move is nudged by the change of the static eval, EDH_M per unit
 ; ---- Time management (main thread only, real clock only: go wtime / btime; movetime / depth / nodes / infinite are never touched):
 ; ----   TM_STAB 1  best move unchanged for TM_STABN (8) iterations -> shorter          TM_FALL 1  score falling against the previous iteration / search -> longer
-; ----   TM_INST 1  best move changes (decaying count) -> longer                           TM_EFFORT 1  best move got >= 93 % of the iteration's nodes (depth >= 10) -> shorter
+; ----   TM_INST 1  best move changes (decaying count) -> longer                           TM_EFFORT 1  best move got >= 93 % of the iteration's nodes (depth >= 10) -> shorter; 2: see TM_EFFB
 ; ---- Static eval adjustments in the search (EV_R50 default 0, EV_CORR default 1; applied after the eval cache, so the cached eval stays a function of the position):
 ; ----   EV_R50 1   eval -= trunc(eval * halfmove clock / EV_R50C) (EV_R50C 200): the eval fades towards 0 as the fifty-move rule comes closer
 ; ----   EV_CORR 1  (default; 0 = without) pawn correction history: per thread unit and side to move, 2^CORR_BITS (14) entries (int16, 1/256 cp) indexed by a hash of
@@ -508,7 +508,7 @@ section .bss  align=64
 ; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
 ; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
 ; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 3, default: 1/8; 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).
-; ---- -DTUNE (test build, never the release): options T0 .. T102 (integers, negative ones too) overwrite the numeric parameters in the table
+; ---- -DTUNE (test build, never the release): options T0 .. T104 (integers, negative ones too) overwrite the numeric parameters in the table
 ; ----   tune_def (p5_main.asm; the index is the second argument of LOADT at each use); with TUNE off the parameters are immediates.
 ; ----   "uci" declares the options of the slots this build uses (TUSE), so a slot behind a switch that is off is not offered.
 ; ----   One binary serves --optA / --optB of tests/match.py and SPSA.
@@ -722,7 +722,9 @@ section .bss  align=64
 ; ---- The game ply is the FEN's fullmove number (2 * (n - 1), + 1 with Black to move) + the moves of the position command.  The shares do
 ; ---- not depend on the length of the clock.  The hard limit (4 * softlim, at most 56 % of the clock) and the TM_STAB / TM_FALL / TM_INST /
 ; ---- TM_EFFORT factors stay; movestogo, movetime, depth, nodes and infinite are not affected.
-; ---- -DTMCDBG (test build): "info string tmc <gameply> <clock> <inc> <softlim> <hardlim>" for every clock based go (tests/t_tmcurve.py).
+; ---- -DTMCDBG (test build): "info string tmc <gameply> <clock> <inc> <softlim> <hardlim>" for every clock based go (tests/t_tmcurve.py);
+; ---- with TM_EFFORT 2 also "info string tme <depth> <nodes of the best move> <nodes of all root moves> <nodes> <F before the rule> <F after it>" for every
+; ---- iteration that asks for the time factor (tests/t_tmeffort.py).
 %ifndef TM_CURVE
 %define TM_CURVE 1
 %endif
@@ -1258,7 +1260,20 @@ section .bss  align=64
 %define TM_STABF 780                ; TM_STAB: factor of a stable best move, /1024 (T14)
 %endif
 %ifndef TM_EFFF
-%define TM_EFFF 780                 ; TM_EFFORT: factor, /1024 (T15)
+%define TM_EFFF 780                 ; TM_EFFORT 1: factor, /1024 (T15)
+%endif
+; ---- TM_EFFORT 2: the nodes of every root move are summed over the whole search (all attempts of all iterations); with s = the share of the best
+; ---- move in all nodes, the factor is (TM_EFFB - TM_EFFS * s) / 1024 (at least 1/1024) from depth 4 on: longer while the search is spread over
+; ---- several moves, shorter when one move takes most of it.  TM_EFFORT 1 counts only the last attempt of the iteration, so it never acts when
+; ---- the window was missed.
+%ifndef TM_EFFB
+%define TM_EFFB 2360                ; TM_EFFORT 2: factor at s = 0, /1024 (T103)
+%endif
+%ifndef TM_EFFS
+%define TM_EFFS 1792                ; TM_EFFORT 2: slope, /1024 (T104)
+%endif
+%if TM_EFFORT < 0 || TM_EFFORT > 2
+%error "TM_EFFORT must be 0 .. 2"
 %endif
 %ifndef TM_INSTF
 %define TM_INSTF 1100               ; TM_INST: factor per best-move change, /1024 (T16)
@@ -1915,6 +1930,12 @@ rootbest:   resd 1
 rootscore:  resd 1
 rpvlen:     resd 1
 sexcl:      resd 1                  ; SING: the move the next search() call excludes (read and cleared at its entry)
+%if TM_EFFORT == 2
+effn:       resd 1                  ; TM_EFFORT 2: root moves searched so far in this search (used by the main thread; every unit has the same layout)
+effmv:      resd 256                ; ... the moves (a position has at most 218)
+alignb 8
+effnd:      resq 256                ; ... the nodes spent on each of them
+%endif
 %if SE_DBL
 dexts:      resd MAXPLY+4           ; SE_DBL: [p + 1] = double extensions on the path before ply p
 %endif
