@@ -120,6 +120,12 @@
 ;              and with EV_PPAIRS the pawn-pair sum, for both sides) is kept in a table of 2^EV_PHBITS entries of 64 bytes per thread unit, keyed by
 ;              both pawn bitboards (exact match; the empty entry is the position without pawns, whose pawn part is 0).  Nothing that depends on
 ;              kings or pieces enters it.  Same values, same search tree.  0: computed at every evaluation.
+;   EV_HASH    1 (default; 0 with -DTUNE, whose options change values, and in the test build -DKS2VERIFY).  Evaluation cache: White's score of the
+;              positions that ev_eval evaluated is kept in a table of 2^EV_HBITS entries of 8 bytes per thread unit, probed before the pending pair
+;              sum is added.  The key is hashk without the side to move: the side to move decides only the sign and TEMPO there, so a null-move
+;              child takes the value of its parent.  Entry: key bits 16-63 | score (i16); index = the low EV_HBITS bits of the key.  The special
+;              evaluations (ev_bare, ev_spec2) depend on the side to move and are never stored; the console command "eval" does not read it.  Same values, same search tree.  0: no cache.
+;              -DEVHVERIFY (Linux test build) evaluates every hit again and compares (exit code 45); -DEVHBREAK=1 (a hit without the sign of Black) tests that check.
 ;   EV_LAZY    0 (default; forced to 0 by EV_TUNEMODE).  1: lazy evaluation: when |trunc((mg0 * ph + eg0 * (24 - ph)) / 24)| > EV_LAZYT (mg0 / eg0 =
 ;              material + PST + bishop pair, White's view; the position alone decides, no search bound), eval returns that value (signed for the side
 ;              to move, plus TEMPO) without the terms of the full evaluation.  Changes values.
@@ -207,7 +213,8 @@
 ;   EV_GRAIN   0 (default; forced to 0 by EV_TUNEMODE).  1: the tapered score is truncated to a multiple of EV_GRAINS (8) before sign and tempo.
 ;   -DTUNE: KD_*, EV_LAZYT, EV_LAZYT2, IN_* (and EV_R50C of the search) are read from the option table T20 .. T39, SC_* from T40 .. T57,
 ;   instead of immediates.
-;   EVALPROF   test builds only (-DEVALPROF): the main thread counts eval calls and their rdtsc cycles; console command "evalprof" prints them.
+;   EVALPROF   test builds only (-DEVALPROF): the main thread counts eval calls and their rdtsc cycles (without the hits of EV_HASH, counted apart); console
+;              command "evalprof" prints them.
 ;   EVBOUND    test builds only (-DEVBOUND): every evaluation checks |eval| < MATEB - MAXPLY - 1 (the lowest decided score of the tablebase
 ;              build, TB_DECB in p1_data.asm; -DEVBOUND_LIM=n another limit, for the self-test) and ends the process with exit code 19 if
 ;              not (tests/t_evbound.py)
@@ -389,6 +396,32 @@
 %endif
 %ifndef EV_PHBITS
 %define EV_PHBITS 13                ; pawn cache: 2^13 entries of 64 bytes = 512 KiB per thread unit
+%endif
+%ifndef EV_HASH
+%ifdef TUNE
+%define EV_HASH 0                   ; the options of a tuning build change the values of the evaluation
+%elifdef KS2VERIFY
+%define EV_HASH 0                   ; ks2v holds the terms of the last evaluation: a hit would leave it stale
+%else
+%define EV_HASH 1
+%endif
+%endif
+%if EV_HASH
+%ifdef TUNE
+%error "EV_HASH=1 cannot be combined with TUNE"
+%endif
+%ifdef KS2VERIFY
+%error "EV_HASH=1 cannot be combined with KS2VERIFY"
+%endif
+%endif
+%ifndef EV_HBITS
+%define EV_HBITS 15                 ; evaluation cache: 2^15 entries of 8 bytes = 256 KiB per thread unit
+%endif
+%if EV_HBITS < 1 || EV_HBITS > 16
+%error "EV_HBITS must be 1 .. 16"
+%endif
+%ifndef EVHBREAK
+%define EVHBREAK 0
 %endif
 %ifndef EV_LAZY
 %define EV_LAZY 0
@@ -724,6 +757,8 @@
 %define EV_ATTMAPS 0
 %undef EV_PHASH
 %define EV_PHASH 0
+%undef EV_HASH
+%define EV_HASH 0
 %undef EV_LAZY
 %define EV_LAZY 0
 %undef EV_ENDG
@@ -6735,6 +6770,8 @@ evprof_n:   dq 0                    ; eval calls of the main thread (test builds
 evprof_cyc: dq 0                    ; their rdtsc cycles
 evprof_php: dq 0                    ; pawn cache probes / hits (EV_PHASH)
 evprof_phh: dq 0
+evprof_ehp: dq 0                    ; evaluation cache probes / hits (EV_HASH)
+evprof_ehh: dq 0
 section .text
 %endif
 %endif
@@ -6743,6 +6780,20 @@ section .bss                        ; pawn cache of this thread unit: wp, bp, pa
 alignb 64
 ev_ph:      resb 64 << EV_PHBITS
 section .text
+%endif
+%if EV_HASH
+section .bss                        ; evaluation cache of this thread unit: key bits 16-63 | White's score (i16)
+alignb 64
+ev_eh:      resq 1 << EV_HBITS
+section .text
+; EVHKEY: rcx = key of the evaluation cache = hashk without the side to move.  clobbers rax
+%macro EVHKEY 0
+    xor eax, eax
+    cmp dword [stm], 0
+    cmovne rax, [zobs]
+    xor rax, [hashk]
+    mov rcx, rax
+%endmacro
 %endif
 %if EV_KS2
 section .bss                        ; shelter cache of this thread unit: our pawns, their pawns (our frame), tag, EV_SHMG, shelter, pawn distance
@@ -8660,6 +8711,18 @@ ev_eval%1:
     add eax, ecx
     sar eax, 10
 %endif
+%if EV_HASH
+    mov edx, eax                    ; evaluation cache: store White's score
+    EVHKEY
+    movzx eax, cx
+%if EV_HBITS < 16
+    and eax, (1 << EV_HBITS) - 1
+%endif
+    lea rax, [ev_eh+rax*8]
+    mov cx, dx
+    mov [rax], rcx
+    mov eax, edx
+%endif
 %if EV_BRSIGN
     mov ecx, eax
     neg ecx
@@ -8694,6 +8757,44 @@ eval:
 %ifdef PAIRVERIFY
     call pair_verify
 %endif
+%if EV_HASH
+%if UNIT == 0
+%ifdef EVALPROF
+    inc qword [evprof_ehp]
+%endif
+%endif
+    EVHKEY
+    movzx eax, cx
+%if EV_HBITS < 16
+    and eax, (1 << EV_HBITS) - 1
+%endif
+    mov rdx, [ev_eh+rax*8]
+    xor rcx, rdx
+    shr rcx, 16
+    jnz eval_fresh
+%if UNIT == 0
+%ifdef EVALPROF
+    inc qword [evprof_ehh]
+%endif
+%endif
+    movsx eax, dx                   ; hit: White's score -> side to move, + TEMPO; a pending pair sum stays pending
+    mov ecx, eax
+    neg ecx
+%if EVHBREAK != 1
+    cmp dword [stm], 0
+    cmovne eax, ecx
+%endif
+    add eax, TEMPO
+%ifdef EVHVERIFY
+    push rax
+    call eval_fresh                 ; test build: the full evaluation of the same position
+    pop rcx
+    cmp eax, ecx
+    jne evh_fail
+%endif
+    ret
+%endif
+eval_fresh:                         ; the evaluation without the cache (same contract): for the console command "eval", whose tests compare values
 %if PAIRS_LAZY
     cmp byte [pend], 0
     je .pf
@@ -8763,6 +8864,18 @@ ev_dispatch:
 %else
     jmp ev_eval0
 %endif
+%ifdef EVHVERIFY
+%if EV_HASH == 0
+%error "EVHVERIFY needs EV_HASH=1"
+%endif
+%ifdef WIN
+%error "EVHVERIFY is a Linux test build"
+%endif
+evh_fail:
+    mov eax, 231                    ; exit_group
+    mov edi, 45                     ; a value of the evaluation cache differs from the evaluation
+    syscall
+%endif
 %if HWPOPCNT != 1
 EVCODE 0
 %endif
@@ -8778,6 +8891,7 @@ eval:
 %ifdef PAIRVERIFY
     call pair_verify
 %endif
+eval_fresh:
 %if PAIRS_LAZY
     cmp byte [pend], 0
     je .pf

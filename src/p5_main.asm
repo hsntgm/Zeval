@@ -121,6 +121,7 @@ s_evprof:     db "evalprof calls "
 s_evprof2:    db " cycles "
 s_evprof3:    db " phash probes "
 s_evprof4:    db " hits "
+s_evprof5:    db " evhash probes "
 %endif
 c_verify:     db "verify",0
 c_time:       db "time",0
@@ -1794,7 +1795,10 @@ _start:
     call cmdcmp
     test eax, eax
     jz .n7c
-    call eval
+%ifdef PAIRVERIFY
+    call pair_verify
+%endif
+    call eval_fresh                 ; not from the evaluation cache: tests compare the incremental with the full evaluation here
     movsxd rax, eax
     push rax
     OBS s_evallbl, 5
@@ -2045,6 +2049,12 @@ _start:
     call ob_num
     OBS s_evprof4, 6
     mov rax, [evprof_phh]
+    call ob_num
+    OBS s_evprof5, 15
+    mov rax, [evprof_ehp]
+    call ob_num
+    OBS s_evprof4, 6
+    mov rax, [evprof_ehh]
     call ob_num
     mov al, 10
     call ob_ch

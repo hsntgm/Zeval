@@ -75,6 +75,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   again: the 60 positions at depth 8 take 1,268,747 nodes instead of 1,582,171.
 - A forced mate takes more nodes than in 1.3: about 1.5 times on the mates of the tactic suites, nearly all of it from `CHKX` 2 (the four
   switches above add about 5 %).
+- `EV_HASH` (on by default; ablation `S11_NOEVHASH`), speed only, the same search tree: a cache per thread unit keeps the evaluation of a
+  position without the side to move (2^`EV_HBITS` = 2^15 entries, 256 KiB). It finds positions whose value the transposition table
+  does not hold, and the child of a null move takes the value of its parent. −6.3 % instructions, −2.5 and −2.9 % time at
+  depth 13 (two series of 50 and 45 alternating runs, middle half of the ratios 0.963 .. 0.986). Off with `TUNE`; the console command `eval` does not read it. Test
+  build `-DEVHVERIFY` and `tests/t_evhash.py` (also in `tools/ci_invariants.sh`). The instruction count is recorded again.
 - Speed only, the same search tree: the loops that take the lowest set bit of a bitboard (move generator, evaluation, pair sums,
   tablebase probe) use `tzcnt` instead of `bsf` (the source is never 0 there; a CPU without BMI1 runs it as `bsf`); the correction
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor

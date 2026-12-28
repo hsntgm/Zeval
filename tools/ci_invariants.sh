@@ -116,6 +116,7 @@ if want eval; then  # the evaluation
   run scmg       python3 tests/t_scmg.py
   run evspeed    python3 tests/t_evspeed.py
   run phash      python3 tests/t_phash.py
+  run evhash     python3 tests/t_evhash.py
   run evselftest python3 tests/t_eval.py --engine "$B/zeval_one" --selftest
   run evbound    python3 tests/t_evbound.py
   run pairs      python3 tests/t_pairs.py --quick
