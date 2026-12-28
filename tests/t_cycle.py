@@ -123,7 +123,7 @@ def main():
         else:
             k, placed = entries(e)
             print(f"cuckoo table: {k} entries (3668), every one at its place: {placed}"); ok &= k == 3668 and placed
-            build(["-DSE_DBL=20", "-DSEVERIFY", "-DINCHKVERIFY", "-DPAIRVERIFY"], e)
+            build(["-DSE_DBL=6", "-DSEVERIFY", "-DINCHKVERIFY", "-DPAIRVERIFY"], e)
             done, rc, why = play(e, games[:n // 3], nodes)
             print(f"SE_DBL with SEVERIFY: {done}/{n // 3} searches, exit code {rc} {why}"); ok &= rc == 0 and done == n // 3
     finally:

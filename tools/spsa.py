@@ -21,7 +21,7 @@ started again after a failure, and for every pair when T88 is tuned (its product
 Games use tests/match.py (Eng / play / openings), so the time controls and adjudication are those of match.py,
 but a game is won at |score| >= --win-cp 400 for 6 plies (match.py: 700).
 
-usage:  python3 tools/spsa.py ENGINE --param T0=82,8 --param T4=95,10 ... [--iters 750] [--pairs 2] [--movetime 20 | --tc 10+0.1]
+usage:  python3 tools/spsa.py ENGINE --param T0=68,8 --param T4=94,10 ... [--iters 750] [--pairs 2] [--movetime 20 | --tc 10+0.1]
                                      [--workers N] [--r-end 0.02] [--seed 1] [--out spsa.json] [--epd tests/endgames.epd --no-adj]
         --param Tn=start,c[,min,max]   start value, perturbation c of the first iteration (in the parameter's own
                              units, at least 0.5; it falls to c / iters^0.101 at the last one, which should be about 10 to 15 % of the value: for

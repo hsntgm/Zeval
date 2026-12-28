@@ -54,7 +54,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 | Component | Implementation | Constants |
 |---|---|---|
 | Iterative deepening | Main thread drives iterations; Lazy SMP helpers search the same root | Threads 1 .. 32 |
-| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp; after a fail high the root searches one ply shallower, after a fail low beta moves to the middle of the window | `ASP_W` 16 cp (T73), `ASP_RD` 1 |
+| Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp; after a fail high the root searches one ply shallower, after a fail low beta moves to the middle of the window | `ASP_W` 13 cp (T73), `ASP_RD` 1 |
 | Principal variation search | Null-window search of the later moves, re-search on fail-high | |
 | Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; an entry of the same position more than 3 plies deeper stays, whatever its age, and takes the new best move; also probed in quiescence | Hash 32 MB default, `TT_KEEP` 1 |
 | Static eval in the TT | Stored with the entry and reused on a hit (`EVCACHE`) | |
@@ -62,15 +62,15 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 | Check extension | A node in check is searched one ply deeper: the root, and after a check at a parent depth > 9 | `CHKX` 2, `CHKX_D` 9 |
 | Internal iterative reduction | Without a TT move: depth − 1 from depth `IIR_D` | `IIR_D` 4 (T77) |
 | Quiescence search | Captures and promotions with SEE ≥ −36; after the first 2 moves only promotions, recaptures and checks; in check the evasions, the quiet ones only until one evasion avoids a decided loss; stand pat, the TT score when its bound allows it | `QS_SEEM` 36 (T90), `QS_TTSP`, `QS_MCP` (`QS_MCN` 2), `QS_EVQ` |
-| Delta pruning | Skip a capture when static eval + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 180 (T58) |
-| Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 5 (T76), up to depth `PR_MAXD` 6 (T74) |
-| Futility pruning | eval + 95 + 92 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 95 (T4), `FUT_M` 92 (T5) |
-| SEE pruning | Non-PV, not in check: a capture with SEE < −21 · d² (d ≤ 6); a quiet move that gives no check with SEE < −10 · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit), not when the side to move has only pawns | `SEE_CM` 21 (T64), `SEE_QA` 10 (T89) |
-| Reverse futility pruning | Non-PV, not in check: eval − (82 · d − 39 · improving) ≥ beta | `RFP_M` 82 (T0), `RFP_IMP` 39 (T1), up to depth `RFP_MAXD` 6 (T75) |
-| Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 182 (T3) |
-| Late move reductions | Table R = 0.763 + log2(d) · log2(m) · 0.2149, from move `LMR_MINM` 4; modified by the LMR switches below | 763 (T71), 2149 (T72) |
+| Delta pruning | Skip a capture when static eval + victim (+800 for a promotion) + margin ≤ alpha | `DELTA_M` 246 (T58) |
+| Late move pruning | Late quiet moves of non-PV nodes; move count (d² + `LMP_B`) ± a quarter, depending on improving | `LMP_B` 4 (T76), up to depth `PR_MAXD` 6 (T74) |
+| Futility pruning | eval + 94 + 98 · d ≤ alpha, on the LMR-reduced depth | `FUT_B` 94 (T4), `FUT_M` 98 (T5) |
+| SEE pruning | Non-PV, not in check: a capture with SEE < −20 · d² (d ≤ 6); a quiet move that gives no check with SEE < −9 · lmrDepth² (lmrDepth = the depth after the late move reduction, no depth limit), not when the side to move has only pawns | `SEE_CM` 20 (T64), `SEE_QA` 9 (T89) |
+| Reverse futility pruning | Non-PV, not in check: eval − (68 · d − 39 · improving) ≥ beta | `RFP_M` 68 (T0), `RFP_IMP` 39 (T1), up to depth `RFP_MAXD` 6 (T75) |
+| Null move pruning | Non-PV, not in check, depth ≥ 3, eval ≥ beta, non-pawn material; R = `NMP_RB` + d/4 + min(599, eval − beta)/`NMP_EDIV` | `NMP_RB` 3 (T2), `NMP_EDIV` 145 (T3) |
+| Late move reductions | Table R = 0.788 + log2(d) · log2(m) · 0.194, from move `LMR_MINM` 4; modified by the LMR switches below | `LMR_TB` 788 (T71), `LMR_TF` 1940 (T72) |
 | Move ordering | TT move, queen promotions, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), under-promotions, bad captures (scores: the table below); generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
-| Quiet history | Butterfly table [side][from attacked][to attacked][from][to] (`QT_HIST`; attacked by the side not to move); bonus min(15 · d², 1668), gravity, ±16000 | `HIST_BA` 15 (T67), `HIST_BMAX` 1668 (T68) |
+| Quiet history | Butterfly table [side][from attacked][to attacked][from][to] (`QT_HIST`; attacked by the side not to move); bonus min(18 · d², 1389), gravity, ±16000 | `HIST_BA` 18 (T67), `HIST_BMAX` 1389 (T68) |
 | Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
 
 
@@ -153,7 +153,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CHK_EXT` | 0 | Extra extension of checking moves (1 safe checks, 2 all) | Closed | −72.7 ± 46 (160, 40 ms) |
 | `CHKX` / `CHKX_D` | 2 / 9 | Which checks give the node in check its extra ply. 0: every check. 1: SEE ≥ 0, or another piece than the moved one gives the check. 2: every check at a parent depth > `CHKX_D`. A check without the ply is still exempt from pruning and reduction; the root in check keeps the ply. Needs `INCHKHINT` 1; 0 with `DEV8SEARCH` | 2: Default; 1: Retest | 2 against 0: SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 (5410, LLR +2.93 of +2.94, stopped by hand); CPU time to depth 13 −21 % (positions 41–60); ablation `X32_NOCHKX`. 1 against 0 (candidate `X31_CHKX1`): +9.7 ± 15.0 (1000, 60,000 nodes) |
 | `SE_NOSP` | 0 | 1: no razoring and no reverse futility in the exclusion search of `SING` | Low priority | candidate `X33_SENOSP`; +2.7 ± 21.2 (390, 60,000 nodes); same node count within 1 % at depth 13; tactics 802 against 803 |
-| `SE_DBL` / `SE_DBLN` | 20 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off). 0 with `DEV8SEARCH` and without `SING` 2 | Default | SPRT [0, 4] at 10+0.1: +13.1 ± 7.5 (2316, H1); with `CYCLE`, `TT_KEEP` and `ASP_RD`: +17.6 ± 8.9 (1658, H1); ablation `X35_NOSEDBL`, all four `X39_NOFOUR`; candidate: +21.7 ± 11.2 (2000, 25,000 nodes); +4.8 % nodes at depth 13 |
+| `SE_DBL` / `SE_DBLN` | 6 / 6 | Two plies instead of one for a singular TT move whose exclusion search fails more than `SE_DBL` cp below singularBeta, at a non-PV node, at most `SE_DBLN` times on a path (0: off). 0 with `DEV8SEARCH` and without `SING` 2 | Default | with `SE_DBL` 20: SPRT [0, 4] at 10+0.1: +13.1 ± 7.5 (2316, H1); with `CYCLE`, `TT_KEEP` and `ASP_RD`: +17.6 ± 8.9 (1658, H1); ablation `X35_NOSEDBL`, all four `X39_NOFOUR`; candidate: +21.7 ± 11.2 (2000, 25,000 nodes); +4.8 % nodes at depth 13; 6 from the SPSA of section 1.3 |
 | `CYCLE` | 1 | 1: a node below alpha 0 that can repeat an earlier position with one move is worth at least a draw: alpha = 0 (`has_cycle`, a cuckoo table of the reversible moves, 96 KiB). 0 with `DEV8SEARCH` | Default | with `TT_KEEP` over `SE_DBL` 20: +2.2 ± 11.0 (1110, 10+0.1, stopped by hand); ablation `X36_NOCYCLE`; candidate: +11.6 ± 11.1 (2000, 25,000 nodes) |
 | `REP_NULL` | 0 | 1: the repetition scan of `isdraw` stops at a null move, as `has_cycle` does. 0: a position that equals an earlier one only because a side passed counts as a repetition too | Candidate | candidate `X52_REPNULL`; no game result. 600 positions of self-play games with their move history at depth 13: the tree changes in 14 % with more than 20 pieces, 42 % with 11 to 20 and 63 % with 10 or fewer, its size stays the same (−0.3 ± 0.4 %, +1.2 ± 1.2 %, −2.8 ± 3.4 %). Of 51 changed scores at depth 11 a search to depth 17 agrees with either side equally often |
 
@@ -174,9 +174,9 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CAPT_HIST` | 0 | Capture history split by the threat on the destination: `captab[piece][to attacked][to][victim]`, "attacked" = attacked by the side not to move (the set of `QT_HIST`: the victim is defended); every read and write takes the entry of the capture's class (ordering, the SEE split of `CAPHIST` 2, `CAP_LMR`, the updates). The bit is bit 3 of the 0x88 square, so the table keeps its 32 KB. Needs `CAPHIST` and `QT_HIST` 1; the scoring fetches the attack set once, which most quiescence nodes did not need before | Closed | candidate `X51_CAPTHIST`: −2.8 ± 5.3 (4780 in two runs, 10+0.1, SPRT [0, 4], the second one at LLR −2.47). No gain in Elo; may be looked at again later. Cutoffs by a good capture that is the first one picked: 60 positions at depth 12 89.84 → 90.41 %, self-play from 12 openings at 50,000 nodes per move, two seeds, 92.82 → 93.78 % and 92.77 → 94.51 %; first-move cutoffs of quiescence without check 87.75 → 88.02 %, 89.67 → 90.05 % and 89.25 → 90.96 %; nodes at depth 12 −0.6 %. On a tree where the bit is found but not used: +0.97 % instructions per node (`tools/ir_node.sh`) |
 | `EVALDIFF_HIST` | 0 | Update the history of the opponent's last move by the change of the static eval | Closed | −111 ± 38 (200, 30 ms) |
 | `CH_SHARED` | 0 | One continuation history table shared by all threads | Retest | −12.5 ± 14.4 (1000, Threads 2, 40 ms); open for 8 or more threads |
-| `B2_TTH` | 1 | TT cutoff with a TT move and ttScore ≥ beta: `B2_TTB`/128 (a half) of the cutoff bonus to a quiet TT move; continuation malus `B2_TTM` (1500) to the parent's quiet move when its move number was below `B2_TTN` (5) | Default | alone: +20.4 ± 12.1 (1040, 10+0.1); with `B2_BEST` and `B2_PRM`: +25.5 ± 11.1 (1080, 10+0.1, SPRT [0, 4] accepted) |
+| `B2_TTH` | 1 | TT cutoff with a TT move and ttScore ≥ beta: `B2_TTB`/128 (a half) of the cutoff bonus to a quiet TT move; continuation malus `B2_TTM` (1698) to the parent's quiet move when its move number was below `B2_TTN` (5) | Default | alone: +20.4 ± 12.1 (1040, 10+0.1); with `B2_BEST` and `B2_PRM`: +25.5 ± 11.1 (1080, 10+0.1, SPRT [0, 4] accepted) |
 | `B2_BEST` | 1 | Exact node: the cutoff history bonus to the best move and the malus to every other quiet move and capture searched (2: the bonus only) | Default | part of the `B2_TTH` result; 2 with smaller maluses: +4.4 ± 12.2 (950, 10+0.1) |
-| `B2_PRM` | 1 | Beta cutoff: continuation malus of `B2_PRMS`/8 (default 8) times the continuation bonus to the parent's quiet move when it was the parent's first move, or its second after a TT move | Default | part of the `B2_TTH` result |
+| `B2_PRM` | 1 | Beta cutoff: continuation malus of `B2_PRMS`/8 (default 7) times the continuation bonus to the parent's quiet move when it was the parent's first move, or its second after a TT move | Default | part of the `B2_TTH` result |
 
 **Time management** (real clock only; `go movetime`, `depth`, `nodes` and `infinite` are not affected)
 
@@ -234,38 +234,38 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 
 | Constant | Default | T | Used by |
 |---|---|---|---|
-| `RFP_M` / `RFP_IMP` (RFP margin per ply / improving credit) | 82 / 39 | 0 / 1 | reverse futility |
-| `NMP_RB` / `NMP_EDIV` | 3 / 182 | 2 / 3 | null move reduction |
-| `FUT_B` / `FUT_M` (futility base / per ply) | 95 / 92 | 4 / 5 | futility pruning |
+| `RFP_M` / `RFP_IMP` (RFP margin per ply / improving credit) | 68 / 39 | 0 / 1 | reverse futility |
+| `NMP_RB` / `NMP_EDIV` | 3 / 145 | 2 / 3 | null move reduction |
+| `FUT_B` / `FUT_M` (futility base / per ply) | 94 / 98 | 4 / 5 | futility pruning |
 | `LMR_CUTP` | 1 | 6 | `LMR_CUT` |
-| `LMR_HT` | 7490 | 7 | `LMR_HIST` threshold |
-| `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 127 / 256 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
-| `LMR_DEEPM` / `LMR_SHALM` | 60 / 8 | 10 / 11 | `LMR_RES` margins |
+| `LMR_HT` | 8575 | 7 | `LMR_HIST` threshold |
+| `RAZOR_B` / `RAZOR_M` / `RAZOR_MAXD` | 130 / 250 / 3 | 8 / 9 / – | razoring margin (per d², `RAZOR_SQ` 1) and depth limit |
+| `LMR_DEEPM` / `LMR_SHALM` | 61 / 8 | 10 / 11 | `LMR_RES` margins |
 | `TM_FALLS` / `TM_FALLI` (TM fall per cp: search / iteration) | 24 / 10 | 12 / 13 | `TM_FALL` |
 | `TM_STABF` / `TM_EFFF` (TM stable / effort factor, /1024) | 780 / 780 | 14 / 15 | `TM_STAB`, `TM_EFFORT` |
 | `TM_INSTF` (TM per best-move change, /1024) | 1100 | 16 | `TM_INST` |
 | `EDH_M` / `NMP_VERD` / `IIR_MIND` | 4 / 14 / 6 | 17 / 18 / 19 | switches that are off |
 | `IIR_TTDO` | 4 | – | `IIR_TTD`: plies |
-| `DELTA_M` | 180 | 58 | delta pruning |
+| `DELTA_M` | 246 | 58 | delta pruning |
 | `QS_MCN` | 2 | – | `QS_MCP`: moves of a node that the rule leaves alone |
 | `LMR_HTC` | 16000 | 59 | `CH_LMR` |
-| `CH_PM` / `CH_PD` | 2944 / 3 | 60 / 61 | `CH_PRUNE` |
+| `CH_PM` / `CH_PD` | 2795 / 3 | 60 / 61 | `CH_PRUNE` |
 | `SE_M` / `SE_TTD` | 4 / 2 | 62 / 63 | singular margin per ply, TT depth slack |
 | `SE_MIND` | 6 | – | minimum depth of the singular test |
-| `SE_DBL` / `SE_DBLN` | 20 / 6 | 92 / – | double extension: cp below singularBeta, most on one path |
-| `SEE_CM` | 21 | 64 | `SEE_PC` |
-| `CH_BA` / `CH_BMAX` | 145 / 1580 | 65 / 66 | continuation history bonus |
-| `HIST_BA` / `HIST_BMAX` (quiet history bonus / maximum) | 15 / 1668 | 67 / 68 | history update |
-| `CAP_BA` / `CAP_BMAX` | 122 / 1182 | 69 / 70 | capture history bonus |
-| `LMR_TB` / `LMR_TF` (LMR table base / factor) | 763 / 2149 | 71 / 72 | LMR table (× 1/1000, × 1/10000) |
-| `ASP_W` | 16 | 73 | aspiration half-width (at least 1) |
+| `SE_DBL` / `SE_DBLN` | 6 / 6 | 92 / – | double extension: cp below singularBeta, most on one path |
+| `SEE_CM` | 20 | 64 | `SEE_PC` |
+| `CH_BA` / `CH_BMAX` | 194 / 1626 | 65 / 66 | continuation history bonus |
+| `HIST_BA` / `HIST_BMAX` (quiet history bonus / maximum) | 18 / 1389 | 67 / 68 | history update |
+| `CAP_BA` / `CAP_BMAX` | 107 / 831 | 69 / 70 | capture history bonus |
+| `LMR_TB` / `LMR_TF` (LMR table base / factor) | 788 / 1940 | 71 / 72 | LMR table (× 1/1000, × 1/10000) |
+| `ASP_W` | 13 | 73 | aspiration half-width (at least 1) |
 | `PR_MAXD` / `RFP_MAXD` | 6 / 6 | 74 / 75 | depth limits of LMP / futility / `CH_PRUNE` and of RFP |
-| `LMP_B` | 5 | 76 | late move count |
+| `LMP_B` | 4 | 76 | late move count |
 | `IIR_D` | 4 | 77 | IIR depth |
-| `CAP_SEEB` / `CAP_SEESH` | −10 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
+| `CAP_SEEB` / `CAP_SEESH` | −3 / 6 | 78 / 79 | `CAPHIST` 2 SEE split |
 | `TMC_F0` / `TMC_F1` / `TMC_PM` / `TMC_H` / `TMC_CAP` | 132 / 288 / 60 / 40 / 10 | 80 .. 84 | `TM_CURVE` |
 | `TMM_K` | 768 | 91 | `TM_MTG`: stop point with movestogo in 1/1024 of the even share |
-| `B2_TTM` / `B2_PRMS` | 1500 / 8 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
+| `B2_TTM` / `B2_PRMS` | 1698 / 7 | 85 / 86 | `B2_TTH` parent malus, `B2_PRM` malus in eighths |
 | `B2_TTB` / `B2_TTN` | 64 / 5 | 100 / 102 | `B2_TTH`: bonus in 1/128 of the cutoff bonus; the parent malus below this move number |
 | `HIST_MAL` / `CH_MAL` / `CAP_MAL` | 128 / 128 / 128 | 93 / 94 / 95 | malus of the other moves searched, in 1/128 of the bonus: quiet history, continuation rows, capture history |
 | `ORD_HW` | 128 | 96 | move order of the quiet moves: (2 · `ORD_HW` · butterfly history + (256 − `ORD_HW`) · continuation rows) / 128 |
@@ -274,7 +274,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CORR_SC` | 128 | 97 | scale of the correction sum in 1/128 |
 | `CAP_LIM` / `CAP_SH` | 8000 / 13 | – | capture history bounds and gravity |
 | `SEE_MAXD` / `SEE_QM` | 6 / 64 | – | `SEE_PC` depth limit, `SEE_PQ` 1 |
-| `SEE_QA` | 10 | 89 | `SEE_PQ` 2: centipawns per lmrDepth² |
+| `SEE_QA` | 9 | 89 | `SEE_PQ` 2: centipawns per lmrDepth² |
 | `SEE_QNPM` | 1 | – | `SEE_PQ` 2 only when the side to move has a piece besides pawns and king |
 | `QS_SEEM` | 36 | 90 | quiescence SEE limit −`QS_SEEM` |
 | `PC_MIND` / `PC_M` / `PC_R` | 5 / 50 / 4 | – | `PROBCUT` |
@@ -287,10 +287,19 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `CORR_RSX` | 4 | – | `CORR_X`, `CORR_CC`: learning rate 2^−`CORR_RSX` of the tables other than the pawn table (0 .. 5) |
 | `CORR_TOT` | 64 | 98 | `CORR_X`, `CORR_CC`: largest sum of all entries in cp (32 with `DEV8SEARCH`; 32 before `CORR_CC`, see E41) |
 
-The 20 constants of T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 come from an SPSA run of 23,000 games at 5+0.05 (the mean of
-iterations 801 .. 1000 of 2000; the run was stopped once the mean stayed within 0.3 of a step of that point). Against the earlier values:
-+6.3 ± 11.7 Elo at 5+0.05 (1000 games), +5.4 ± 12.1 Elo at 10+0.1 (840 games of a non-regression SPRT [−3, 1], stopped at LLR +0.66).
-Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 s), the five suites together unchanged (523 of 829).
+The 28 constants of T0, T1, T3 .. T5, T7 .. T11, T58, T60, T64 .. T73, T76, T78, T85, T86, T89 and T92 come from one SPSA run on the current
+evaluation: 40,000 games at 5+0.05 (10,000 iterations of two pairs, `--r-end 0.02`). The default is the mean of iterations 7,550 .. 8,540;
+the mean of the last 2,000 lies within about half a step of it. In steps (c at the last iteration), `DELTA_M` +3.4, `SE_DBL` −3.0 and
+`CH_BA` +2.9 moved most. Builds from the run against the constants before, SPRT [0, 4] at 10+0.1, the same openings:
+
+| Values of iteration | Games | Elo | LLR |
+|---|---|---|---|
+| 1,660 | 2280 | +4.0 ± 7.2 | +0.58, stopped |
+| 4,330 .. 5,320 (mean) | 1740 | +13.8 ± 8.6 | +2.44, stopped |
+| **7,550 .. 8,540 (mean): the default** | 1150 | **+23.3 ± 10.4** | +2.98, H1 |
+| 8,010 .. 10,000 (mean) | 220 | +6.3 ± 24.7 | +0.11, stopped |
+
+The default against the last of them: +11.0 ± 12.8 in 730 games (LLR +0.83, stopped).
 
 **Fixed limits** (not switches):
 
@@ -315,6 +324,7 @@ Tactics at 1 s: 6 more `arasan2026` positions solved (11 → 17; 19 → 25 at 3 
 | Change | Result | Status |
 |---|---|---|
 | First SPSA of eight margins: RFP, null move, futility, razoring, delta (14,800 games) | no parameter moved beyond the noise | Superseded by the run above |
+| SPSA of 20 constants (T0, T1, T3 .. T5, T7 .. T9, T58, T60, T64 .. T73; 23,000 games at 5+0.05) | +6.3 ± 11.7 at 5+0.05 (1000), +5.4 ± 12.1 at 10+0.1 (840); 6 more `arasan2026` positions at 1 s | Superseded by the run above |
 | `SE_M` 6 | −17.0 ± 14.6 (900) | Closed |
 | `SE_MIND` 8 (`X11_MIND8`) | −10.8 ± 18.5 (450) | Closed |
 | `SE_TTD` 3 (`X10_TTD3`) | 2 was chosen over 3: +10.8 ± 21.3 (450) | Retest at a longer time control |
@@ -372,7 +382,7 @@ alone, but none beat the integer default.
 | Fail-low bonus | A node that fails low rewards the parent's quiet move | +5.1 % | −4.6 | – | Low priority (screen only) |
 | TT-cutoff + exact + refuted | Three parts together | – | – | −12.5 | Closed for this version; the `B2_*` versions together are the default |
 | The same + rows 3 and 4 | Four parts together | +5.6 % | −20.9, −10.4 | −31.2 | Closed |
-| Smaller maluses | TT-cutoff malus 500, exact nodes bonus only, refuted malus × 0.5 | – | – | +10.8 ± 8.1 (3000) | Retested on the `B2_*` base: `B2_BEST` 2 with smaller maluses +4.4 ± 12.2 (950, 10+0.1); the malus sizes T85, T86 are not tuned yet |
+| Smaller maluses | TT-cutoff malus 500, exact nodes bonus only, refuted malus × 0.5 | – | – | +10.8 ± 8.1 (3000) | Retested on the `B2_*` base: `B2_BEST` 2 with smaller maluses +4.4 ± 12.2 (950, 10+0.1); the malus sizes T85, T86 are tuned since (section 1.3) |
 
 The parts win alone and lose together: the combinations of three and four parts are proven negative. `HSTAT` showed why: the extra maluses push the history values below the fixed
 thresholds that read them. `CH_PRUNE` dropped 1.7 % of its tested moves in the default, 16.5 % with the refuted-move malus
@@ -406,8 +416,8 @@ the positions the engine misses are piece sacrifices that lose material by SEE. 
 None of them reaches the sacrifices: after a sacrifice of about −2.4 pawns by SEE the engine's score is still negative at depth 8
 and turns positive only near depth 12, and with any one pruning or reduction rule switched off the engine finds fewer of the
 sacrifices in the same time, not more. The limit is the efficiency of the whole search (an effective branching factor of about 2.15), not
-one rule. Threat ordering and the search constants of section 1.3 solve mostly the same `arasan2026` positions and do not add up
-(one run at 1 s: default 12, the new constants 19, threat ordering 20, both 12; at 3 s 19 / 25 / 25 / 23).
+one rule. Threat ordering and the constants of the 20-constant SPSA (section 1.3) solve mostly the same `arasan2026` positions and do not add up
+(one run at 1 s: default 12, those constants 19, threat ordering 20, both 12; at 3 s 19 / 25 / 25 / 23).
 
 **Batch 7: history in the pruning at low depth.** The aim was to let the capture history and the quiet score (2 · `histtab` + both
 continuation rows) move the SEE and futility margins. The margins were fitted to records of 90 self-play games: every capture and
@@ -425,9 +435,9 @@ today 1 in 16 was searched. Nodes: depth 13 (reductions: depth 15), 600 position
 | Quiet score in futility and `SEE_PQ` | Futility 120 + 80 · lmrDepth + score / 384 down from depth 12; SEE margin 5 · l² + 20 · l + 50 + score / 128 | +1.5 % | −0.1 ± 9.5 | Closed |
 | The same, sharper | Futility 95 + 60 · lmrDepth + score / 384 | about −2 % | +1.6 ± 9.4 | Closed |
 
-The margins in use are already close to the best fit without history: with it the futility records give 6 % more pruned nodes at the
-same cost. A tree that is 6 % smaller did not play better either. None of the parts gained Elo, so all are closed here;
-they may be looked at again later, in a tuning run rather than with a test each.
+The margins of that time (`FUT_B` 95, `FUT_M` 92, `SEE_CM` 21) were already close to the best fit without history: with it the
+futility records give 6 % more pruned nodes at the same cost. A tree that is 6 % smaller did not play better either. None of the
+parts gained Elo, so all are closed here; they may be looked at again later, in a tuning run rather than with a test each.
 
 **What the batches showed about measuring:**
 
@@ -772,7 +782,7 @@ All of these have only short time control or screening results; E31 has no game 
 
 **Search work left** (sections 1.2 and 1.4):
 
-- one SPSA run of 37 constants on the current evaluation (the list below), then an SPRT;
+- an SPSA run of T93 .. T101, which were in no run so far (the list below), then an SPRT;
 - T90 (`QS_SEEM`): every SEE value is a multiple of 10 cp (the piece values are), so the limit acts in steps of 10 (30 .. 39 give
   the same engine); a few values compared in games (15, 36, 100) suit it better than SPSA;
 - the SPRTs [0, 4] of `SEE_PQ` 2 and of `QS_SEEM` with `QS_TTSP` were stopped before a decision; a longer run settles them;
@@ -837,12 +847,13 @@ the quiet-labeled set +0.00019, the soft labels +0.00058. The fit mostly lowers 
 The 37 belong together: the margins, the reductions and the history scales act on the same moves (T7 is a threshold on what T67 and T68 build up,
 T60 on T65, T66, T85 and T86). SPSA moves every constant with every game, so splitting the list costs games: in a simulation of 28 constants and 40,000
 games one run was as good as or better than two or four runs that share the games. A constant that does nothing at the time control of the run only
-drifts: leave it out. T66, T68 and T70 are caps that act from depth 10 to 11 on, so the run needs a time control that gets well past that depth.
+drifts: leave it out. T66, T68 and T70 are caps that act from depth 8 to 9 on, so the run needs a time control that gets well past that depth.
 
 Step sizes: c at the last iteration (`tools/spsa.py` prints it) about 10 to 15 % of the value; `--param` takes the c of the first iteration, 2.5 times
 as much for 10,000 iterations.
 
-T93 .. T102 were in no run so far. Effect of one change on 50 positions at depth 13 (it shows that the constant acts, not that a change gains):
+T93 .. T102 were in no run so far. Effect of one change on 50 positions at depth 13, with the constants before the last run (it shows that the
+constant acts, not that a change gains):
 
 | Option | Now | Changed to | Tree changed | Nodes |
 |---|---|---|---|---|
@@ -856,10 +867,9 @@ T93 .. T102 were in no run so far. Effect of one change on 50 positions at depth
 
 `SEE_MAXD` 6 and `RAZOR_MAXD` 3 need no test: one ply more changes 0 % and 4 % of the trees, because the margins are out of reach there.
 
-Runs so far: T0, T1, T3 .. T5, T7 .. T9, T58, T60 and T64 .. T73 in one run of 23,000 games, which ended on a plateau (section 1.3); T12 .. T16 and
+Runs so far: the 28 constants up to T92 in one run of 40,000 games on the tables of E44 (section 1.3), 20 of them before that in a run of 23,000; T12 .. T16 and
 T80 .. T82 at 10+0.1 (`X23_TMSPSA`, section 1.3): T13, T80 and T81 moved, the other five stayed within the noise; T89 alone at 10+0.1 stayed at
-10.0 .. 10.3 over 800 games. T10, T11, T76, T78, T85, T86 and T92 were in no run. An SPSA result becomes a default only after an SPRT.
-All of these runs predate E33 / E34 and `EV_PAIRS` / `EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 and E44 kept
-its scale (`--norm-scale asm`); the search constants were not tuned again since (section 4).
+10.0 .. 10.3 over 800 games. An SPSA result becomes a default only after an SPRT. All but the first of these runs predate E33 / E34 and `EV_PAIRS` /
+`EV_PPAIRS` (section 2.2); E33 changed the spread of the evaluation (`K` −8.8 %), E34 and E44 kept its scale (`--norm-scale asm`).
 
 **Tactical depth:** the hard tactics set is limited by the effective branching factor of the search (section 1.4, batch 6).

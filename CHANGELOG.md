@@ -23,6 +23,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- **Search constants retuned by SPSA** (28 values on the tables of E44, one run of 40,000 games at 5+0.05): reverse futility 68 · d − 39 · improving
+  (was 82 / 39), `NMP_EDIV` 145 (182), futility 94 + 98 · d (95 / 92), razoring 130 + 250 · d² (127 / 256), `DELTA_M` 246 (180), `LMP_B` 4 (5),
+  `SEE_CM` 20 (21), `SEE_QA` 9 (10), LMR table 0.788 + 0.194 · log2 d · log2 m (0.763 / 0.2149), `LMR_HT` 8575 (7490), `LMR_DEEPM` 61 (60),
+  `CH_PM` 2795 (2944), `SE_DBL` 6 (20), `ASP_W` 13 (16), `CAP_SEEB` −3 (−10), continuation bonus 194 / 1626 (145 / 1580), quiet history bonus
+  18 / 1389 (15 / 1668), capture history bonus 107 / 831 (122 / 1182), `B2_TTM` 1698 (1500), `B2_PRMS` 7 (8); `LMR_SHALM` stays at 8.
+  SPRT [0, 4] at 10+0.1: +23.3 ± 10.4 Elo in 1150 games (LLR +2.98, H1). The other builds from the run are in section 1.3 of
+  `docs/README.md`. The golden references and the instruction count are recorded again: the 60 positions at depth 8 take 1,195,019 nodes
+  instead of 1,278,115.
 - **Check extension by depth** (`CHKX`, on by default, 2; `X32_NOCHKX` turns it off): a check gives the node in check its extra ply only at
   a parent depth above `CHKX_D` 9. SPRT [0, 4] at 10+0.1: +6.9 ± 5.0 Elo in 5410 games (LLR +2.93 of +2.94, stopped by hand).
   The golden references were recorded again. `CHKX` 1 (candidate `X31_CHKX1`): the ply for a check with SEE >= 0 or a discovered check.

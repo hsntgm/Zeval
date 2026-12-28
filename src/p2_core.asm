@@ -1,7 +1,7 @@
 
 %if UNIT == 0
 section .data
-; LMR_TF / 10000 and LMR_TB / 1000 as floating-point literals (2149e-4, 763e-3), so that they follow the integers of p1_data.asm
+; LMR_TF / 10000 and LMR_TB / 1000 as floating-point literals (1940e-4, 788e-3), so that they follow the integers of p1_data.asm
 %defstr LMR_S1 LMR_TF
 %strcat LMR_S2 LMR_S1, "e-4"
 %deftok LMR_FF LMR_S2
@@ -273,7 +273,7 @@ init_cycle:
     ret
 %endif
 
-; lmrtab[d*64+m] = floor(0.763 + log2(d)*log2(m)*0.2149)
+; lmrtab[d*64+m] = floor(0.788 + log2(d)*log2(m)*0.194)
 init_lmr:
     push rbx
     push rbp
