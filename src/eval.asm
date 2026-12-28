@@ -126,6 +126,10 @@
 ;              child takes the value of its parent.  Entry: key bits 16-63 | score (i16); index = the low EV_HBITS bits of the key.  The special
 ;              evaluations (ev_bare, ev_spec2) depend on the side to move and are never stored; the console command "eval" does not read it.  Same values, same search tree.  0: no cache.
 ;              -DEVHVERIFY (Linux test build) evaluates every hit again and compares (exit code 45); -DEVHBREAK=1 (a hit without the sign of Black) tests that check.
+;   EV_FILT    1 (default).  Speed only, same values: slider lookups whose result is known beforehand are skipped.  Pins: none when no enemy slider of
+;              the kind stands on a line of our king on the empty board (rline / bline, init_bb).  Blockers of EV_KS2: the same test with our
+;              sliders and their king; the first lookup of a kind is the one of the check lines unless a queen of theirs is on them.  The two
+;              copy loops at the start of ev_eval and between the passes are unrolled.
 ;   EV_LAZY    0 (default; forced to 0 by EV_TUNEMODE).  1: lazy evaluation: when |trunc((mg0 * ph + eg0 * (24 - ph)) / 24)| > EV_LAZYT (mg0 / eg0 =
 ;              material + PST + bishop pair, White's view; the position alone decides, no search bound), eval returns that value (signed for the side
 ;              to move, plus TEMPO) without the terms of the full evaluation.  Changes values.
@@ -396,6 +400,9 @@
 %endif
 %ifndef EV_PHBITS
 %define EV_PHBITS 13                ; pawn cache: 2^13 entries of 64 bytes = 512 KiB per thread unit
+%endif
+%ifndef EV_FILT
+%define EV_FILT 1                   ; speed only: slider lookups whose result is known beforehand are skipped (header)
 %endif
 %ifndef EV_HASH
 %ifdef TUNE
@@ -759,12 +766,17 @@
 %define EV_PHASH 0
 %undef EV_HASH
 %define EV_HASH 0
+%undef EV_FILT
+%define EV_FILT 0
 %undef EV_LAZY
 %define EV_LAZY 0
 %undef EV_ENDG
 %define EV_ENDG 0
 %undef EV_SCALE
 %define EV_SCALE 0
+%endif
+%if EV_FILT
+SHARED rline, bline
 %endif
 %define EV_KNOWNWIN 10000           ; base of a "known win" of a special evaluation (|eval| stays below 20000 < MATEB - MAXPLY)
 %if EVAL_FULL == 0
@@ -5207,8 +5219,12 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
 %endmacro
 ; PINS table: adds to [rbx+EV_PIN] our pieces pinned on the lines of that table (rtab / btab) by the enemy sliders in r8; r9 = our king square
 ; (kept), rbp = occupancy (kept).  clobbers rax rcx rdx rdi r10 r11
-%macro PINS 1
+%macro PINS 2                       ; slider table, line table
+%if EV_FILT
+    test r8, [%2+r9*8]              ; none of those sliders is on a line of our king: nothing is pinned
+%else
     test r8, r8
+%endif
     jz %%d
     SLATK %1, r9
     mov r11, rax                    ; the king's lines up to the first piece
@@ -7463,10 +7479,10 @@ ev_side%1:
     mov r9d, [rbx+EV_KSQ]
     mov r8, [rbx+EV_TR]
     or r8, [rbx+EV_TQ]
-    PINS rtab
+    PINS rtab, rline
     mov r8, [rbx+EV_TB]
     or r8, [rbx+EV_TQ]
-    PINS btab
+    PINS btab, bline
 %endif
 %if EV_PINS
     mov rax, rbp                    ; mobility area
@@ -7993,6 +8009,48 @@ ev_sideb%1:
     add r10d, r14d
     ; blockers: pieces of either colour that alone stand between their king and one of our sliders.  Counted by those sliders: the
     ; lines from their king, with the first piece on each line taken off, reach one of them right behind it
+%if EV_FILT
+    ; (r11 / r13 still hold the lines with their queens taken off: the same lines when no queen of theirs is on them)
+    mov r14, [rbx+EV_RB]
+    or r14, [rbx+EV_QB]
+    test r14, [rline+r12*8]
+    jnz .ks2l0
+    xor r14d, r14d                  ; no rook or queen of ours on a rook line of their king
+    jmp .ks2l2
+.ks2l0:
+    mov rbp, [rbx+EV_OCC]
+    mov rax, r11
+    test rax, [rbx+EV_TQ]
+    jz .ks2l1
+    SLATK rtab, r12
+.ks2l1:
+    mov r11, rax                    ; r11 = rook lines up to the first piece
+    and rax, rbp
+    xor rbp, rax                    ; the first pieces taken off
+    SLATK rtab, r12
+    not r11
+    and rax, r11                    ; the squares behind them up to the next piece
+    and r14, rax                    ; r14 = our rooks / queens with one piece between them and their king
+.ks2l2:
+    mov rdi, [rbx+EV_BB]
+    or rdi, [rbx+EV_QB]
+    test rdi, [bline+r12*8]
+    jz .ks2s4                       ; no bishop or queen of ours on a bishop line of their king
+    mov rbp, [rbx+EV_OCC]
+    mov rax, r13
+    test rax, [rbx+EV_TQ]
+    jz .ks2l3
+    SLATK btab, r12
+.ks2l3:
+    mov r11, rax
+    and rax, rbp
+    xor rbp, rax
+    SLATK btab, r12
+    not r11
+    and rax, r11
+    and rdi, rax                    ; our bishops / queens likewise on the bishop lines
+    or r14, rdi                     ; one blocker each (a line has one first piece)
+%else
     mov rbp, [rbx+EV_OCC]
     SLATK rtab, r12
     mov r11, rax                    ; r11 = rook lines up to the first piece
@@ -8016,6 +8074,7 @@ ev_sideb%1:
     or r14, [rbx+EV_QB]
     and r14, rax                    ; our bishops / queens likewise on the bishop lines
     or r14, r13                     ; one blocker each (a line has one first piece)
+%endif
 .ks2s4:
     POPC r14, r14, rsi
     KV 9, r14d
@@ -8521,6 +8580,20 @@ ev_eval%1:
     push r15
     sub rsp, 2*EVS+32
     ; [rsp] = White's view; [rsp+EVS] = Black's view: the board mirrored vertically (bswap), colours exchanged
+%if EV_FILT
+%assign %%i 0
+%rep 6                              ; White P N B R Q K (piece codes 1..6), Black (9..14)
+    mov rax, [bbp+8+%%i]
+    mov [rsp+EV_P+%%i], rax
+    bswap rax
+    mov [rsp+EVS+EV_TP+%%i], rax
+    mov rax, [bbp+72+%%i]
+    mov [rsp+EV_TP+%%i], rax
+    bswap rax
+    mov [rsp+EVS+EV_P+%%i], rax
+%assign %%i %%i+8
+%endrep
+%else
     xor ecx, ecx
 .cp:mov rax, [bbp+8+rcx*8]          ; white P N B R Q K (piece codes 1..6)
     mov [rsp+EV_P+rcx*8], rax
@@ -8533,6 +8606,7 @@ ev_eval%1:
     inc ecx
     cmp ecx, 6
     jb .cp
+%endif
     mov rax, [bbc]
     mov [rsp+EV_ALL], rax
     bswap rax
@@ -8650,6 +8724,18 @@ ev_eval%1:
 .phs:
 %endif
 %if EV_ATTMAPS
+%if EV_FILT
+%assign %%i 0
+%rep 8                              ; each side gets the other side's attack maps in its own frame
+    mov rax, [rsp+EV_AP+%%i]
+    bswap rax
+    mov [rsp+EVS+EV_TAP+%%i], rax
+    mov rax, [rsp+EVS+EV_AP+%%i]
+    bswap rax
+    mov [rsp+EV_TAP+%%i], rax
+%assign %%i %%i+8
+%endrep
+%else
     xor ecx, ecx                    ; each side gets the other side's attack maps in its own frame
 .xm:mov rax, [rsp+EV_AP+rcx*8]
     bswap rax
@@ -8660,6 +8746,7 @@ ev_eval%1:
     inc ecx
     cmp ecx, 8
     jb .xm
+%endif
 %endif
 %if EV_KDANGER
     mov rax, [rsp+EV_PIN]

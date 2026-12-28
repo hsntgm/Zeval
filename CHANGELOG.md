@@ -80,6 +80,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   does not hold, and the child of a null move takes the value of its parent. −6.3 % instructions, −2.5 and −2.9 % time at
   depth 13 (two series of 50 and 45 alternating runs, middle half of the ratios 0.963 .. 0.986). Off with `TUNE`; the console command `eval` does not read it. Test
   build `-DEVHVERIFY` and `tests/t_evhash.py` (also in `tools/ci_invariants.sh`). The instruction count is recorded again.
+- `EV_FILT` (on by default; ablation `S12_NOEVFILT`), speed only, the same search tree: the evaluation skips slider lookups whose result
+  is known beforehand (pins and king blockers when no slider of the kind stands on a line of the king, king lines looked up a
+  moment before) and two copy loops are unrolled. −2.6 % instructions, −1.9 % time at depth 13 (90 alternating runs, middle half
+  of the ratios 0.974 .. 0.995). `tests/t_evspeed.py` covers it. The instruction count is recorded again.
 - Speed only, the same search tree: the loops that take the lowest set bit of a bitboard (move generator, evaluation, pair sums,
   tablebase probe) use `tzcnt` instead of `bsf` (the source is never 0 there; a CPU without BMI1 runs it as `bsf`); the correction
   history update divides by `CORR_LIMIT` with a shift when it is a power of two (the default) instead of `idiv`; the `EV_SCMG` factor

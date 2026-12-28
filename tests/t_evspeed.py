@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""EV_SFAST / EV_KLBITS / EV_BRSIGN check: three speed-only switches of the evaluation, on by default (see the header of src/eval.asm).
+"""EV_SFAST / EV_KLBITS / EV_BRSIGN / EV_FILT check: four speed-only switches of the evaluation, on by default (see the header of src/eval.asm).
 
-All three keep every evaluation value, so:
-  1. golden    the default, all three off, each switch alone, and the default with -DHWPOPCNT=0 reproduce golden_depth8.json (t_golden.py).
-  2. eval      the static eval ("eval" command) of the build with all three off and of the default (HWPOPCNT 2 and 0) is the
+All four keep every evaluation value, so:
+  1. golden    the default, all four off, each switch alone, and the default with -DHWPOPCNT=0 reproduce golden_depth8.json (t_golden.py).
+  2. eval      the static eval ("eval" command) of the build with all four off and of the default (HWPOPCNT 2 and 0) is the
                same on every position: positions of random games, random positions of the material classes of the scale rules (rook,
                bishop, queen and minor-piece endings, pawns on one flank, on both, on a rook file) and middlegame positions with the kings
                anywhere (king-line terms).
@@ -24,8 +24,8 @@ def opt(name, default):
     return default
 NPOS = opt("--positions", 20000); NODES = opt("--nodes", 8000); SELFTEST = "--selftest" in args
 import t_ttfirst as T          # build(), positions(), run() ; importing does not run its checks
-ALL = ["-DEV_SFAST=1", "-DEV_KLBITS=1", "-DEV_BRSIGN=1"]     # the default
-OFF = ["-DEV_SFAST=0", "-DEV_KLBITS=0", "-DEV_BRSIGN=0"]
+ALL = ["-DEV_SFAST=1", "-DEV_KLBITS=1", "-DEV_BRSIGN=1", "-DEV_FILT=1"]     # the default
+OFF = ["-DEV_SFAST=0", "-DEV_KLBITS=0", "-DEV_BRSIGN=0", "-DEV_FILT=0"]
 VFY = ["-DEV_SFAST=1", "-DSFASTVERIFY"]
 fails = 0
 def check(ok, msg):
@@ -116,6 +116,11 @@ BREAKS_EV = [   # caught by the eval comparison
     ("storm pawn blocked by their pawn counted", "    and r11, r12                    ; not blocked", "    nop                             ; not blocked"),
     ("storm: nearest pawn over one rank only", "    shr rdx, 16\n    or rax, rdx\n    not rax\n", "    not rax\n"),
     ("heavy pieces counted on closed files", "    or rax, [rbx+EV_QB]\n    and rax, rdx\n", "    or rax, [rbx+EV_QB]\n    and rax, rdi\n"),
+    ("pins: rook pins tested with the bishop lines", "    PINS rtab, rline\n", "    PINS rtab, bline\n"),
+    ("blockers: rooks tested with the bishop lines", "    test r14, [rline+r12*8]\n", "    test r14, [bline+r12*8]\n"),
+    ("blockers: their queen on the rook lines ignored", "    jz .ks2l1\n", "    jmp .ks2l1\n"),
+    ("blockers: their queen on the bishop lines ignored", "    jz .ks2l3\n", "    jmp .ks2l3\n"),
+    ("attack maps of one type not exchanged", "%rep 8                              ; each", "%rep 7                              ; each"),
     ("side-to-move sign inverted", "    cmovne eax, ecx\n%else", "    cmove eax, ecx\n%else"),
 ]
 
@@ -137,10 +142,11 @@ def main():
                 ok, why = same_evals(base, e, fens)
                 check(not ok, f"selftest: caught  [{name}]  ({why.split(',')[0]})")
             print("SELFTEST", "FAILED" if fails else "PASSED"); return 1 if fails else 0
-        for name, flags in (("the default (all three on)", []), ("all three off", OFF),
-                            ("EV_SFAST alone", ["-DEV_SFAST=1", "-DEV_KLBITS=0", "-DEV_BRSIGN=0"]),
-                            ("EV_KLBITS alone", ["-DEV_SFAST=0", "-DEV_KLBITS=1", "-DEV_BRSIGN=0"]),
-                            ("EV_BRSIGN alone", ["-DEV_SFAST=0", "-DEV_KLBITS=0", "-DEV_BRSIGN=1"]),
+        for name, flags in (("the default (all four on)", []), ("all four off", OFF),
+                            ("EV_SFAST alone", ["-DEV_SFAST=1", "-DEV_KLBITS=0", "-DEV_BRSIGN=0", "-DEV_FILT=0"]),
+                            ("EV_KLBITS alone", ["-DEV_SFAST=0", "-DEV_KLBITS=1", "-DEV_BRSIGN=0", "-DEV_FILT=0"]),
+                            ("EV_BRSIGN alone", ["-DEV_SFAST=0", "-DEV_KLBITS=0", "-DEV_BRSIGN=1", "-DEV_FILT=0"]),
+                            ("EV_FILT alone", ["-DEV_SFAST=0", "-DEV_KLBITS=0", "-DEV_BRSIGN=0", "-DEV_FILT=1"]),
                             ("the default, HWPOPCNT=0", ["-DHWPOPCNT=0"])):
             ok, line = golden(T.build(tmp, "g", flags))
             check(ok, f"{name} reproduces golden_depth8.json ({line})")
@@ -148,7 +154,7 @@ def main():
         base = T.build(tmp, "base", OFF)
         for name, flags in (("the default", []), ("the default, HWPOPCNT=0", ["-DHWPOPCNT=0"])):
             ok, why = same_evals(base, T.build(tmp, "e", flags), fens)
-            check(ok, f"{name}: the same eval as all three off ({why})")
+            check(ok, f"{name}: the same eval as all four off ({why})")
         f6 = fens[len(fens) // 3: 2 * len(fens) // 3]
         for g0, g1 in ((30, 6), (40, 5), (64, 0), (50, 0)):
             r6 = [f"-DSC_G0={g0}", f"-DSC_G1={g1}"]

@@ -20,6 +20,10 @@ atab:       resq ATABN
 %if PPFAST
 qline:      resq 64             ; PPFAST: the rook and bishop lines of a square on the empty board (end squares included)
 %endif
+%if EV_FILT
+rline:      resq 64             ; EV_FILT: the rook lines, the bishop lines of a square on the empty board (end squares included)
+bline:      resq 64
+%endif
 
 section .data
 rdirs:      db 1,0, -1,0, 0,1, 0,-1
@@ -136,6 +140,22 @@ init_bb:
     inc ebp
     cmp ebp, 64
     jl .ql
+%endif
+%if EV_FILT
+    xor ebp, ebp
+.rl:mov edi, ebp
+    xor esi, esi
+    mov edx, rdirs
+    call bb_slide
+    mov [rline+rbp*8], rax
+    mov edi, ebp
+    xor esi, esi
+    mov edx, bdirs
+    call bb_slide
+    mov [bline+rbp*8], rax
+    inc ebp
+    cmp ebp, 64
+    jl .rl
 %endif
     pop r15
     pop r14
