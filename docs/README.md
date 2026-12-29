@@ -755,10 +755,18 @@ subtract two readings.
 Evaluation values are checked without a special build: `tuner/check_eval.py` (engine against the Python model) and
 `tests/t_eval.py` (colour symmetry, incremental against full evaluation). Run both after any change in `src/eval.asm`.
 
+CPU compatibility is checked on the release build: `tests/t_cpu.py` (Linux; CI job `cpu-compat`). Every instruction of the ELF and the exe
+must be in its list `ALLOWED` and no flag of `tzcnt` may be read, and a build with `HWPOPCNT=0` and `SIMDPICK=3` must have no POPCNT or
+SSE4.1 instruction (and the exe as many of them as the ELF); golden search, evaluation, a 4-thread search and
+(once) perft run under `qemu-x86_64` as `core2duo`, `phenom` and `SandyBridge` (no POPCNT / SSE4.1 / BMI1). Run it after a change that adds an instruction, a
+CPUID dispatch or a use of `tzcnt`. A new instruction needs a CPUID check before it goes into `ALLOWED` (POPCNT / SSE4.1: into
+`DISPATCHED`, under a switch of `PLAIN_BUILD`); data placed in the code section goes into `DATA_IN_TEXT`.
+
 **By symptom:**
 
 | Symptom | First check |
 |---|---|
+| Illegal instruction, or another result on another CPU | `tests/t_cpu.py` |
 | Fixed-depth node counts changed although the change should not touch the tree | `tests/t_golden.py`, `tests/prune_ab.py same OLD NEW` (every iteration, 60 positions, depth 10), then the verification build of the touched code |
 | Crash, illegal move or illegal ponder move | `PPVERIFY` + `PICKVERIFY` + `INCHKVERIFY`, `TTFUZZ`, `tests/t_memsafety.py` |
 | Elo loss after a history or ordering change | `ORDSTAT` A/B, then `HSTAT` |

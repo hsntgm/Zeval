@@ -1,7 +1,7 @@
 name: CI
 
 # Every push (any branch) and every pull request into main: build both executables, run the quick tests, the checks with test builds
-# (tools/ci_invariants.sh) and the Windows scripts on a Windows runner.  With "full" (the release workflow calls this workflow with it;
+# (tools/ci_invariants.sh), the CPU compatibility test (tests/t_cpu.py) and the Windows scripts on a Windows runner.  With "full" (the release workflow calls this workflow with it;
 # the weekly run has it; a manual run can set it): the full variants, the tests of the tuner and the tablebase checks with real Syzygy files.
 # Changes to documentation only do not start it.
 on:
@@ -56,6 +56,7 @@ jobs:
           python -m pip install chess numpy
           nasm -v
           lld-link --version
+          lscpu | grep 'Model name' || true    # the runner label does not fix the CPU: record what the native tests ran on
 
       - name: Build (Linux and Windows executables)
         run: |
@@ -110,6 +111,37 @@ jobs:
             dist/zeval
             dist/zeval.exe
           retention-days: 14
+
+  cpu-compat:
+    # the release build on CPUs the runner is not: static check of its instructions, and the tests under qemu-x86_64 (no POPCNT / SSE4.1 / BMI1)
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install toolchain, emulator and Python packages
+        run: |
+          # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
+          sudo apt-get update
+          sudo apt-get install -y nasm qemu-user
+          python -m pip install chess numpy
+          qemu-x86_64 --version
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: engines-${{ github.sha }}
+          path: .
+
+      - name: CPU compatibility
+        run: |
+          chmod +x zeval                    # the artifact does not keep the mode
+          python tests/t_cpu.py --engine ./zeval --exe zeval.exe
 
   test-builds:
     # the Windows test builds of verify_smp.bat and verify_units.bat (those of the test kit of a release)

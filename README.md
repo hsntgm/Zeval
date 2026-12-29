@@ -186,7 +186,7 @@ Typing `uci` switches to UCI mode.
 
 #### Requirements
 
-An x86-64 CPU (SSE2; POPCNT and SSE4.1 are used when present) running Linux or 64-bit Windows 10 / 11.
+An x86-64 CPU (SSE2 and SSE3; POPCNT and SSE4.1 are used when present) running Linux or 64-bit Windows 10 / 11.
 
 ### Testing
 
@@ -194,6 +194,7 @@ An x86-64 CPU (SSE2; POPCNT and SSE4.1 are used when present) running Linux or 6
 python3 tests/t_golden.py ./dist/zeval     # fixed-depth search == the recorded reference
 python3 tests/t_perft.py                   # move generation against python-chess
 python3 tests/t_uci.py                     # UCI conformance
+python3 tests/t_cpu.py                     # the build on older CPUs (Linux, qemu-user)
 ./tactics.sh smoke                         # tactical smoke test (Windows: tactics.bat)
 ```
 
@@ -381,7 +382,7 @@ Hamleleri `e2e4` biçiminde yazın (terfi: `e7e8q`). Diğer komutlar:
 
 #### Sistem Gereksinimleri
 
-Linux ya da 64 bit Windows 10 / 11 çalıştıran bir x86-64 işlemci (SSE2; varsa POPCNT ve SSE4.1 kullanılır).
+Linux ya da 64 bit Windows 10 / 11 çalıştıran bir x86-64 işlemci (SSE2 ve SSE3; varsa POPCNT ve SSE4.1 kullanılır).
 
 ### Test
 
@@ -389,6 +390,7 @@ Linux ya da 64 bit Windows 10 / 11 çalıştıran bir x86-64 işlemci (SSE2; var
 python3 tests/t_golden.py ./dist/zeval     # sabit derinlikte arama == kayıtlı referans
 python3 tests/t_perft.py                   # hamle üretimi, python-chess ile karşılaştırma
 python3 tests/t_uci.py                     # UCI uyumluluğu
+python3 tests/t_cpu.py                     # build'in eski işlemcilerde çalışması (Linux, qemu-user)
 ./tactics.sh smoke                         # hızlı taktik testi (Windows: tactics.bat)
 ```
 

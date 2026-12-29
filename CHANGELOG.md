@@ -176,6 +176,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Tests
 
+- New `tests/t_cpu.py` (CI job `cpu-compat`): the release build on CPUs without POPCNT, SSE4.1 or BMI1 under `qemu-x86_64`, and a static
+  check of the instructions and the `tzcnt` flags of both executables and of a build with POPCNT and SSE4.1 switched off. It found that the
+  engine needs SSE3 (`fisttp` in `init_lmr`); the requirements now say so.
 - `tuner/micro_tests.py` R2 compared the number of kept positions of two runs that draw different plies (`resolve.py` draws them by file name);
   it now compares the number of searched ones.
 - `match.py --state FILE` keeps the counts of the finished pairs: the same command goes on after a stop.
