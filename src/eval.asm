@@ -5239,6 +5239,7 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     and r10, r8                     ; pinners: enemy sliders right behind one of our pieces
 %%l:test r10, r10
     jz %%d
+    xor edi, edi
     tzcnt rdi, r10
     lea rax, [r10-1]
     and r10, rax
@@ -5329,8 +5330,8 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     xor ecx, ecx
     mov rax, r10
     and rax, r9
-    bsf rax, rax
-    jz %%sh1
+    jz %%sh1                        ; ZF of the AND
+    tzcnt rax, rax                  ; destination = source: no false dependency
     mov ecx, eax
     shr ecx, 3                      ; ours
 %%sh1:lea eax, [rdx+rcx]
@@ -5338,8 +5339,8 @@ SHARED ks2_flank, ks2_tcamp, ks2_shelt, ks2_storm, ks2_bstorm
     add [rsp+16], eax
     mov rax, r11
     and rax, r9
-    bsf rax, rax
     jz %%sh2
+    tzcnt rax, rax
     shr eax, 3                      ; theirs
     jmp %%sh3
 %%sh2:xor eax, eax
@@ -7239,6 +7240,7 @@ ev_side%1:
     mov r8, rax
 .cr:test r8, r8
     jz .crd
+    xor ecx, ecx
     tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax
@@ -7263,6 +7265,7 @@ ev_side%1:
 .pwa:
     test r8, r8
     jz .pwz
+    xor ecx, ecx
     tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax                     ; the own pawns left: b > a
@@ -7272,6 +7275,7 @@ ev_side%1:
 .pwo:
     test r11, r11
     jz .pwe
+    xor ecx, ecx
     tzcnt rcx, r11
     lea rax, [r11-1]
     and r11, rax
@@ -7286,6 +7290,7 @@ ev_side%1:
 .pwt:
     test r11, r11
     jz .pwa
+    xor ecx, ecx
     tzcnt rcx, r11
     lea rax, [r11-1]
     and r11, rax
@@ -7322,6 +7327,7 @@ ev_side%1:
 %endif
 .pp:test r9, r9
     jz .ppd
+    xor ecx, ecx
     tzcnt rcx, r9
     lea rax, [r9-1]
     and r9, rax
@@ -7399,7 +7405,8 @@ ev_side%1:
     test r8, [king_att+rdx*8]
     jnz .kpe
     mov r9d, 7
-.kp:tzcnt rcx, r8
+.kp: xor ecx, ecx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rcx, r8
     lea rax, [r8-1]
     and r8, rax
     call ev_dist
@@ -7508,6 +7515,7 @@ ev_side%1:
     mov rdi, [rbx+EV_NB]
 .kn:test rdi, rdi
     jz .knd
+    xor ecx, ecx
     tzcnt rcx, rdi
     lea rax, [rdi-1]
     and rdi, rax
@@ -7552,6 +7560,7 @@ ev_side%1:
     mov rdi, [rbx+EV_BB]
 .bi:test rdi, rdi
     jz .bid
+    xor r9d, r9d
     tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
@@ -7613,6 +7622,7 @@ ev_side%1:
     mov rdi, [rbx+EV_RB]
 .ro:test rdi, rdi
     jz .rod
+    xor r9d, r9d
     tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
@@ -7713,6 +7723,7 @@ ev_side%1:
     mov rdi, [rbx+EV_QB]
 .qu:test rdi, rdi
     jz .qud
+    xor r9d, r9d
     tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax
@@ -7888,7 +7899,8 @@ ev_sideb%1:
     lea rdx, [rax-1]
     test rax, rdx
     jnz .nq
-    bsf r9, rax
+    xor r9d, r9d
+    tzcnt r9, rax
     xor r11d, r11d
     cmp qword [rbx+EV_QB], 0
     sete r11b
@@ -8436,6 +8448,7 @@ ev_sideb%1:
     mov rdi, [rbx+EV_PPB]
 .p2:test rdi, rdi
     jz .p2d
+    xor r9d, r9d
     tzcnt r9, rdi
     lea rax, [rdi-1]
     and rdi, rax

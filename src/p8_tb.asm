@@ -2719,6 +2719,7 @@ tbp_pos:
 .p: mov rdx, [bbp+rcx*8]
 .b: test rdx, rdx
     jz .pn
+    xor eax, eax
     tzcnt rax, rdx
     lea r8, [rdx-1]
     and rdx, r8

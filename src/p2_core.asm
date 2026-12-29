@@ -1437,7 +1437,8 @@ pair_sum:
 .a: xor r8d, r8d
     test rax, rax
     jz .d
-.l: tzcnt rdx, rax
+.l: xor edx, edx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rdx, rax
     lea r10, [rax-1]
     and rax, r10                    ; next piece (off the chain of the bit scan)
     movzx edx, byte [sq88tab+rdx]   ; 0..63 -> 0x88 square t
@@ -1486,7 +1487,8 @@ pair_move:
 .a: xor r8d, r8d
     test rax, rax
     jz .d
-.l: tzcnt rdx, rax
+.l: xor edx, edx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rdx, rax
     lea r10, [rax-1]
     and rax, r10                    ; next piece (off the chain of the bit scan)
     movzx edx, byte [sq88tab+rdx]   ; 0..63 -> 0x88 square t
@@ -1575,7 +1577,8 @@ pair_flush:
     xor esi, esi
     test rax, rax
     jz .c
-.lc:tzcnt rdx, rax
+.lc: xor edx, edx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rdx, rax
     lea rcx, [rax-1]
     and rax, rcx
     movzx edx, byte [sq88tab+rdx]
@@ -1596,7 +1599,8 @@ pair_flush:
     xor esi, esi
     test rax, rax
     jz .d
-.lq:tzcnt rdx, rax
+.lq: xor edx, edx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rdx, rax
     lea rcx, [rax-1]
     and rax, rcx
     movzx edx, byte [sq88tab+rdx]
@@ -1694,7 +1698,8 @@ kz_rezone:
     xor r9d, r9d
     mov r8, [bbc]
     or r8, [bbc+8]
-.l: tzcnt rax, r8
+.l: xor eax, eax           ; false output dependency (Haswell / Broadwell)
+    tzcnt rax, r8
     lea rcx, [r8-1]
     and r8, rcx
     mov ecx, eax

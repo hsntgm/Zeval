@@ -1884,7 +1884,7 @@ pick:
     add r11, 16
     jmp .f
 .got:
-    bsf eax, eax
+    tzcnt eax, eax              ; mask is not 0; destination = source, so no false dependency
     shr eax, 2
     sub r11, rsi
     shr r11d, 2
@@ -2047,7 +2047,8 @@ qt_mask:
     mov rdx, [bbp+rcx*8]            ; knights
 .kn:test rdx, rdx
     jz .kd
-    bsf rcx, rdx
+    xor ecx, ecx
+    tzcnt rcx, rdx
     or rax, [knight_att+rcx*8]
     lea r9, [rdx-1]
     and rdx, r9
@@ -2056,7 +2057,8 @@ qt_mask:
     mov rdx, [bbp+rcx*8]            ; king
     test rdx, rdx
     jz .nk
-    bsf rcx, rdx
+    xor ecx, ecx
+    tzcnt rcx, rdx
     or rax, [king_att+rcx*8]
 .nk:lea ecx, [rsi+5]
     mov r11, [bbp+rcx*8]            ; queens
@@ -2065,7 +2067,8 @@ qt_mask:
     or rdx, r11                     ; bishops and queens
 .bi:test rdx, rdx
     jz .bd
-    bsf rdi, rdx
+    xor edi, edi
+    tzcnt rdi, rdx
     shl edi, 5                      ; magic record
     mov r8, r10
     and r8, [btab+rdi]
@@ -2081,7 +2084,8 @@ qt_mask:
     or r11, [bbp+rcx*8]             ; rooks and queens
 .ro:test r11, r11
     jz .rd
-    bsf rdi, r11
+    xor edi, edi
+    tzcnt rdi, r11
     shl edi, 5
     mov r8, r10
     and r8, [rtab+rdi]

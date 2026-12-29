@@ -28,6 +28,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- Speed, same tree: every `tzcnt` of the engine clears a separate destination register first (Haswell and Broadwell wait for its old value), and the
+  bit scans of the move pick, of the quiet attack map, of the king shelter and of one evaluation term that used `bsf` use `tzcnt` (cheaper on AMD before Zen 4).
+
 - **Search constants retuned by SPSA** (28 values on the tables of E44, one run of 40,000 games at 5+0.05): reverse futility 68 · d − 39 · improving
   (was 82 / 39), `NMP_EDIV` 145 (182), futility 94 + 98 · d (95 / 92), razoring 130 + 250 · d² (127 / 256), `DELTA_M` 246 (180), `LMP_B` 4 (5),
   `SEE_CM` 20 (21), `SEE_QA` 9 (10), LMR table 0.788 + 0.194 · log2 d · log2 m (0.763 / 0.2149), `LMR_HT` 8575 (7490), `LMR_DEEPM` 61 (60),

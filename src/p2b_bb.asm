@@ -764,6 +764,7 @@ tt_pseudo:
 %macro PEMIT 2
 %%l:test rax, rax
     jz %%d
+    xor ecx, ecx
     tzcnt rcx, rax
     lea rdx, [rax-1]
     and rax, rdx
@@ -828,6 +829,7 @@ tt_pseudo:
 %%lp:
     test rdi, rdi
     jz %%end
+    xor ebx, ebx
     tzcnt rbx, rdi
     lea rax, [rdi-1]
     and rdi, rax
@@ -838,7 +840,8 @@ tt_pseudo:
     mov ecx, ebx
     and ecx, 0x38
     add r10d, ecx               ; from, 0x88
-%%e:tzcnt rcx, rax
+%%e: xor ecx, ecx           ; false output dependency (Haswell / Broadwell)
+    tzcnt rcx, rax
     lea rdx, [rax-1]
     and rax, rdx
     mov edx, [to7+rcx*4]
@@ -971,6 +974,7 @@ gen:
     and rax, rsi
 .el:test rax, rax
     jz .pcs
+    xor ecx, ecx
     tzcnt rcx, rax
     lea r8, [rax-1]
     and rax, r8
