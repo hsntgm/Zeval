@@ -228,6 +228,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `PAIRS_LAZY` | 1 (0 without `EV_PAIRS`) | With `EV_PAIRS`: a plain move or capture leaves its pair sum out of `mgsc` / `egsc` until `eval`, the next `domove` or `domove_null` needs it (`pair_flush`); castling, en passant and promotions update at once. Same tree, −9 % instructions per node |
 | `TTPREFETCH` | 1 | Prefetch of the TT bucket after a move |
 | `TT_HUGE` | 1 | Transparent huge pages for the TT (Linux) |
+| `BSS_HUGE` | 1 | Transparent huge pages for the static tables: histories, evaluation and pawn caches, value and attack tables (Linux; `madvise` or `always` in `/sys/kernel/mm/transparent_hugepage/enabled`). Same tree; `tests/t_hugepage.py` |
 | `DEV8SEARCH` | off | Reference search: turns the accepted search switches, continuation history, capture history and singular extension off (candidate `A0_DEV8`) |
 
 ### 1.3 Search constants

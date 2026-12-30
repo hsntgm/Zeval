@@ -7890,6 +7890,9 @@ think:
 %endif
 %endif
 %if HELPER == 0
+%if UNIT != 0
+    lock or dword [unitran], 1 << UNIT  ; UNITTEST builds: this unit writes its tables (an SMP helper is marked by smp_start)
+%endif
     call gettime_ms
     mov [starttime], rax
 %endif

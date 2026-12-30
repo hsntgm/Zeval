@@ -109,6 +109,21 @@ section .text align=16
 section .data align=64
 section .bss  align=64
 %endif
+; ---- BSS_HUGE 1 (Linux only, speed only): the static tables (.bss of every unit: histories, evaluation and pawn caches, piece-pair and king-zone
+; ---- values, attack tables) start on a 2 MB boundary and are marked madvise(MADV_HUGEPAGE) at the start of the program, as TT_HUGE does for the
+; ---- transposition table.  Only memory that is touched is backed: the tables of a thread unit that never searches stay untouched
+; ---- (unitran, clear_tables).  The Windows build ignores the switch.  0 = normal pages.
+%ifndef BSS_HUGE
+%define BSS_HUGE 1
+%endif
+%ifndef WIN
+%if BSS_HUGE && UNIT == 0
+section .bss  align=0x200000
+%else
+section .bss  align=64
+%endif
+%endif
+section .text
 
 ; ---- SEE (static exchange evaluation) switches.  Build time: nasm -DSEE_QS=0 ...   0 = off; all of them 0 = a search without SEE.
 %ifndef SEE_QS
@@ -1792,6 +1807,7 @@ ttage:      resd 1              ; age of the current search, 1..63
 ttbase:     resq 1              ; transposition table (mmap / VirtualAlloc, or ttfb as a last resort)
 cpu_sse41:  resb 1              ; 1 = the CPU has SSE4.1 (set at start-up; selects pick() with SIMDPICK 5)
             resb 39
+unitran:    resd 1              ; bit k = helper unit k has searched since the last clear_tables, which clears only these units (written as chdirty)
 chdirty:    resd 1              ; CONTHIST: bit k = unit k has searched since the last clear of its chtab (written only by the main thread)
 alignb 64
 ; ---- shared state (unit 0 only): read by every unit.  Written only by the main thread while no search is running, except the
@@ -2031,7 +2047,7 @@ SHARED tunetab
 %if CONTHIST
 SHARED chbase
 %endif
-SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
+SHARED ttage, ttbase, ttmaskv, cpu_sse41, ch_pofs, chdirty, unitran, uci_mode, lmrtab, mgt, egt, zobp, zobc, zobe, zobs, cmask, phasew, pvalue
 %if CYCLE
 SHARED cyc_key, cyc_mv
 %endif

@@ -417,7 +417,9 @@ clear_tables:
 %if NUNITS > 1
     push rbx                    ; the helper units: their history and killers are cleared too (same layout in every unit)
     mov ebx, 1
-.cu:mov rax, [unit_tab+rbx*8]
+.cu:bt dword [unitran], ebx         ; not searched since the last clear: its tables are still zero (and at the start of the program untouched)
+    jnc .cun
+    mov rax, [unit_tab+rbx*8]
     lea rdi, [rax + (histtab - tlb_0)]
     mov ecx, (2*128*128*2)/8
     xor eax, eax
@@ -441,9 +443,11 @@ clear_tables:
     xor eax, eax
     rep stosq
 %endif
+.cun:
     inc ebx
     cmp ebx, NUNITS
     jb .cu
+    mov dword [unitran], 0
     pop rbx
 %endif
     ret
@@ -1617,6 +1621,21 @@ engine_move_console:
     ret
 
 _start:
+%ifndef WIN
+%if BSS_HUGE
+    extern __bss_start, _end        ; symbols of the linker
+    mov edi, __bss_start+0x1FFFFF   ; BSS_HUGE: madvise(the 2 MB blocks of .bss, MADV_HUGEPAGE) before anything touches them
+    and edi, -0x200000
+    mov esi, _end+0x1FFFFF
+    and esi, -0x200000
+    sub esi, edi
+    jbe .nobh
+    mov edx, 14                     ; MADV_HUGEPAGE; the result does not matter
+    mov eax, 28                     ; madvise
+    syscall
+.nobh:
+%endif
+%endif
     mov qword [optr], obuf
 %if SIMDPICK == 5
 %ifndef FORCE_SSE2

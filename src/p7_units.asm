@@ -3,7 +3,7 @@
 ; Thread units.  See p1_data.asm for the idea: the search code exists once per unit, every unit with its own
 ; state block (the thread-local symbols, label tlb_<k>).  This file holds
 ;   * the unit table (unit 0 only): the address of every unit's state block, used to reach another unit's block
-;     (clear_tables clears the history of all units; unit_import / unit_export copy between a helper unit and unit 0),
+;     (clear_tables clears the history of every unit that searched; unit_import / unit_export copy between a helper unit and unit 0),
 ;   * unit_import / unit_export (every unit): the hand-over of the position to a helper unit and of the result back,
 ;   * the build -DUNITTEST test hook (off in the release): run a search in a helper thread of unit k and compare with unit 0.
 ; Lazy SMP builds on exactly these pieces.
@@ -272,6 +272,7 @@ smp_start:
     test eax, eax
     jnz .n
     bts dword [smp_run], ebx
+    bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
@@ -564,6 +565,7 @@ smp_start:
     jnz .n
     bts dword [pool_alive], ebx
 .on:bts dword [smp_run], ebx
+    bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
