@@ -16,7 +16,6 @@ GetModuleHandleA
 GetNumaHighestNodeNumber
 GetProcAddress
 GetStdHandle
-LoadLibraryExA
 MapViewOfFile
 MultiByteToWideChar
 QueryPerformanceCounter

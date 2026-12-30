@@ -13,7 +13,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | `ci_tables.sh` | The tablebase checks with real Syzygy files, with the release build and a `-DTBVERIFY` build. | the build toolchain, `python-chess`, the tables |
 | `get_syzygy.sh` | Downloads the Syzygy tables of 3 to 5 men and checks them against `tests/syzygy345.sha256`. | `curl`, `sha256sum` |
 | `package_release.sh` | Builds and packages a release. | the build toolchain, `zip` |
-| `check_binaries.py` | The layout of the two engine binaries: the ELF is static with a non-executable stack, the exe is NX compatible, large address aware and imports only `KERNEL32.dll`, no segment or section is both writable and executable. | `python3` |
+| `check_binaries.py` | The layout of the two engine binaries: the ELF is static with a non-executable stack, the exe is NX compatible, large address aware, imports only `KERNEL32.dll` and no function that loads a DLL, no segment or section is both writable and executable. | `python3` |
 | `check_version.sh` | Checks that every place carrying the version number agrees. | `sh` |
 | `lint_scripts.sh` | Syntax, line endings, file modes and ASCII-only content of all scripts and sources. | `python3`, `sh` |
 | `gen_magics.c` | Generates the magic bitboard tables (`src/p2b_bb_data.inc`). | a C compiler |

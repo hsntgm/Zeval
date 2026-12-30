@@ -131,7 +131,7 @@ class Engine:
         return rc, ev
 
 # ---------------------------------------------------------------- 2. every branch, with the mock
-NORIGHT = dict(z=50, l=1, p=1, q=1, t=1, k=1, a=87, n=1300)                 # error code of the scenarios without the right (1: Windows gave none)
+NORIGHT = dict(z=50, l=1, p=1, q=1, t=1, a=87, n=1300)                 # error code of the scenarios without the right (1: Windows gave none)
 TABLES = dict(g=((0, 0, 0), 487), f=((0, 0, 0), 1450), s=((0, 0, 0), 1450), y=((1, 2, 2), 1450), v=((0, 0, 0), 5), m=((0, 0, 0), 193),
               r=((0, 0, 0), 193), u=((1, 1, 1), 0))                         # units moved with 1, 4 and 32 threads, and the error; the rest: 1, 4, 32
 def hash_state(s, mb):
@@ -268,7 +268,7 @@ def main():
     mock = mock_dir()
     if mock:
         exe = os.path.join(mock, "zeval_lpmock.exe"); e = Engine(exe, "z"); e.lines("uci"); e.lines("setoption name Hash value 64"); ref = e.nodes(); e.close()
-        for s in "oezg4lpqtkanfhxsyivmru": scenario(exe, s, ref, s in "oi")
+        for s in "oezg4lpqtanfhxsyivmru": scenario(exe, s, ref, s in "oi")
     else: print("SKIP 2.: no zeval_lpmock.exe + lpmock.dll (Linux: sh tools/build_lpmock.sh)")
     exe = next((os.path.abspath(p) for p in ([args.engine] if args.engine else ["zeval.exe", os.path.join(ROOT, "zeval.exe"), os.path.join(ROOT, "dist", "zeval.exe")]) if os.path.isfile(p)), None)
     if exe: itself(exe)

@@ -12,7 +12,8 @@ Linux ELF (x86-64):
 Windows PE (x64):
   - NX compatible, large address aware, a console program;
   - no section that is both writable and executable;
-  - the only import is KERNEL32.dll.
+  - the only import is KERNEL32.dll, and no function that loads a DLL (LoadLibrary*): the loader of Windows 10 and later starts worker
+    threads for a DLL, which stay for 30 seconds.
 Exit code 0 = every check passed, 1 = a check failed (each one is listed), 2 = usage / a file that is not of the expected kind.
 """
 import struct, sys
@@ -81,7 +82,7 @@ def pe(path):
                 return rp + rva - va
         return None
 
-    dlls = []
+    dlls = []; names = []
     p = off(imp_rva) if imp_rva else None
     while p is not None:
         name_rva, = struct.unpack_from("<I", d, p + 12)
@@ -89,6 +90,16 @@ def pe(path):
             break
         q = off(name_rva)
         dlls.append(d[q:d.index(b"\0", q)].decode("ascii", "replace").upper())
+        ilt, = struct.unpack_from("<I", d, p)
+        t = off(ilt or struct.unpack_from("<I", d, p + 16)[0])
+        while t is not None:
+            v, = struct.unpack_from("<Q", d, t)
+            if v == 0:
+                break
+            if not v >> 63:                                              # by name: hint (2 bytes), name
+                q = off(v & 0x7FFFFFFF) + 2
+                names.append(d[q:d.index(b"\0", q)].decode("ascii", "replace"))
+            t += 8
         p += 20
     check(machine == 0x8664, "%s: x64" % path)
     check(bool(dllchar & 0x100), "%s: NX compatible" % path)
@@ -96,6 +107,8 @@ def pe(path):
     check(subsystem == 3, "%s: console subsystem" % path)
     check(not any(ch & 0x20000000 and ch & 0x80000000 for *_, ch in secs), "%s: no section writable and executable" % path)
     check(dlls == ["KERNEL32.DLL"], "%s: imports only KERNEL32.dll (%s)" % (path, ", ".join(dlls) or "none"))
+    bad = [n for n in names if n.startswith("LoadLibrary")]
+    check(bool(names) and not bad, "%s: %d imported functions, none loads a DLL%s" % (path, len(names), " (%s)" % ", ".join(bad) if bad else ""))
 
 
 def main(argv):

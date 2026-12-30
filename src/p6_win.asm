@@ -7,8 +7,7 @@
 ; The engine talks to the OS through eight Linux system calls.  p1_data.asm redefines the
 ; mnemonic "syscall" as "call os_syscall", so the engine core (movegen, search, eval, UCI) is
 ; the same code as on Linux.  os_syscall emulates the calls on top
-; of kernel32.dll (present on every Windows installation; no C runtime; only the large page code at the end of this file also asks
-; advapi32.dll, at run time, for the right to use large pages):
+; of kernel32.dll (present on every Windows installation; no C runtime, no other DLL):
 ;
 ;      0 read           -> data from the stdin reader thread (ReadFile runs there)
 ;      1 write          -> WriteFile (loops until everything is written)
@@ -43,7 +42,7 @@ extern CreateEventA, CreateThread, SetEvent, WaitForSingleObject, CloseHandle
 extern VirtualAlloc, VirtualFree
 %if TT_HUGE || BSS_HUGE
 extern VirtualQuery, VirtualProtect, FlushInstructionCache
-extern GetLargePageMinimum, GetNumaHighestNodeNumber, GetCurrentProcess, GetLastError, GetModuleHandleA, LoadLibraryExA, GetProcAddress
+extern GetLargePageMinimum, GetNumaHighestNodeNumber, GetCurrentProcess, GetLastError, GetModuleHandleA, GetProcAddress
 %endif
 %if SYZYGY
 extern CreateFileW, GetFileSizeEx, CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, MultiByteToWideChar
@@ -509,8 +508,7 @@ os_syscall:
 section .data
 align 8
 lp_min:     dq 0                    ; GetLargePageMinimum (0 = the processor or Windows has no large pages)
-lp_open:    dq 0                    ; advapi32: OpenProcessToken, LookupPrivilegeValueA, AdjustTokenPrivileges
-lp_look:    dq 0
+lp_open:    dq 0                    ; kernelbase: OpenProcessToken, AdjustTokenPrivileges
 lp_adj:     dq 0
 lp_next:    dq 0                    ; where the search for free addresses goes on
 lp_base:    dq 0                    ; address of the program (image base)
@@ -540,11 +538,9 @@ lp_bss:                             ; the source of lp_lo / lp_sz, read once: th
     dq bssa_ %+ lp_i, bssz_ %+ lp_i
 %assign lp_i lp_i+1
 %endrep
-s_advapi:   db "advapi32.dll",0
+s_kbase:    db "kernelbase.dll",0
 s_opt:      db "OpenProcessToken",0
-s_lpv:      db "LookupPrivilegeValueA",0
 s_atp:      db "AdjustTokenPrivileges",0
-s_slm:      db "SeLockMemoryPrivilege",0
 s_lp1:      db 'info string large pages: right "Lock pages in memory" '
 s_lp1_l     equ $-s_lp1
 s_lph:      db ", Hash "
@@ -588,18 +584,12 @@ lp_alloc:
     lea r8, [rsp+48]
     call [lp_open]
     test eax, eax
-    jnz .look
+    jnz .on
     call lp_gle
     mov ebx, eax
     jmp .r
-.look:
-    xor ecx, ecx
-    mov rdx, s_slm
-    lea r8, [rsp+60]
-    call [lp_look]
-    test eax, eax
-    jz .e
-    mov dword [rsp+56], 1
+.on:mov dword [rsp+56], 1
+    mov qword [rsp+60], 4           ; the LUID of SeLockMemoryPrivilege (SE_LOCK_MEMORY_PRIVILEGE), the same in every Windows
     mov dword [rsp+68], 2           ; SE_PRIVILEGE_ENABLED
     mov rcx, [rsp+48]
     xor edx, edx                    ; DisableAllPrivileges = FALSE
@@ -677,10 +667,8 @@ lp_init:
     test rax, rcx
     jnz .r                          ; not a power of two: not a size this code can align to
     mov [lp_min], rax
-    mov rcx, s_advapi
-    xor edx, edx
-    mov r8d, 0x800                  ; LOAD_LIBRARY_SEARCH_SYSTEM32
-    call LoadLibraryExA
+    mov rcx, s_kbase                ; part of every process.  Nothing is loaded here (advapi32.dll has these functions, too): the loader of
+    call GetModuleHandleA           ; Windows 10 and later starts worker threads for a DLL, which stay for 30 seconds
     test rax, rax
     jz .e
     mov rbx, rax
@@ -688,12 +676,6 @@ lp_init:
     mov rdx, s_opt
     call GetProcAddress
     mov [lp_open], rax
-    test rax, rax
-    jz .e
-    mov rcx, rbx
-    mov rdx, s_lpv
-    call GetProcAddress
-    mov [lp_look], rax
     test rax, rax
     jz .e
     mov rcx, rbx
@@ -1158,7 +1140,8 @@ lp_info:
     jmp .e1
 .no:OBS s_lpno, 2
 .e1:pop rcx
-.er:jecxz .r                        ; no error: nothing
+.er:test ecx, ecx
+    jz .r                           ; no error: nothing
     push rcx
     OBS s_lpe, s_lpe_l
     pop rax

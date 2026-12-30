@@ -11,7 +11,7 @@ OUT=${1:-$ROOT/testbuild}
 mkdir -p "$OUT" || exit 1
 OUT=$(cd "$OUT" && pwd) || exit 1
 NUNITS=${NUNITS:-32}
-MOCKED="GetLargePageMinimum GetCurrentProcess GetLastError LoadLibraryExA GetProcAddress VirtualAlloc VirtualFree VirtualProtect CloseHandle GetModuleHandleA GetNumaHighestNodeNumber"
+MOCKED="GetLargePageMinimum GetCurrentProcess GetLastError GetProcAddress VirtualAlloc VirtualFree VirtualProtect CloseHandle GetModuleHandleA GetNumaHighestNodeNumber"
 T=$(mktemp -d "${TMPDIR:-/tmp}/zeval_lp.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
 fail() { echo "build_lpmock.sh: $1 failed" >&2; exit 1; }
