@@ -28,6 +28,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- `PR_PV`, `CHP_LD`, `SEE_CL` (all off; candidate `X56_PRWIDE` with `PR_MAXD` 12): move loop pruning in PV nodes, a continuation history rule on the
+  reduced depth, and a linear SEE margin for captures. Together +18.8 ± 20.0 Elo in 500 games at 160,000 nodes a move, +5.6 ± 11.1 in 1000 games
+  at 5+0.05 and +13.5 ± 12.4 in 800 games at 10+0.1, no decision yet. The default build is the same. New `tests/t_moveprune.py` (also in `tools/ci_invariants.sh`).
+
 - Speed, same tree: every `tzcnt` of the engine clears a separate destination register first (Haswell and Broadwell wait for its old value), and the
   bit scans of the move pick, of the quiet attack map, of the king shelter and of one evaluation term that used `bsf` use `tzcnt` (cheaper on AMD before Zen 4).
 

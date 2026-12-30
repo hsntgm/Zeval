@@ -33,7 +33,7 @@ NO_LMPSKIP = {"ORDSTAT", "PPVERIFY", "LMPSKIPVERIFY"}        # builds without th
 OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY", "PHVERIFY", "QCVERIFY", "CTVERIFY"}
 VALUES = {  # switches with more than two values; the others are turned over (0 <-> 1)
     "CHKX": (0, 1), "SIMDPICK": (0, 1, 2, 3, 4), "SEE_PQ": (0, 1), "SING": (0, 1), "CORR_X": (0, 1, 2), "CORR_CC": (0, 1, 2), "HWPOPCNT": (0, 1), "CHK_EXT": (1, 2),
-    "NEG_EXT": (1, 2), "ORD_CHK": (8000,), "CAPHIST": (0, 1), "LMR_IMPR": (0, 2), "LMR_MINM": (3,), "QS_SEEM": (0,), "SMP_ASPSTEP": (0,), "EV_OSCALE": (900,),
+    "NEG_EXT": (1, 2), "ORD_CHK": (8000,), "CAPHIST": (0, 1), "LMR_IMPR": (0, 2), "LMR_MINM": (3,), "CHP_LD": (4,), "SEE_CL": (93,), "QS_SEEM": (0,), "SMP_ASPSTEP": (0,), "EV_OSCALE": (900,),
 }
 SKIP = {"WIN", "NUNITS", "DEV8SEARCH"}     # the target, the unit count of the build scripts, and A0_DEV8 of part 3
 TIME_SLOTS = {*range(12, 17), *range(80, 85), 91, 103, 104}   # they act with a clock only

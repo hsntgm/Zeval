@@ -476,7 +476,8 @@ section .text
 ; ----   CAPHIST, CONTHIST, SING and B2_TTH / B2_BEST / B2_PRM too (TT_R50, SEE_PQ, QS_SEEM, QS_TTSP, QS_EVQ, QS_MCP, CHKX, SE_DBL, CYCLE, TT_KEEP, ASP_RD,
 ; ----   QT_HIST and CORR_CC default to 0 there, CORR_TOT to 32): the reference search of tests/golden_depth8_dev8search.json.
 ; ---- Off by default: IIR_CUT, IIR_HIT, IIR_TTD, NMP_VER (acts only at depth >= 14), PROBCUT, SEEKM, QS_EVSEE, LMR_BADCAP, LMR_MINM 3, LMR_IMPR 2,
-; ----   CAP_LMR, CH_LMR, LMP_SF, CHK_EXT, NEG_EXT, SE_NOSP, REP_NULL, PAWN_HIST, CAPT_HIST, ORD_CHK, EVALDIFF_HIST, CH_SHARED, EV_R50, TM_INCD.
+; ----   CAP_LMR, CH_LMR, LMP_SF, CHK_EXT, NEG_EXT, SE_NOSP, PR_PV, CHP_LD, SEE_CL,
+; ----   REP_NULL, PAWN_HIST, CAPT_HIST, ORD_CHK, EVALDIFF_HIST, CH_SHARED, EV_R50, TM_INCD.
 ; ---- Description of the switches:
 ; ----   TTPREFETCH 1  domove / domove_null prefetch the transposition table bucket of the NEW hash key (same address arithmetic as tt_probe)
 ; ----   -DCUTVERIFY (test build): a PV node that gets cutNode = 1, or a cutNode value other than 0 / 1, exits with code 7
@@ -958,6 +959,19 @@ section .text
 %endif
 %ifndef LMR_SHALM
 %define LMR_SHALM 8
+%endif
+; ---- PR_PV 1: the pruning inside the move loop (LMP, futility, CH_PRUNE, CHP_LD, SEE_PC, SEE_PQ) also acts in PV nodes, never at the root.
+%ifndef PR_PV
+%define PR_PV 0
+%endif
+; ---- CHP_LD n > 0: a quiet move that gives no check and is no killer is dropped at lmrDepth < n when the continuation history of the move
+; ----   one ply back and of the one two plies back are both negative for it (CONTHIST 1).  0 = off.
+%ifndef CHP_LD
+%define CHP_LD 0
+%endif
+; ---- SEE_CL n > 0: SEE_PC drops a capture with SEE < -n * depth at every depth, in place of -SEE_CM * depth^2 up to SEE_MAXD.  0 = off.
+%ifndef SEE_CL
+%define SEE_CL 0
 %endif
 %ifndef PR_MAXD
 %define PR_MAXD 6           ; late quiet moves of non-PV nodes: LMP / continuation-history / futility pruning up to this depth

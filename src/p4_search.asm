@@ -3741,6 +3741,56 @@ evq_v:
 %%o:
 %endmacro
 
+; NOPRUNE label: no move loop pruning in this node (a PV node; PR_PV 1: only the root).
+%macro NOPRUNE 1
+%if PR_PV
+    cmp dword [rbp+L_ROOT], 0
+%else
+    cmp dword [rbp+L_PV], 0
+%endif
+    jne %1
+%endmacro
+; CHLOW n, sq, keep: goes on when the quiet move L_MV gets move number n, is no killer, lmrDepth < CHP_LD and both continuation rows
+; (ply - 1, ply - 2) are negative for it, else to keep.  sq 0: before the make (the piece stands on "from"), 1: after it (on "to").
+; [ply] is this node's ply both times.  Clobbers eax, ecx, edx, r8, r9.
+%macro CHLOW 3
+    mov ecx, [rbp+L_DEPTH]
+    mov r9d, [rbp+L_MCNT]
+%if %1
+    inc r9d
+%endif
+    LMRD r9d                        ; ecx = lmrDepth
+    cmp ecx, CHP_LD
+    jge %3
+    mov eax, [rbp+L_IDX]
+    cmp dword [rbp+rax*4+L_SCORES-4], ORD_QBAND
+    jg %3                           ; killer
+    mov eax, [rbp+L_MV]
+%if %2 == 0
+    mov edx, eax
+    and edx, 127
+%endif
+    shr eax, 7
+    and eax, 127                    ; to
+%if %2
+    mov edx, eax
+%endif
+    movzx edx, byte [board+rdx]     ; a quiet move is no promotion: the same piece on both squares
+    movzx edx, word [ch_pofs+rdx*2]
+    mov r8d, eax
+    and r8d, 7
+    add eax, r8d
+    shr eax, 1
+    add edx, eax                    ; entry index
+    mov eax, [ply]
+    mov r8, [chp+rax*8+8]
+    cmp word [r8+rdx*2], 0
+    jge %3
+    mov r8, [chp+rax*8]
+    cmp word [r8+rdx*2], 0
+    jge %3
+%endmacro
+
 search:
     push rbp
     push rbx
@@ -5142,8 +5192,7 @@ search:
 %endif
     mov dword [rbp+L_SEEB], 0
 %if SEE_PC || SEE_PQ
-    cmp dword [rbp+L_PV], 0
-    jne .nosee
+    NOPRUNE .nosee
     cmp dword [rbp+L_INCHK], 0
     jne .nosee
     cmp dword [rbp+L_MCNT], 1
@@ -5171,6 +5220,13 @@ search:
     jne .seeq                   ; quiet move: the margin follows lmrDepth, no depth limit
 %endif
 %endif
+%if SEE_PC && SEE_CL
+    cmp dword [rbp+L_ISQ], 0
+    jne .seecq
+    imul esi, ecx, -SEE_CL      ; threshold = -SEE_CL * depth, no depth limit
+    jmp .seect
+.seecq:
+%endif
     cmp ecx, SEE_MAXD
     jg .nosee
     cmp dword [rbp+L_ISQ], 0
@@ -5186,6 +5242,7 @@ search:
 %else
     imul esi, eax, -SEE_CM      ; threshold = -SEE_CM * depth^2
 %endif
+.seect:
     mov edi, [rbp+L_MV]
     call see_ge
     test eax, eax
@@ -5234,8 +5291,7 @@ search:
     ; the tests below would drop.  Same decisions, same MCNT, same tree.  Gives check / not decided -> the make / unmake path.
     cmp dword [rbp+L_ISQ], 0
     je .nopp
-    cmp dword [rbp+L_PV], 0
-    jne .nopp
+    NOPRUNE .nopp
     cmp dword [rbp+L_INCHK], 0
     jne .nopp
     cmp dword [rbp+L_ROOT], 0
@@ -5254,6 +5310,15 @@ search:
     cmp dword [rbp+L_BEST], -MATEB  ; DECB (SYZYGY 0)
 %endif
     jle .nopp
+%if CONTHIST && CHP_LD
+    CHLOW 1, 0, .ppch
+%if SEEQDEF
+    jmp .ppcl
+%else
+    jmp .ppc
+%endif
+.ppch:
+%endif
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 74, PR_MAXD           ; the same depth limit and count as the pruning after the make
 %if SEEQDEF
@@ -5683,8 +5748,7 @@ search:
     ; ---- pruning of late quiet moves
     cmp dword [rbp+L_ISQ], 0
     je .nopr
-    cmp dword [rbp+L_PV], 0
-    jne .nopr
+    NOPRUNE .nopr
     cmp dword [rbp+L_INCHK], 0
     jne .nopr
     cmp dword [rbp+L_GIVES], 0
@@ -5697,6 +5761,11 @@ search:
     cmp dword [rbp+L_BEST], -MATEB  ; DECB (SYZYGY 0)
 %endif
     jle .nopr
+%if CONTHIST && CHP_LD
+    CHLOW 0, 1, .chlk
+    jmp .prune
+.chlk:
+%endif
     mov ecx, [rbp+L_DEPTH]
     TCMP ecx, 74, PR_MAXD
     jg .nopr

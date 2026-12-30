@@ -142,6 +142,9 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `LMR_BADCAP` | 0 | Reduce bad captures like quiet moves (needs `SEE_BADLAST` 1, which sorts them behind the quiet moves) | Closed | −5.6 ± 19.7 (500, 3+0.03) |
 | `CAP_LMR` | 0 | Reduce late captures with capture history < `CAP_LMRT` | Closed | −1.4 ± 18.0 (500, 3+0.03) |
 | `LMP_SF` | 0 | Late move count 3 + d², halved when not improving | Borderline | +3.5 ± 13.1, 12.6 % fewer nodes; with wider pruning depths +2.1 ± 13.3 |
+| `PR_PV` | 0 | The pruning in the move loop (LMP, futility, `CH_PRUNE`, `CHP_LD`, `SEE_PC`, `SEE_PQ`) also acts in PV nodes, never at the root | Retest | with the other two and `PR_MAXD` 12 (candidate `X56_PRWIDE`): +18.8 ± 20.0 (500 games, 160,000 nodes a move), +5.6 ± 11.1 (1000, 5+0.05), +13.5 ± 12.4 (800, 10+0.1, SPRT [−3, +1] still running) |
+| `CHP_LD` | 0 | n > 0: drop a quiet move (no check, no killer) at lmrDepth < n when its continuation history one ply back and the one two plies back are both negative; needs `CONTHIST` | Retest | see `PR_PV`; 4 alone: +1.7 ± 22.7 (400, 160,000 nodes) |
+| `SEE_CL` | 0 | n > 0: `SEE_PC` drops a capture with SEE < −n · d at every depth, instead of −`SEE_CM` · d² up to `SEE_MAXD` | Retest | see `PR_PV` (93) |
 
 **Extensions**
 
@@ -731,6 +734,7 @@ subtract two readings.
 | Late moves in quiescence (`QS_MCP`) | `MCPVERIFY` + `INCHKVERIFY` (`tests/t_qsmcp.py`, also `--selftest`) | exit codes 31, 4 / 5 |
 | Quiet history by threats (`QT_HIST`): the attack set, its cache, the history index | `QTVERIFY` (`tests/t_qthist.py`, also `--selftest`) | exit codes 32 / 33 / 34 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
+| Move loop pruning (`PR_PV`, `CHP_LD`, `SEE_CL`) | `tests/t_moveprune.py`, also `--selftest` | another node count without `PREPRUNE`; exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | Continuation correction (`CORR_CC`): the rows, the column, the entry, the clear | `CCVERIFY` (`tests/t_ccorr.py`, also `--selftest`) | exit code 36 / 37; a search after `ucinewgame` that differs from a fresh one |
 | Pawn history (`PAWN_HIST`): the bucket, its cache in the scoring, the updates, the clear | `PHVERIFY` (`tests/t_pawnhist.py`, also `--selftest`) | exit code 39 / 40 / 41; a search after `ucinewgame` that differs from a fresh one |
