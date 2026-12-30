@@ -35,6 +35,11 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `ucinewgame` clears the history, capture history and correction tables only of the thread units that searched since the last clear. With one
   thread the tables of the other units stay untouched: about 10 MB less memory. The instruction count (`tests/ir_node.ref`) is recorded again.
 
+- Windows: large pages for the transposition table and the static tables (`TT_HUGE`, `BSS_HUGE`), for an account with the right "Lock pages in
+  memory"; an info line after `uci`, `Hash` and `Threads` says what is on them. Without the right nothing changes and nothing is printed. New
+  console command `lpinfo`; new `tests/t_largepage.py` with `tests/lpmock.asm` and `tools/build_lpmock.sh`. Same tree. `advapi32.dll` is loaded
+  at run time; the import table stays `KERNEL32.dll` only.
+
 - **Search constants retuned by SPSA** (28 values on the tables of E44, one run of 40,000 games at 5+0.05): reverse futility 68 · d − 39 · improving
   (was 82 / 39), `NMP_EDIV` 145 (182), futility 94 + 98 · d (95 / 92), razoring 130 + 250 · d² (127 / 256), `DELTA_M` 246 (180), `LMP_B` 4 (5),
   `SEE_CM` 20 (21), `SEE_QA` 9 (10), LMR table 0.788 + 0.194 · log2 d · log2 m (0.763 / 0.2149), `LMR_HT` 8575 (7490), `LMR_DEEPM` 61 (60),

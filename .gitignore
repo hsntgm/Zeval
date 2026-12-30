@@ -9,6 +9,7 @@ dist.saved.*/
 candidates/*.exe
 candidates/.*.exe.new
 testbuild/*.exe
+testbuild/*.dll
 tactics/bin/
 *.o
 *.obj

@@ -6,9 +6,17 @@ CreateFileMappingW
 CreateFileW
 CreateThread
 ExitProcess
+FlushInstructionCache
 GetConsoleMode
+GetCurrentProcess
 GetFileSizeEx
+GetLargePageMinimum
+GetLastError
+GetModuleHandleA
+GetNumaHighestNodeNumber
+GetProcAddress
 GetStdHandle
+LoadLibraryExA
 MapViewOfFile
 MultiByteToWideChar
 QueryPerformanceCounter
@@ -19,5 +27,7 @@ SwitchToThread
 UnmapViewOfFile
 VirtualAlloc
 VirtualFree
+VirtualProtect
+VirtualQuery
 WaitForSingleObject
 WriteFile

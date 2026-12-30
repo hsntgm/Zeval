@@ -149,6 +149,18 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 | `Syzygy50MoveRule` | true | check | a win or loss that the fifty-move rule turns into a draw counts as a draw |
 | `SyzygyProbeLimit` | 5 | 0 to 5 | most men of a probed position (0 = no probing) |
 
+#### Large Pages (Windows)
+
+Zeval puts its transposition table (`Hash` 2 MB or more) and its other tables on 2 MB pages when its process holds the right "Lock pages in memory" (`SeLockMemoryPrivilege`). No account has it by default:
+
+1. Run `secpol.msc` (not part of Windows Home), open Local Policies > User Rights Assignment > "Lock pages in memory" and add your account.
+2. Sign out and sign in again.
+3. With an administrator account, also start the GUI or the terminal with "Run as administrator".
+
+An info line after `uci`, `Hash` and `Threads` then says what is on large pages. Without the right nothing changes and nothing is printed; the command `lpinfo` answers in both cases.
+
+Large pages need contiguous free memory and are never paged out: after a long uptime Windows may refuse them until a restart (error 1450), and `Hash` must leave enough memory for the system. On Linux nothing has to be set.
+
 #### Supported UCI Commands
 
 - `uci`, `isready`, `ucinewgame`, `setoption name <name> value <value>`
@@ -180,6 +192,7 @@ Type moves like `e2e4` (promotion: `e7e8q`). Other commands:
 - `eval`: the static evaluation; `evalcfg`: the evaluation switches of the build (a bit mask).
 - `verify`: turns on or off a check of the incremental state after every move (exit code 2 on a mismatch).
 - `tbinfo`: the tablebase files found; `tbprobe` / `tbdtz`: the WDL value / the distance to zeroing of the current position; `tbraw`, `tbrawz <wdl>`: the raw table values.
+- `lpinfo` (Windows): whether the right is there, whether the hash table and the tables of how many thread units are on large pages, each with the Windows error code if not (1300: no right; 1450: no contiguous memory; 50: not supported).
 - `quit`: exits.
 
 Typing `uci` switches to UCI mode.
@@ -345,6 +358,18 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 | `Syzygy50MoveRule` | true | onay kutusu | 50 hamle kuralının beraberliğe çevirdiği galibiyet ya da yenilgi beraberlik sayılır |
 | `SyzygyProbeLimit` | 5 | 0 - 5 | sorulan bir pozisyonun en fazla taş sayısı (0 = sorma yok) |
 
+#### Büyük Sayfalar (Windows)
+
+Süreç "Lock pages in memory" (`SeLockMemoryPrivilege`) hakkına sahipse Zeval transposition table'ı (`Hash` 2 MB ve üzeri) ve diğer tablolarını 2 MB'lık sayfalara koyar. Bu hak varsayılan olarak hiçbir hesapta yoktur:
+
+1. `secpol.msc` açın (Windows Home'da yoktur); Yerel İlkeler > Kullanıcı Hakları Ataması altında "Lock pages in memory" ilkesine (Türkçe Windows'ta adı çevrilmiştir) hesabınızı ekleyin.
+2. Oturumu kapatıp yeniden açın.
+3. Yönetici hesabında arayüzü ya da terminali ayrıca "Yönetici olarak çalıştır" ile başlatın.
+
+Bundan sonra `uci`, `Hash` ve `Threads` komutlarının ardından gelen info satırı nelerin büyük sayfada olduğunu yazar. Hak yoksa hiçbir şey değişmez ve hiçbir şey yazılmaz; `lpinfo` komutu iki durumda da yanıt verir.
+
+Büyük sayfa bitişik boş bellek ister ve diske hiç taşınmaz: bilgisayar uzun süre açık kaldıysa Windows yeniden başlatılana kadar reddedebilir (hata 1450) ve `Hash` sisteme yetecek bellek bırakmalıdır. Linux'ta bir ayar gerekmez.
+
 #### Desteklenen UCI Komutları
 
 - `uci`, `isready`, `ucinewgame`, `setoption name <name> value <value>`
@@ -376,6 +401,7 @@ Hamleleri `e2e4` biçiminde yazın (terfi: `e7e8q`). Diğer komutlar:
 - `eval`: statik değerlendirme; `evalcfg`: derlemenin değerlendirme anahtarları (bit maskesi).
 - `verify`: her hamleden sonra artımlı durumun kontrolünü açar ya da kapatır (uyuşmazlıkta çıkış kodu 2).
 - `tbinfo`: bulunan tablebase dosyaları; `tbprobe` / `tbdtz`: mevcut pozisyonun WDL değeri / sıfırlamaya uzaklığı (DTZ); `tbraw`, `tbrawz <wdl>`: ham tablo değerleri.
+- `lpinfo` (Windows): hakkın olup olmadığı, hash'in ve kaç thread biriminin tablolarının büyük sayfada olduğu, yanlarında Windows hata kodu (1300: hak yok; 1450: bitişik boş bellek yok; 50: işlemci desteklemiyor).
 - `quit`: çıkış.
 
 `uci` yazıldığında motor UCI moduna geçer.

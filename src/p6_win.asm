@@ -7,7 +7,8 @@
 ; The engine talks to the OS through eight Linux system calls.  p1_data.asm redefines the
 ; mnemonic "syscall" as "call os_syscall", so the engine core (movegen, search, eval, UCI) is
 ; the same code as on Linux.  os_syscall emulates the calls on top
-; of kernel32.dll (present on every Windows installation; no C runtime, no other DLL):
+; of kernel32.dll (present on every Windows installation; no C runtime; only the large page code at the end of this file also asks
+; advapi32.dll, at run time, for the right to use large pages):
 ;
 ;      0 read           -> data from the stdin reader thread (ReadFile runs there)
 ;      1 write          -> WriteFile (loops until everything is written)
@@ -40,6 +41,10 @@ extern GetStdHandle, ReadFile, WriteFile, ExitProcess, GetConsoleMode
 extern QueryPerformanceCounter, QueryPerformanceFrequency
 extern CreateEventA, CreateThread, SetEvent, WaitForSingleObject, CloseHandle
 extern VirtualAlloc, VirtualFree
+%if TT_HUGE || BSS_HUGE
+extern VirtualQuery, VirtualProtect, FlushInstructionCache
+extern GetLargePageMinimum, GetNumaHighestNodeNumber, GetCurrentProcess, GetLastError, GetModuleHandleA, LoadLibraryExA, GetProcAddress
+%endif
 %if SYZYGY
 extern CreateFileW, GetFileSizeEx, CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, MultiByteToWideChar
 %endif
@@ -74,6 +79,9 @@ section .text
 ; The loader enters with rsp = 8 (mod 16) and a return address on the stack.
 win_entry:
     sub rsp, 56                 ; 32 bytes shadow space + 2 stack args + alignment
+%if TT_HUGE || BSS_HUGE
+    call lp_init                ; large pages; first, because it moves .bss: nothing may have written there yet
+%endif
     mov ecx, -10                ; STD_INPUT_HANDLE
     call GetStdHandle
     mov [w_hin], rax
@@ -471,5 +479,693 @@ os_syscall:
     je .ret
     xor eax, eax
     jmp .ret
+
+%if TT_HUGE || BSS_HUGE
+; ============================================================================================
+; Large pages (TT_HUGE, BSS_HUGE): 2 MB pages for the transposition table and for the static tables.  Speed only, same search tree.
+;
+; Windows gives large pages only through VirtualAlloc with MEM_LARGE_PAGES and only to an account that holds the right "Lock pages in memory"
+; (SeLockMemoryPrivilege); such memory is resident and never paged out.  Without the right, or when no contiguous memory is free, everything
+; stays as it is without large pages.  The right is enabled only while memory is allocated.
+;
+; The transposition table is reached through a pointer (ttbase): lp_tt allocates it.  The static tables (.bss of each unit) are reached with
+; 32-bit absolute addresses in the code.  lp_tables allocates a block below 2 GB for them and then does for .bss what the Windows loader does for
+; a whole image: it walks the relocation table of the program (build: /fixed:no) and adds the distance to every address that points into the
+; .bss of that unit.  A dry run checks every entry before anything is changed.  The old .bss is never touched and takes no memory.
+; When: unit 0 as the first act of the program (lp_init), a helper unit when Threads includes it for the first time (lp_threads), before
+; its thread exists.  Later the tables of a unit are never moved: its thread may run, and its histories live there.  A machine with more than one
+; NUMA node: helper units stay where they are, because normal pages come from the node of the thread that touches them first.
+;
+; Rules for the rest of the source (tests/t_largepage.py checks all three):
+;   - an address made from a .bss label lies inside the .bss of the same unit (or is its end, in .data only)
+;   - nothing writes to the .bss of a helper unit before Threads includes it: the contents are not copied
+;   - LP_BSSZ (p8_tb.asm) stays the last label of .bss
+;
+; -DLPTEST (test build, with tests/lpmock.asm): the old .bss must be zero when it is given up and becomes inaccessible, and a second walk must
+; find no address that points there: a violation stops the engine.
+; ============================================================================================
+%define LP_TOP  0x7FF00000          ; the static tables end below this address (32-bit absolute addresses are sign-extended)
+
+section .data
+align 8
+lp_min:     dq 0                    ; GetLargePageMinimum (0 = the processor or Windows has no large pages)
+lp_open:    dq 0                    ; advapi32: OpenProcessToken, LookupPrivilegeValueA, AdjustTokenPrivileges
+lp_look:    dq 0
+lp_adj:     dq 0
+lp_next:    dq 0                    ; where the search for free addresses goes on
+lp_base:    dq 0                    ; address of the program (image base)
+lp_text:    dq 0                    ; address and size of .text
+lp_textz:   dq 0
+lp_dat:     dq 0                    ; address and size of .data (with .bss)
+lp_datz:    dq 0
+lp_rel:     dq 0                    ; relocation table: first byte, end
+lp_relz:    dq 0
+lp_ok:      dd 0                    ; 1 = the right is there
+lp_nodes:   dd 0                    ; highest NUMA node number
+lp_err:     dd 0                    ; Windows error codes, 0 = none: the right,
+lp_tte:     dd 0                    ;   the transposition table in use,
+lp_bse:     dd 0                    ;   the static tables of a unit that stays on normal pages
+lp_ttl:     dd 0                    ; 1 = the transposition table lies on large pages
+lp_done:    dd 0                    ; bit k = the static tables of unit k lie on large pages
+lp_tried:   dd 0                    ; bit k = the static tables of unit k stay where they are now
+lp_lo:      times NUNITS dd 0       ; first address and size of .bss of each unit, as linked
+lp_sz:      times NUNITS dd 0
+lp_dl:      times NUNITS dd 0       ; distance to the new place
+lp_bss:                             ; the source of lp_lo / lp_sz, read once: the relocation changes these addresses too
+%assign lp_i 0
+%rep NUNITS
+%if lp_i != 0
+    extern bssa_ %+ lp_i, bssz_ %+ lp_i
+%endif
+    dq bssa_ %+ lp_i, bssz_ %+ lp_i
+%assign lp_i lp_i+1
+%endrep
+s_advapi:   db "advapi32.dll",0
+s_opt:      db "OpenProcessToken",0
+s_lpv:      db "LookupPrivilegeValueA",0
+s_atp:      db "AdjustTokenPrivileges",0
+s_slm:      db "SeLockMemoryPrivilege",0
+s_lp1:      db 'info string large pages: right "Lock pages in memory" '
+s_lp1_l     equ $-s_lp1
+s_lph:      db ", Hash "
+s_lph_l     equ $-s_lph
+s_lpm:      db " MB "
+s_lpt:      db ", static tables of units: "
+s_lpt_l     equ $-s_lpt
+s_lpe:      db " (error "
+s_lpe_l     equ $-s_lpe
+s_lpyes:    db "yes"
+s_lpno:     db "no"
+section .text
+
+; lp_gle -> eax = GetLastError, 1 if that is 0.  Entered with rsp = 8 (mod 16) as every Win64 function.
+lp_gle:
+    sub rsp, 40
+    call GetLastError
+    cmp eax, 1
+    adc eax, 0
+    add rsp, 40
+    ret
+
+; lp_alloc(rcx = address or 0, rdx = bytes, a multiple of lp_min) -> rax = zeroed memory on large pages or 0, edx = 0 or the error (1300: the
+; account does not hold the right; 1450: no contiguous memory).  rdx = 0: only asks whether the right is there.  Main thread only, Win64 ABI.
+; The right is enabled around the one VirtualAlloc and then put back as it was.
+; Frame: [0] shadow, [32] / [40] 5th / 6th argument, [48] token, [56] TOKEN_PRIVILEGES (count, LUID, attributes), [72] the state before, [88] its size.
+lp_alloc:
+    push rbx
+    push rsi
+    push rdi
+    push r12
+    push r13
+    sub rsp, 112
+    mov rsi, rcx
+    mov rdi, rdx
+    xor r12d, r12d                  ; r12 = memory
+    xor ebx, ebx                    ; ebx = error
+    call GetCurrentProcess
+    mov rcx, rax
+    mov edx, 0x28                   ; TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
+    lea r8, [rsp+48]
+    call [lp_open]
+    test eax, eax
+    jnz .look
+    call lp_gle
+    mov ebx, eax
+    jmp .r
+.look:
+    xor ecx, ecx
+    mov rdx, s_slm
+    lea r8, [rsp+60]
+    call [lp_look]
+    test eax, eax
+    jz .e
+    mov dword [rsp+56], 1
+    mov dword [rsp+68], 2           ; SE_PRIVILEGE_ENABLED
+    mov rcx, [rsp+48]
+    xor edx, edx                    ; DisableAllPrivileges = FALSE
+    lea r8, [rsp+56]
+    mov r9d, 16
+    lea rax, [rsp+72]
+    mov [rsp+32], rax
+    lea rax, [rsp+88]
+    mov [rsp+40], rax
+    call [lp_adj]
+    test eax, eax
+    jz .e
+    call GetLastError               ; success with ERROR_NOT_ALL_ASSIGNED: nothing was enabled
+    mov ebx, eax
+    test eax, eax
+    jnz .c
+    test rdi, rdi
+    jz .b
+    mov rcx, rsi
+    mov rdx, rdi
+    mov r8d, 0x20003000             ; MEM_LARGE_PAGES | MEM_COMMIT | MEM_RESERVE
+    mov r9d, 4                      ; PAGE_READWRITE
+    call VirtualAlloc
+    mov r12, rax
+    test rax, rax
+    jnz .b
+    call lp_gle
+    mov ebx, eax
+.b: mov rcx, [rsp+48]               ; back (a count of 0: it was enabled already, nothing changes)
+    xor edx, edx
+    lea r8, [rsp+72]
+    xor r9d, r9d
+    mov [rsp+32], r9
+    mov [rsp+40], r9
+    call [lp_adj]
+    jmp .c
+.e: call lp_gle
+    mov ebx, eax
+.c: mov rcx, [rsp+48]
+    call CloseHandle
+.r: mov rax, r12
+    mov edx, ebx
+    add rsp, 112
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+; lp_init: is there a right to large pages?  Then the static tables of unit 0 go to them.  Called before anything has written to .bss.
+; Win64 ABI.
+lp_init:
+    push rbx
+    push rsi
+    push rdi
+    sub rsp, 32
+    or dword [lp_tried], 1
+    xor ecx, ecx
+.b: mov eax, ecx
+    add eax, eax
+    mov edx, [lp_bss+rax*8]
+    mov [lp_lo+rcx*4], edx
+    mov eax, [lp_bss+rax*8+8]
+    sub eax, edx
+    mov [lp_sz+rcx*4], eax
+    inc ecx
+    cmp ecx, NUNITS
+    jb .b
+    mov dword [lp_err], 50          ; ERROR_NOT_SUPPORTED
+    call GetLargePageMinimum
+    test rax, rax
+    jz .r
+    lea rcx, [rax-1]
+    test rax, rcx
+    jnz .r                          ; not a power of two: not a size this code can align to
+    mov [lp_min], rax
+    mov rcx, s_advapi
+    xor edx, edx
+    mov r8d, 0x800                  ; LOAD_LIBRARY_SEARCH_SYSTEM32
+    call LoadLibraryExA
+    test rax, rax
+    jz .e
+    mov rbx, rax
+    mov rcx, rax
+    mov rdx, s_opt
+    call GetProcAddress
+    mov [lp_open], rax
+    test rax, rax
+    jz .e
+    mov rcx, rbx
+    mov rdx, s_lpv
+    call GetProcAddress
+    mov [lp_look], rax
+    test rax, rax
+    jz .e
+    mov rcx, rbx
+    mov rdx, s_atp
+    call GetProcAddress
+    mov [lp_adj], rax
+    test rax, rax
+    jz .e
+    xor ecx, ecx
+    xor edx, edx
+    call lp_alloc
+    mov [lp_err], edx
+    test edx, edx
+    jnz .r
+    mov dword [lp_ok], 1
+%if BSS_HUGE
+    mov rcx, lp_nodes
+    call GetNumaHighestNodeNumber
+    call lp_image
+    mov dword [lp_bse], 193         ; ERROR_BAD_EXE_FORMAT
+    test eax, eax
+    jz .r
+    mov dword [lp_bse], 0
+    and dword [lp_tried], -2
+    xor ecx, ecx
+    mov edx, 1
+    call lp_tables
+%endif
+    jmp .r
+.e: call lp_gle
+    mov [lp_err], eax
+.r: add rsp, 32
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+%if BSS_HUGE
+; lp_image: .text, .data and the relocation table from the headers of the program -> eax = 1 found, 0 something is missing (lp_rel stays 0)
+lp_image:
+    push rbx
+    push rsi
+    push rdi
+    sub rsp, 32
+    xor ecx, ecx
+    call GetModuleHandleA
+    mov rbx, rax
+    mov [lp_base], rax
+    test rax, rax
+    jz .no
+    mov esi, [rbx+0x3C]
+    add rsi, rbx                    ; PE header
+    cmp dword [rsi], 0x4550
+    jne .no
+    cmp word [rsi+24], 0x20B        ; PE32+
+    jne .no
+    test byte [rsi+22], 1           ; IMAGE_FILE_RELOCS_STRIPPED
+    jnz .no
+    mov eax, [rsi+24+56]            ; SizeOfImage: free addresses are looked for behind the image
+    add rax, rbx
+    mov [lp_next], rax
+    movzx ecx, word [rsi+6]         ; number of sections
+    movzx edx, word [rsi+20]
+    lea rdx, [rsi+rdx+24]           ; section table
+.s: test ecx, ecx
+    jz .d
+    mov eax, [rdx+12]
+    add rax, rbx                    ; address
+    mov edi, [rdx+8]                ; VirtualSize
+    mov r8, [rdx]                   ; name
+    mov r9, '.text'
+    cmp r8, r9
+    jne .s1
+    mov [lp_text], rax
+    mov [lp_textz], rdi
+.s1:mov r9, '.data'
+    cmp r8, r9
+    jne .s2
+    mov [lp_dat], rax
+    mov [lp_datz], rdi
+.s2:add rdx, 40
+    dec ecx
+    jmp .s
+.d: cmp qword [lp_text], 0
+    je .no
+    cmp qword [lp_dat], 0
+    je .no
+    mov eax, [rsi+24+112+5*8]       ; data directory 5: base relocation table
+    mov edx, [rsi+24+112+5*8+4]
+    test eax, eax
+    jz .no
+    test edx, edx
+    jz .no
+    add rax, rbx
+    add rdx, rax
+    mov [lp_rel], rax
+    mov [lp_relz], rdx
+    mov eax, 1
+    jmp .r
+.no:xor eax, eax
+.r: add rsp, 32
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+; lp_place(ecx = unit) -> rax = a block for its .bss below LP_TOP, or 0 and edx = the error
+lp_place:
+    push rbx
+    push rsi
+    push rdi
+    sub rsp, 96                     ; [rsp+32]: MEMORY_BASIC_INFORMATION
+    mov edi, [lp_sz+rcx*4]
+    mov rax, [lp_min]
+    dec rax
+    add rdi, rax
+    not rax
+    and rdi, rax                    ; rdi = bytes
+    mov rbx, [lp_next]
+.a: mov rax, [lp_min]               ; rbx = next address, a multiple of the large page size
+    dec rax
+    add rbx, rax
+    not rax
+    and rbx, rax
+    lea rax, [rbx+rdi]
+    mov edx, 487                    ; ERROR_INVALID_ADDRESS: no free place
+    cmp rax, LP_TOP
+    ja .no
+    mov rcx, rbx
+    lea rdx, [rsp+32]
+    mov r8d, 48
+    call VirtualQuery
+    mov edx, 487
+    test rax, rax
+    jz .no
+    mov rsi, [rsp+32]
+    add rsi, [rsp+32+24]            ; rsi = end of the region
+    cmp dword [rsp+32+32], 0x10000  ; MEM_FREE
+    jne .n
+    lea rax, [rbx+rdi]
+    cmp rax, rsi
+    ja .n
+    mov rcx, rbx
+    mov rdx, rdi
+    call lp_alloc
+    test rax, rax
+    jnz .y
+    cmp edx, 487                    ; taken in the meantime, or not for us: the next place
+    jne .no
+    lea rsi, [rbx+1]
+.n: mov rbx, rsi
+    jmp .a
+.y: lea rcx, [rax+rdi]
+    mov [lp_next], rcx
+    jmp .r
+.no:xor eax, eax
+.r: add rsp, 96
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+; lp_walk(ecx = mask of units, edx = 0 dry run / 1 change) -> eax = number of addresses that point into the .bss of these units, -1 = the table has
+; an entry this code does not know, or an address of these units lies outside .text and .data.  No calls; keeps rbx, rbp, rsi, rdi, r12 .. r15.
+lp_walk:
+    push rbx
+    push rbp
+    push rsi
+    push rdi
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r14d, ecx                   ; mask
+    mov r15d, edx
+    xor ebp, ebp                    ; count
+    mov rsi, [lp_rel]
+    mov rdi, [lp_relz]
+    mov r13, [lp_base]
+.b: lea rax, [rsi+8]
+    cmp rax, rdi
+    ja .end                         ; fewer than 8 bytes left: the end
+    mov r12d, [rsi]                 ; address of the page
+    add r12, r13
+    mov ebx, [rsi+4]                ; bytes of the block
+    test ebx, ebx
+    jz .end
+    cmp ebx, 8
+    jb .bad
+    add rbx, rsi
+    cmp rbx, rdi
+    ja .bad
+    add rsi, 8
+.e: cmp rsi, rbx
+    jae .b
+    movzx eax, word [rsi]
+    add rsi, 2
+    mov edx, eax
+    and edx, 0xFFF
+    add rdx, r12                    ; rdx = where the address is stored
+    shr eax, 12
+    jz .e                           ; 0 = padding
+    cmp eax, 3                      ; IMAGE_REL_BASED_HIGHLOW: 32 bits
+    je .w32
+    cmp eax, 10                     ; IMAGE_REL_BASED_DIR64
+    jne .bad
+    mov r8, [rdx]
+    jmp .t
+.w32:
+    mov r8d, [rdx]
+.t: mov r10d, r14d                  ; r8 = the address; which unit does it belong to?
+.u: bsf r9d, r10d
+    jz .e                           ; none of these
+    lea r11d, [r10-1]
+    and r10d, r11d
+    mov r11d, [lp_lo+r9*4]
+    mov rcx, r8
+    sub rcx, r11
+    mov r11d, [lp_sz+r9*4]
+    cmp rcx, r11
+    jae .u
+    inc ebp
+    test r15d, r15d
+    jnz .do
+    mov r8d, 4                      ; dry run: do its 4 or 8 bytes lie inside .text or .data?
+    cmp eax, 3
+    je .w
+    mov r8d, 8
+.w: mov rcx, rdx
+    sub rcx, [lp_text]
+    jb .d
+    add rcx, r8
+    cmp rcx, [lp_textz]
+    jbe .e
+.d: mov rcx, rdx
+    sub rcx, [lp_dat]
+    jb .bad
+    add rcx, r8
+    cmp rcx, [lp_datz]
+    jbe .e
+.bad:
+    mov ebp, -1
+.end:
+    mov eax, ebp
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbp
+    pop rbx
+    ret
+.do:mov ecx, [lp_dl+r9*4]           ; the distance is positive and the sum stays below 2 GB
+    add [rdx], ecx                  ; (a 64-bit entry: its upper half is 0 and stays 0)
+    jmp .e
+
+; lp_tables(ecx = first unit, edx = end): the .bss of these units to large pages, those already tried left out
+lp_tables:
+    push rbx
+    push rsi
+    push rdi
+    push r12
+    push r13
+    sub rsp, 48                     ; [rsp+32]: old protection of .text
+    mov ebx, ecx
+    mov esi, edx
+    xor r12d, r12d                  ; units with a new place
+    xor r13d, r13d                  ; 1 = no more memory: do not ask again for the other units
+    cmp qword [lp_rel], 0
+    je .r
+.p: cmp ebx, esi
+    jae .m
+    bts dword [lp_tried], ebx
+    jc .pn
+    test r13d, r13d
+    jnz .pn
+    mov ecx, ebx
+    call lp_place
+    test rax, rax
+    jz .pf
+%ifdef LPTEST
+    ; test build: the old tables, whose contents are not copied, must be zero
+    mov r8, rax
+    mov edi, [lp_lo+rbx*4]
+    mov ecx, [lp_sz+rbx*4]
+    xor eax, eax
+    repe scasb
+    je .z
+    ud2
+.z: mov rax, r8
+%endif
+    sub eax, [lp_lo+rbx*4]
+    mov [lp_dl+rbx*4], eax
+    bts r12d, ebx
+    jmp .pn
+.pf:mov r13d, 1
+    mov [lp_bse], edx
+.pn:inc ebx
+    jmp .p
+.m: test r12d, r12d
+    jz .r
+    mov ecx, r12d
+    xor edx, edx
+    call lp_walk
+    test eax, eax
+    jg .prot
+    mov dword [lp_bse], 193         ; the relocation table is not as expected
+    jmp .undo
+.prot:
+    mov rcx, [lp_text]
+    mov rdx, [lp_textz]
+    mov r8d, 0x40                   ; PAGE_EXECUTE_READWRITE: this code runs from these pages
+    lea r9, [rsp+32]
+    call VirtualProtect
+    test eax, eax
+    jnz .go
+    call lp_gle
+    mov [lp_bse], eax
+    jmp .undo
+.go:mov ecx, r12d
+    mov edx, 1
+    call lp_walk
+    or [lp_done], r12d
+    mov rcx, [lp_text]
+    mov rdx, [lp_textz]
+    mov r8d, [rsp+32]
+    lea r9, [rsp+36]
+    call VirtualProtect
+    call GetCurrentProcess
+    mov rcx, rax
+    mov rdx, [lp_text]
+    mov r8, [lp_textz]
+    call FlushInstructionCache
+%ifdef LPTEST
+    mov ecx, r12d                   ; test build: no entry of the relocation table points to the old place any more
+    xor edx, edx
+    call lp_walk
+    test eax, eax
+    jz .na
+    ud2
+.na:bsf ebx, r12d                   ; the old place becomes inaccessible (its whole pages), so an address that was missed stops the engine
+    jz .r
+    btr r12d, ebx
+    mov ecx, [lp_lo+rbx*4]
+    mov edx, ecx
+    add edx, [lp_sz+rbx*4]
+    and edx, -4096
+    add ecx, 4095
+    and ecx, -4096
+    sub edx, ecx
+    mov r8d, 1                      ; PAGE_NOACCESS
+    lea r9, [rsp+36]
+    call VirtualProtect
+    jmp .na
+%endif
+    jmp .r
+.undo:                              ; nothing was changed: give the blocks back
+    bsf ebx, r12d
+    jz .r
+    btr r12d, ebx
+    mov ecx, [lp_lo+rbx*4]
+    add ecx, [lp_dl+rbx*4]
+    xor edx, edx
+    mov r8d, 0x8000                 ; MEM_RELEASE
+    call VirtualFree
+    jmp .undo
+.r: add rsp, 48
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+%endif
+
+; lp_threads: after setoption Threads (nthreads is set, no search runs).  Called by the engine: any alignment; keeps rbx, rbp, rsi, rdi, r12 .. r15.
+lp_threads:
+%if BSS_HUGE && NUNITS > 1 && SMP    ; (UNITTEST and NOSMP builds have no Threads)
+    cmp dword [lp_ok], 0
+    je .r
+    cmp dword [lp_nodes], 0
+    jne .r
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    and rsp, -16
+    mov ecx, 1
+    mov edx, [nthreads]
+    cmp edx, NUNITS
+    jbe .n
+    mov edx, NUNITS
+.n: call lp_tables
+    mov rsp, rbp
+    pop rbp
+.r:
+%endif
+    ret
+
+; lp_tt(ebx = MB) -> rax = zeroed memory on large pages for the transposition table, or 0.  Called by the engine: any alignment; clobbers
+; rcx, rdx, r8 .. r11.
+lp_tt:
+    xor eax, eax
+    mov [lp_ttl], eax
+    mov [lp_tte], eax
+    cmp dword [lp_ok], 0
+    je .r
+    mov edx, ebx
+    shl rdx, 20
+    mov rcx, [lp_min]
+    dec rcx
+    test rdx, rcx
+    jnz .r                          ; less than a large page
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    and rsp, -16
+    xor ecx, ecx
+    call lp_alloc
+    mov rsp, rbp
+    pop rbp
+    mov [lp_tte], edx
+    test rax, rax
+    setnz byte [lp_ttl]
+.r: ret
+
+; lp_say: after "uci" and setoption Hash / Threads, only for an account with the right.   lp_info: console command "lpinfo", always.
+lp_say:
+    cmp dword [lp_ok], 0
+    jne lp_info
+    ret
+
+lp_info:
+    OBS s_lp1, s_lp1_l
+    mov eax, [lp_ok]
+    mov ecx, [lp_err]
+    call .ye
+    OBS s_lph, s_lph_l
+    mov eax, [ttmb]
+    call ob_num
+    OBS s_lpm, 4
+    mov eax, [lp_ttl]
+    mov ecx, [lp_tte]
+    call .ye
+    OBS s_lpt, s_lpt_l
+    mov ecx, [lp_done]              ; the number of its bits, on every processor
+    xor eax, eax
+.c: shr ecx, 1
+    adc eax, 0
+    test ecx, ecx
+    jnz .c
+    call ob_num
+    mov ecx, [lp_bse]
+    call .er
+    mov al, 10
+    call ob_ch
+    jmp ob_flush
+.ye:push rcx                        ; yes / no by eax, then the error in ecx
+    test eax, eax
+    jz .no
+    OBS s_lpyes, 3
+    jmp .e1
+.no:OBS s_lpno, 2
+.e1:pop rcx
+.er:jecxz .r                        ; no error: nothing
+    push rcx
+    OBS s_lpe, s_lpe_l
+    pop rax
+    call ob_num
+    mov al, ')'
+    jmp ob_ch
+.r: ret
+%endif
 %endif
 %endif                          ; UNIT == 0

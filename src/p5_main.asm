@@ -128,6 +128,9 @@ s_evprof5:    db " evhash probes "
 c_verify:     db "verify",0
 c_time:       db "time",0
 c_setopt:     db "setoption",0
+%ifdef WINLP
+c_lpinfo:     db "lpinfo",0
+%endif
 c_colon:      db ": "
 %ifdef SEETEST
 c_see:        db "see",0
@@ -213,6 +216,10 @@ tt_alloc:
     pop r14
     pop r12
 .plain:
+%else
+    call lp_tt                      ; Windows: large pages; 0 = not available, the plain VirtualAlloc below
+    test rax, rax
+    jnz .ok
 %endif
 %endif
     mov esi, ebx
@@ -1290,6 +1297,9 @@ do_setoption:
     mov eax, HASHMAX
 .h2:mov edi, eax
     call tt_resize
+%ifdef WINLP
+    call lp_say                     ; with the right to use large pages: does the table lie on them?
+%endif
     jmp .ret
 .clear:
     call clear_tables
@@ -1307,6 +1317,10 @@ do_setoption:
     jbe .t2
     mov eax, SMPMAX
 .t2:mov [nthreads], eax
+%ifdef WINLP
+    call lp_threads                 ; the static tables of the units that search now for the first time: to large pages
+    call lp_say
+%endif
     jmp .ret
 %endif
 .moh:
@@ -1737,6 +1751,9 @@ _start:
     OBS s_uciend, s_uciend_l
 %endif
     call ob_flush
+%ifdef WINLP
+    call lp_say                     ; the default table and the static tables
+%endif
     jmp .loop
 .n1:mov edi, c_isready
     call cmdcmp
@@ -1847,6 +1864,15 @@ _start:
     call ob_flush
     jmp .loop
 .n7p:
+%ifdef WINLP
+    mov edi, c_lpinfo               ; large pages: what is on them, and why not (p6_win.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7l
+    call lp_info
+    jmp .loop
+.n7l:
+%endif
 %if SYZYGY
     mov edi, c_tbinfo               ; the tablebase files found (src/p8_tb.asm)
     call cmdcmp

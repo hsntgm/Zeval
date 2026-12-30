@@ -108,11 +108,16 @@ default abs
 section .text align=16
 section .data align=64
 section .bss  align=64
+%xdefine LP_BSSA bssa_ %+ UNIT      ; first and end address of the static tables of this unit (lp_tables, p6_win.asm)
+%xdefine LP_BSSZ bssz_ %+ UNIT
+global LP_BSSA, LP_BSSZ
+LP_BSSA:
 %endif
-; ---- BSS_HUGE 1 (Linux only, speed only): the static tables (.bss of every unit: histories, evaluation and pawn caches, piece-pair and king-zone
-; ---- values, attack tables) start on a 2 MB boundary and are marked madvise(MADV_HUGEPAGE) at the start of the program, as TT_HUGE does for the
-; ---- transposition table.  Only memory that is touched is backed: the tables of a thread unit that never searches stay untouched
-; ---- (unitran, clear_tables).  The Windows build ignores the switch.  0 = normal pages.
+; ---- BSS_HUGE 1 (speed only): the static tables (.bss of every unit: histories, evaluation and pawn caches, piece-pair and king-zone values,
+; ---- attack tables) lie on large pages.  Linux: they start on a 2 MB boundary and are marked madvise(MADV_HUGEPAGE) at the start of the program,
+; ---- as TT_HUGE does for the transposition table.  Only memory that is touched is backed: the tables of a thread unit that never searches stay
+; ---- untouched (unitran, clear_tables).  Windows: only for an account that holds the right "Lock pages in memory"; the tables are moved to a
+; ---- large page block (lp_tables, p6_win.asm), those of a helper unit when Threads first includes it.  0 = normal pages.
 %ifndef BSS_HUGE
 %define BSS_HUGE 1
 %endif
@@ -1598,11 +1603,17 @@ section .text
 %define MAXGAME  4096
 %define LINEMAX  32768
 %define PENDMAX  131072             ; queue for commands that arrive while a search runs
-; ---- TT_HUGE 1 (Linux only, speed only): the transposition table (2 MB or more) is 2 MB aligned and marked madvise(MADV_HUGEPAGE), so the
-; ---- kernel can back it with transparent huge pages (fewer TLB misses).  Acts when /sys/kernel/mm/transparent_hugepage/enabled is "always" or
-; ---- "madvise".  The Windows build ignores the switch.  0 = the plain mmap.
+; ---- TT_HUGE 1 (speed only): the transposition table on large pages (fewer TLB misses).  Linux: a table of 2 MB or more is 2 MB aligned and
+; ---- marked madvise(MADV_HUGEPAGE), so the kernel can back it with transparent huge pages.  Acts when
+; ---- /sys/kernel/mm/transparent_hugepage/enabled is "always" or "madvise".  Windows: VirtualAlloc with MEM_LARGE_PAGES, for an account that
+; ---- holds the right "Lock pages in memory" (lp_tt, p6_win.asm).  0 = the plain mmap.
 %ifndef TT_HUGE
 %define TT_HUGE 1
+%endif
+%ifdef WIN
+%if TT_HUGE || BSS_HUGE
+%define WINLP                      ; the large page code of p6_win.asm is there
+%endif
 %endif
 %define HASHDEF  32                 ; default transposition table size, MB
 %define MOVEOH   12                 ; default 'Move Overhead', ms

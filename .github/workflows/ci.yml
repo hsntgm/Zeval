@@ -82,6 +82,7 @@ jobs:
           python tests/t_stress.py 1 200 40 ./zeval
           python tests/t_ttage.py ./zeval
           python tests/t_hugepage.py ./zeval
+          python tests/t_largepage.py
           python tests/t_timecontrol.py
           python tests/t_tmclock.py ./zeval --games 3 --plies 30 --base 3000 --inc 30
           python tests/t_tactics.py
@@ -160,12 +161,14 @@ jobs:
       - name: Build testbuild/*.exe
         run: |
           sh tools/build_testbuilds.sh
-          sha256sum testbuild/*.exe
+          sha256sum testbuild/*.exe testbuild/*.dll
 
       - uses: actions/upload-artifact@v6
         with:
           name: testbuilds-${{ github.sha }}
-          path: testbuild/*.exe
+          path: |
+            testbuild/*.exe
+            testbuild/*.dll
           retention-days: 14
 
   invariants:
@@ -247,6 +250,32 @@ jobs:
       - name: verify_smp.bat (Lazy SMP with 1 to 32 threads, helper = main thread)
         shell: cmd
         run: call verify_smp.bat
+
+      - name: Large pages (every branch with lpmock.dll; the engine itself without the right)
+        shell: cmd
+        run: python tests\t_largepage.py
+
+      - name: Large pages, real ones (a new account that holds the right "Lock pages in memory")
+        # reports only: the runner may have no contiguous memory left
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pw = ConvertTo-SecureString ("Zv1-" + [guid]::NewGuid()) -AsPlainText -Force
+          $user = New-LocalUser -Name zevallp -Password $pw
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member $user
+          $inf = "[Unicode]", "Unicode=yes", "[Version]", 'signature="$CHICAGO$"', "Revision=1", "[Privilege Rights]", "SeLockMemoryPrivilege = *$($user.SID.Value)"
+          $out = New-Item -ItemType Directory "$env:PUBLIC\zevallp"
+          $inf | Set-Content "$out\lp.inf" -Encoding Unicode
+          secedit /configure /db "$out\lp.sdb" /cfg "$out\lp.inf" /areas USER_RIGHTS
+          Copy-Item -Recurse tests, zeval.exe $out
+          icacls $out /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q
+          $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\zevallp", $pw)
+          $p = Start-Process (Get-Command python).Source "tests\t_largepage.py zeval.exe --require-large" -Credential $cred -LoadUserProfile -WorkingDirectory $out -PassThru -RedirectStandardOutput "$out\o.txt" -RedirectStandardError "$out\e.txt"
+          $null = $p.Handle
+          $p.WaitForExit()
+          Get-Content "$out\o.txt", "$out\e.txt"
+          exit $p.ExitCode
 
       - name: UCI, pondering, memory safety, stress
         shell: cmd

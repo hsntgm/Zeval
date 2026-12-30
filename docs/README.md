@@ -227,8 +227,8 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `INCHKHINT` | 1 | The parent passes the in-check state to the child (0 needs `CHKX` 0) |
 | `PAIRS_LAZY` | 1 (0 without `EV_PAIRS`) | With `EV_PAIRS`: a plain move or capture leaves its pair sum out of `mgsc` / `egsc` until `eval`, the next `domove` or `domove_null` needs it (`pair_flush`); castling, en passant and promotions update at once. Same tree, −9 % instructions per node |
 | `TTPREFETCH` | 1 | Prefetch of the TT bucket after a move |
-| `TT_HUGE` | 1 | Transparent huge pages for the TT (Linux) |
-| `BSS_HUGE` | 1 | Transparent huge pages for the static tables: histories, evaluation and pawn caches, value and attack tables (Linux; `madvise` or `always` in `/sys/kernel/mm/transparent_hugepage/enabled`). Same tree; `tests/t_hugepage.py` |
+| `TT_HUGE` | 1 | Large pages for the TT. Linux: transparent huge pages. Windows: `MEM_LARGE_PAGES`, for an account with the right "Lock pages in memory" (`lp_tt`, `src/p6_win.asm`) |
+| `BSS_HUGE` | 1 | Transparent huge pages for the static tables: histories, evaluation and pawn caches, value and attack tables. Linux: `madvise` or `always` in `/sys/kernel/mm/transparent_hugepage/enabled`. Windows: the right "Lock pages in memory"; the tables are moved to a large page block at run time with the relocation table of the exe (`src/p6_win.asm`), 12 MB for one thread and 4 MB for each further one (these not on a machine with several NUMA nodes). Same tree; `tests/t_hugepage.py`, `tests/t_largepage.py` |
 | `DEV8SEARCH` | off | Reference search: turns the accepted search switches, continuation history, capture history and singular extension off (candidate `A0_DEV8`) |
 
 ### 1.3 Search constants
@@ -693,6 +693,7 @@ difference. Most of these are Linux builds.
 | `TTFUZZ` | TT probes return random moves | `tests/t_ttfuzz.py`, `t_ttfirst.py`, `t_staged.py` |
 | `STGFUZZ` | The killers of stage 3 (`STAGED`) are random moves | `tests/t_staged.py` |
 | `TUNE` | Constants read from the options `T0` .. `T104` (sections 1.3, 2.4) | `tools/spsa.py` |
+| `LPTEST` | Windows: the old static tables must be zero when they are given up and become inaccessible; built with `tests/lpmock.asm` in place of the Windows calls (`tools/build_lpmock.sh`) | `tests/t_largepage.py` |
 | `NOSMP` | Single-thread engine on either OS | manual |
 | `WIN` | Windows target (set by the build scripts) | `build/` |
 
@@ -748,6 +749,7 @@ subtract two readings.
 | Transposition table layout, store or probe | `TTPLAIN` / `TTRACE` (`tests/t_ttrace.py`), `TTFUZZ` (`tests/t_ttfuzz.py`) | torn entries, or an illegal TT move played or sent as ponder |
 | A new per-thread variable, the thread units or Lazy SMP | `UNITTEST`, `NOTT` (`tests/t_units.py`, `t_units_conc.py`), `SMPTEST` (`tests/t_smp_equiv.py`), `tests/t_smp_audit.py` | a unit that searches differently from unit 0, a helper that writes shared state |
 | Best-move vote | `VOTETEST` (`tests/t_smp_vote.py`) | the engine's choice against the written rules |
+| A `.bss` variable of any unit, the Windows platform layer or the link options of the exe | `LPTEST` (`tests/t_largepage.py`) | an address outside the `.bss` of its unit; a write to the tables of a helper unit before `Threads` includes it; a label behind `LP_BSSZ`; an address that is not in the relocation table |
 | Shared continuation history | `CHSHTEST` (`tests/t_chshared.py`) | which tables the helpers fill |
 | Time allocation formula | `TMCDBG` (`tests/t_tmcurve.py`) | soft and hard limit against the model |
 | Node share of the best move (`TM_EFFORT` 2) | `TMCDBG` (`tests/t_tmeffort.py`) | nodes that belong to no root move; a factor that is not the one of the formula |

@@ -6,6 +6,7 @@ The test scripts are in [`tests/`](../tests/README.md) and the evaluation tuner 
 | Tool | Purpose | Needs |
 |---|---|---|
 | `build_testbuilds.sh` / `.bat` | Builds the Windows test builds used by `verify_smp.bat` and `verify_units.bat`. | the build toolchain |
+| `build_lpmock.sh` | Builds `zeval_lpmock.exe` and `lpmock.dll`, the test pair of `tests/t_largepage.py`. | `nasm`, `lld-link`, `llvm-dlltool` |
 | `build_candidates.sh` | Rebuilds the candidate builds listed in `candidates/FLAGS.txt`. | the build toolchain |
 | `ci_invariants.sh` | The checks that build their own instrumented engines: the second CI job, and a local run before a push. | `nasm`, `ld`, `python-chess`, `numpy` |
 | `ir_node.sh` | Instructions per node of a depth-8 search of three positions (callgrind), against the reference `tests/ir_node.ref`: the same number on every machine, so a change that makes the search slower or the code bigger shows without a timing. A warning by default (`IR_STRICT=1`: exit code 1); `--record` writes the reference again after a change of the default. | `valgrind` |
@@ -45,6 +46,8 @@ Builds four instrumented Windows engines into `testbuild/`:
 | `zeval_ut_nott.exe` | `-DUNITTEST -DNOTT` | `verify_units.bat` |
 | `zeval_ut_plain.exe` | `-DUNITTEST -DTTPLAIN` | `verify_units.bat` (comparison only) |
 
+`build_testbuilds.sh` also runs `build_lpmock.sh testbuild` (`zeval_lpmock.exe`, `lpmock.dll`; the `.bat` does not).
+
 These are test builds, not the release engine. An existing `dist/` is moved aside and put back at the end, also after an
 error or Ctrl+C.
 
@@ -79,7 +82,7 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 | `build-and-test` | Both executables and the layout of their binaries (`tools/check_binaries.py`); the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
 | `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`, `flags`; `tuner` in full runs): every check that builds its own instrumented engine, every documented build flag and candidate (`tests/t_flags.py`), all golden references and the same-tree checks of the speed-only switches |
-| `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_ponder.py`, `t_memsafety.py`, `t_stress.py` |
+| `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_ponder.py`, `t_memsafety.py`, `t_stress.py`, `t_largepage.py` (also with real large pages, in an account that gets the right) |
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 
 A full run (the release workflow, the weekly run, or a manual run with `full`) adds the long variants of `ci_invariants.sh`, the
