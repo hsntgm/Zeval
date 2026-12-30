@@ -78,7 +78,7 @@ def selftest(seed):
             print(f"selftest ({name}): caught = {bool(bad)}")
             allok = allok and bool(bad)
         e = os.path.join(tmp, "null")
-        build(VER + ["-DCYCLE=0"], e, (r"%if CYCLE \|\| QS_MCP\n", "%if CYCLE\n", "p2_core.asm"))
+        build(VER + ["-DCYCLE=0"], e, (r"%if CYCLE \|\| QS_MCP \|\| REP_NULL\n", "%if CYCLE || REP_NULL\n", "p2_core.asm"))
         done, bad, _ = V.search(e, fens, 60000)
         print(f"selftest (CYCLE 0, an old move left in the record of a null move): caught = {bool(bad)}")
         allok = allok and bool(bad)

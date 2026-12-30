@@ -79,9 +79,9 @@ match arguments gets them from the environment variable `SPRT_EXTRA`, which `spr
 
 | Job | What runs |
 |---|---|
-| `build-and-test` | Both executables and the layout of their binaries (`tools/check_binaries.py`); the golden search, perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
+| `build-and-test` | Both executables and the layout of their binaries (`tools/check_binaries.py`); the golden search, instructions per node (`ir_node.sh`, limit 1 %), the generated tables (`gen_kpk.py`, `gen_magics.c`), the marks of `check_decb.py`; perft, UCI, robustness, info lines, memory safety, stress, time controls, a real clock, tactics; the evaluation checks (`t_eval.py`, `t_mirror.py`, `t_div.py`, `tuner/check_eval.py`); Lazy SMP and the helper-code audit; tactics wiring, SPRT arithmetic, script lint |
 | `test-builds` | The Windows test builds of `tools/build_testbuilds.sh` |
-| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`, `flags`; `tuner` in full runs): every check that builds its own instrumented engine, every documented build flag and candidate (`tests/t_flags.py`), all golden references and the same-tree checks of the speed-only switches |
+| `invariants` | `tools/ci_invariants.sh`, as parallel jobs (`--part smp`, `search`, `eval`, `flags`, `selftest`; `tuner` in full runs): every check that builds its own instrumented engine, the self-tests of these checks (broken engines they must catch), every documented build flag and candidate (`tests/t_flags.py`), all golden references and the same-tree checks of the speed-only switches |
 | `windows` | The Linux-built `zeval.exe` and test builds on a Windows runner: `verify.bat`, `verify_units.bat`, `verify_smp.bat`, `t_uci.py`, `t_ponder.py`, `t_memsafety.py`, `t_stress.py`, `t_largepage.py` (also with real large pages, in an account that gets the right) |
 | `tables` | Full runs only: `tools/ci_tables.sh` with the tables of `tools/get_syzygy.sh` (kept in the Actions cache) |
 
@@ -89,7 +89,7 @@ A full run (the release workflow, the weekly run, or a manual run with `full`) a
 tests of the tuner, the `tables` job and the tablebase checks of the Windows job. The same checks run by hand:
 
 ```sh
-sh tools/ci_invariants.sh [--full] [--part P]       # about 45 minutes on two cores for all parts
+sh tools/ci_invariants.sh [--full] [--part P]       # about 75 minutes on two cores for all parts
 sh tools/get_syzygy.sh /path/to/syzygy              # 939 MB, once; kept files are only checked
 sh tools/ci_tables.sh /path/to/syzygy [--full]
 ```

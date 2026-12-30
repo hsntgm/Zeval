@@ -71,6 +71,18 @@ jobs:
       - name: Golden search (fixed depth, recorded reference)
         run: python tests/t_golden.py ./zeval
 
+      - name: Instructions per node (callgrind, recorded reference)
+        run: |
+          sudo apt-get install -y valgrind
+          IR_STRICT=1 IR_TOL=1 sh tools/ir_node.sh ./zeval
+
+      - name: Generated tables, marked score comparisons
+        run: |
+          python tools/check_decb.py
+          python tools/gen_kpk.py --check
+          cc -O2 -o "$RUNNER_TEMP/gen_magics" tools/gen_magics.c
+          "$RUNNER_TEMP/gen_magics" | cmp - src/p2b_bb_data.inc
+
       - name: Move generation, UCI, robustness, time controls
         run: |
           python tests/t_perft.py
@@ -176,7 +188,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.full || github.event_name == 'schedule') && '["smp","search","eval","flags","tuner"]' || '["smp","search","eval","flags"]') }}
+        part: ${{ fromJSON((inputs.full || github.event_name == 'schedule') && '["smp","search","eval","flags","selftest","tuner"]' || '["smp","search","eval","flags","selftest"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

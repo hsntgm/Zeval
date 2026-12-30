@@ -39,6 +39,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - `ucinewgame` clears the history, capture history and correction tables only of the thread units that searched since the last clear. With one
   thread the tables of the other units stay untouched: about 10 MB less memory. The instruction count (`tests/ir_node.ref`) is recorded again.
 
+- CI: instructions per node, the generated tables, the marks of `check_decb.py` and the self-tests of the checks (`ci_invariants.sh --part
+  selftest`) run on every push. Four self-tests whose text patches no longer fitted the source are repaired.
+
 - Windows: large pages for the transposition table and the static tables (`TT_HUGE`, `BSS_HUGE`), for an account with the right "Lock pages in
   memory"; an info line after `uci`, `Hash` and `Threads` says what is on them. Without the right nothing changes and nothing is printed. New
   console command `lpinfo`; new `tests/t_largepage.py` with `tests/lpmock.asm` and `tools/build_lpmock.sh`. Same tree.

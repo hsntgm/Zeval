@@ -102,7 +102,7 @@ SELF = [   # (name, flags, (file, regex, replacement)); a flag list with -DCH_SH
     ("chpm left at 0",                               VER3, ("p4_search.asm", r"    mov qword \[chp-8\], chdummy      ; CORR_CC: ply -3 \(chpm\)\n", "")),
     ("cctab not cleared by ucinewgame",              ["-DCORR_CC=3"], ("p5_main.asm", r"(    lea rdi, \[rax \+ \(cctab - tlb_0\)\]\n    mov ecx, )\(768\*768\*2\)/8",
                                                             r"\g<1>1")),
-    ("a CH_SHARED helper not marked for the clear",  VER3 + ["-DCH_SHARED=1"], ("p7_units.asm", r"%if CONTHIST && \(CH_SHARED == 0 \|\| CORR_CC\)",
+    ("a CH_SHARED helper not marked for the clear",  VER3 + ["-DCH_SHARED=1"], ("p7_units.asm", r"%if CONTHIST && \(CH_SHARED == 0 \|\| CORR_CC \|\| PAWN_HIST\)",
                                                             "%if CONTHIST && CH_SHARED == 0", 2)),     # both smp_start variants
 ]
 

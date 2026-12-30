@@ -50,8 +50,7 @@ STATIC = [   # (name, flags, patch, text the error must contain)
 
 SELF = [   # (name, (file, regex, replacement)): broken scores that BANDVERIFY must catch
     ("a queen promotion off its score",          ("p4_search.asm", r"    mov dword \[r9\+rbx\*4\], ORD_QPROMO\n", "    mov dword [r9+rbx*4], ORD_QPROMO + 1\n")),
-    ("a quiet score with a doubled history",     ("p4_search.asm", r"(    movsx eax, word \[histtab\+rax\*2\]\n%if CONTHIST\n    add eax, eax)",
-                                                  r"\1\n    add eax, eax")),
+    ("a quiet score with a doubled history",     ("p4_search.asm", r"(%if ORD_FIX\n    add eax, eax [^\n]*\n)", r"\1    add eax, eax\n")),
     ("the killers swapped",                      ("p4_search.asm", r"    mov dword \[r9\+rbx\*4\], ORD_KILL2\n", "    mov dword [r9+rbx*4], ORD_KILL1\n")),
     ("good captures without their base",         ("p4_search.asm", r"    add esi, ORD_GOOD\n", "    add esi, ORD_KILL1\n")),
 ]

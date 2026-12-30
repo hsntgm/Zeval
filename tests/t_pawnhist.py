@@ -31,7 +31,7 @@ SELF = [   # (name, flags, (file, regex, replacement[, n])); a flag list with -D
     ("phtab not cleared by ucinewgame",            ["-DPAWN_HIST=1"], ("p5_main.asm", r"(    lea rdi, \[rax \+ \(phtab - tlb_0\)\]\n    mov ecx, )"
                                                           r"\(\(1 << PH_BITS\) \* 768 \* 2\) / 8", r"\g<1>1")),
     ("a CH_SHARED helper not marked for the clear", VER + ["-DCH_SHARED=1"], ("p7_units.asm", r"\(CH_SHARED == 0 \|\| CORR_CC \|\| PAWN_HIST\)",
-                                                          "(CH_SHARED == 0 || CORR_CC)", 2)),
+                                                          "(CH_SHARED == 0)", 2)),
 ]
 
 def selftest(seed):

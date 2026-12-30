@@ -3,23 +3,24 @@
 # .github/workflows/ci.yml, and a local run before a push.  Every script builds in a temporary folder; the release binaries and dist/
 # are not touched.  The first failure stops the run (exit code 1); a missing tool gives exit code 2.
 #
-# usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]
-#   default  the quick variants of the long scripts (about 45 minutes on two cores)
+# usage:  sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|selftest|tuner]
+#   default  the quick variants of the long scripts (about 75 minutes on two cores)
 #   --full   their full variants, and the tests of the tuner (needs scipy; the release workflow)
 #   --part   one share of the checks (CI runs the parts as parallel jobs): smp = Lazy SMP, thread units and the table;
 #            search = search and move generation invariants, all golden references; eval = the evaluation; flags = every
-#            documented build flag and candidate; tuner = the tests of the tuner (with --full only).  Default: all.
+#            documented build flag and candidate; selftest = the tests of the tests: each script with --selftest builds broken
+#            engines, which it must catch; tuner = the tests of the tuner (with --full only).  Default: all.
 # Logs: one file per check in $CI_LOGS (default: a temporary folder, printed at the end).
 FULL=0; PART=all
 while [ $# -gt 0 ]; do
   case "$1" in
     --full) FULL=1 ;;
     --part) shift; PART=$1 ;;
-    *) echo "usage: sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|tuner]" >&2; exit 2 ;;
+    *) echo "usage: sh tools/ci_invariants.sh [--full] [--part all|smp|search|eval|flags|selftest|tuner]" >&2; exit 2 ;;
   esac
   shift
 done
-case "$PART" in all|smp|search|eval|flags|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
+case "$PART" in all|smp|search|eval|flags|selftest|tuner) ;; *) echo "ci_invariants.sh: unknown part '$PART'" >&2; exit 2 ;; esac
 [ "$PART" = tuner ] && [ $FULL = 0 ] && { echo "ci_invariants.sh: --part tuner runs only with --full (the tests of the tuner); without it nothing would be checked" >&2; exit 2; }
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
@@ -127,6 +128,13 @@ if want eval; then  # the evaluation
 fi
 if want flags; then  # every documented build flag, switch default and candidate
   run flags      python3 tests/t_flags.py
+fi
+if want selftest; then  # the tests of the tests: a source change can leave the text patches of a self-test behind
+  for f in tests/t_*.py; do
+    grep -q -e '--selftest' "$f" && [ "$f" != tests/t_eval.py ] || continue        # (t_eval.py: part eval, it needs an engine)
+    b=$(basename "$f" .py)
+    run "st_${b#t_}" python3 "$f" --selftest
+  done
 fi
 if [ $FULL = 1 ] && want tuner; then  # the tuning pipeline
   [ -x "$B/zeval_one" ] || run b_one sh tests/build1.sh "$B/zeval_one"
