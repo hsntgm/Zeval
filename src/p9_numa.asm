@@ -3,9 +3,11 @@
 ; NUMA (NUMA 1, Lazy SMP builds): placement of the search threads and of their memory on a machine with several NUMA nodes.
 ; No effect on the search.  Option NumaPolicy: auto (default) / system / none.
 ;
-; Active only when the machine offers 2 or more nodes with processors this process may use, Threads is 2 or more and
+; Active only when there are 2 or more nodes with processors this process may use, Threads is 2 or more and
 ;   auto:   Threads > half of the largest node, or Threads >= 4 * the number of nodes larger than 60 % of the largest one;
 ;   system: always.
+; "Node" means an entry of the list.  Linux: a NUMA node.  Windows: a pair of node and processor group, so a node of more than 64
+; logical processors is two entries, and a process that is in both groups is bound there (the table is not placed: one node).
 ; Otherwise nothing is bound or placed, and with Threads 1 or NumaPolicy none the topology is not even read.
 ;
 ; Active:
@@ -104,7 +106,7 @@ numa_mems:  resq 16                 ; nodes this process may take memory from (m
 numa_one:   resq 16
 numa_page:  resq 1
 numa_status: resd 1
-numa_allowed: resb NUMA_SET         ; the affinity at start-up
+numa_allowed: resb NUMA_SET         ; the affinity before the first bind (numa_detect)
 numa_tmp:   resb NUMA_SET
 numa_online: resb NUMA_SET
 numa_mask:  resb NUMA_MAXN * NUMA_SET
@@ -117,7 +119,7 @@ numa_ga:    resb 16 * NUMA_MAXN     ; GROUP_AFFINITY of the node: mask (8), grou
 numa_ga2:   resb 16 * NUMA_MAXN
 numa_os2:   resd NUMA_MAXN
 numa_cnt2:  resd NUMA_MAXN
-numa_prev:  resb 16                 ; the affinity of the main thread at start-up (without CPU sets every unbound thread gets it)
+numa_prev:  resb 16                 ; main thread's affinity before the first bind (without CPU sets every unbound thread gets it)
 numa_pm:    resq 1
 numa_sm:    resq 1
 numa_pn:    resd 1                  ; PROCESSOR_NUMBER
@@ -378,7 +380,7 @@ numa_dup:
 .no:xor eax, eax
     ret
 
-; numa_say: the state line, only on a machine with 2 or more nodes.  numa_info (console command "numainfo"): always.
+; numa_say: the state line, only with 2 or more entries in the list.  numa_info (console command "numainfo"): always.
 numa_say:
     cmp dword [numa_known], 0
     je .r
@@ -1101,7 +1103,7 @@ numa_detect:
 .r0:ret
 
 ; numa_bind(edi = unit of the calling thread): applies the current state to this thread.  CPU sets where Windows has them (taken back
-; without a trace), else the group affinity (unbound: the one of the main thread at start-up).  Keeps rbx, rbp, rsi, rdi, r12 .. r15.
+; without a trace), else the group affinity (unbound: the one of the main thread before the first bind).  Keeps rbx, rbp, rsi, rdi, r12 .. r15.
 numa_bind:
     cmp dword [numa_gen], 0
     je .r                           ; nothing was ever bound

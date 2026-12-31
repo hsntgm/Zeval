@@ -2,7 +2,8 @@
 """NUMA placement (NUMA, src/p9_numa.asm): option NumaPolicy, console command numainfo, thread binding and hash placement.
 
   1. The engine on this machine: NumaPolicy and numainfo answer; with Threads 1 or NumaPolicy none every thread keeps the affinity of the
-     process; on a one-node machine nothing is bound with any setting.
+     process; on a one-node machine nothing is bound with any setting (not checked for a Windows engine with more than 64 logical
+     processors: a node of two processor groups is bound).
   2. Linux, made-up topology (needs nasm and ld, at least 2 processors): a test build (-DNUMAROOT) sees this machine's processors as two
      nodes.  The affinity of every thread is read from /proc: split over the two sets, restored by Threads 1 and NumaPolicy none, kept
      through Hash / Threads / ucinewgame changes; a restricted process stays inside its affinity; lists with holes, ranges beyond the limit
@@ -107,13 +108,15 @@ def real():
               "setoption name numapolicy value NONE", "setoption name NumaPolicy value nonsense", "setoption name NumaPolicy",
               "setoption name NumaPolicy value auto", "setoption name Threads value 1"):
         said += e.cmd(c)
-    if n >= 2: print("     (a machine with %d nodes: the one-node checks do not apply)" % n)
+    wide = not linux and (os.cpu_count() or 0) > 64    # processor groups: a single node may be bound
+    one = n < 2 and not wide
+    if not one: print("     (%d nodes, %s logical processors: the one-node checks do not apply)" % (n, os.cpu_count()))
     else: check(not said, "1. one node: no NUMA line after setoption (%d)" % len(said))
     e.cmd("setoption name NumaPolicy value system"); e.cmd("setoption name Threads value 4")
     ok = e.go()
     d = e.info()
-    check(ok and d["policy"] == "system" and (n >= 2 or (d["bound"] is None and d["hash"] == 0)), "1. system, 4 threads: search and state %s" % d)
-    if linux and n < 2: check(set(e.affinity()) == {own}, "1. one node: every thread keeps the affinity of the process")
+    check(ok and d["policy"] == "system" and (not one or (d["bound"] is None and d["hash"] == 0)), "1. system, 4 threads: search and state %s" % d)
+    if linux and one: check(set(e.affinity()) == {own}, "1. one node: every thread keeps the affinity of the process")
     for c, label in (("setoption name Threads value 1", "Threads 1"), ("setoption name NumaPolicy value none", "policy none")):
         e.cmd(c); ok = e.go(); d = e.info()
         check(ok and d["bound"] is None and d["hash"] == 0, "1. %s: nothing bound" % label)

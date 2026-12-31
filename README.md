@@ -152,27 +152,20 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 
 #### Large Pages (Windows)
 
-Zeval puts its transposition table (`Hash` 2 MB or more) and its other tables on 2 MB pages when its process holds the right "Lock pages in memory" (`SeLockMemoryPrivilege`). No account has it by default:
+With the right "Lock pages in memory" Zeval puts the hash table and its other tables on 2 MB pages. No account has it by default:
 
-1. Run `secpol.msc` (not part of Windows Home), open Local Policies > User Rights Assignment > "Lock pages in memory" and add your account.
-2. Sign out and sign in again.
-3. With an administrator account, also start the GUI or the terminal with "Run as administrator".
+1. `secpol.msc` (not in Windows Home) > Local Policies > User Rights Assignment > "Lock pages in memory": add your account.
+2. Sign out and in again. With an administrator account, also start the GUI or terminal with "Run as administrator".
 
-An info line after `uci`, `Hash` and `Threads` then says what is on large pages. Without the right nothing changes and nothing is printed; the command `lpinfo` answers in both cases.
-
-Large pages need contiguous free memory and are never paged out: after a long uptime Windows may refuse them until a restart (error 1450), and `Hash` must leave enough memory for the system. On Linux nothing has to be set.
+`lpinfo` shows what is on large pages. They are never paged out, so leave the system enough memory beside `Hash`; if Windows refuses them (error 1450), a restart usually helps. Linux needs no setting unless transparent huge pages are switched off.
 
 #### NUMA
 
-On a machine with several NUMA nodes (two or more sockets, some workstation and server processors) Zeval can bind each search thread to a node and spread the hash table over the nodes in use. The search itself does not change. `NumaPolicy`:
+On a machine with several NUMA nodes Zeval binds its search threads to nodes and spreads the hash table over them; the search does not change. `NumaPolicy`: `auto` (default: when `Threads` is more than half of the processors of the largest node or at least 4 per node), `system` (from 2 threads), `none` (never). With one thread or one node nothing is done, apart from large Windows machines (see the [reference](docs/README.md)).
 
-- `auto` (default): when `Threads` is more than half of the processors of the largest node, or at least 4 per node (nodes smaller than 60 % of the largest one not counted).
-- `system`: whenever `Threads` is 2 or more.
-- `none`: never; the operating system places everything.
-
-With one thread or one node nothing is done. An info line after `setoption` on such a machine says what was done; the console command `numainfo` says it on any machine. A change of the nodes in use empties the hash table, so set `Threads` and `NumaPolicy` before a game. On Windows the tables of each helper thread are also moved to memory of its node; a helper that has already searched starts with empty history there.
-
-The affinity the process was given is respected (`taskset`, `numactl --cpunodebind`, `start /affinity`); on Linux the hash table is left to the memory policy of the process when it has one (`numactl --interleave` / `--membind`). Windows with more than 64 logical processors (several processor groups): before Windows 11 / Server 2022 a process runs in one group, and NUMA placement stays inside it (nothing is done when that group is a single node); from Windows 11 / Server 2022 on, an affinity that covers a whole group may not be detected. Where several engines share a machine (tournament matches), give each its own affinity or set `none`: otherwise they bind to the same nodes.
+- Set `Threads` and `NumaPolicy` before a game: a change of the nodes in use empties the hash table. `numainfo` shows the state.
+- The affinity of the process is respected (`taskset`, `numactl`, `start /affinity`). Several engines on one machine: give each its own affinity or set `none`.
+- In a Docker container the hash table is spread only with `--cap-add SYS_NICE`.
 
 #### Supported UCI Commands
 
@@ -375,27 +368,20 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 
 #### Büyük Sayfalar (Windows)
 
-Süreç "Lock pages in memory" (`SeLockMemoryPrivilege`) hakkına sahipse Zeval transposition table'ı (`Hash` 2 MB ve üzeri) ve diğer tablolarını 2 MB'lık sayfalara koyar. Bu hak varsayılan olarak hiçbir hesapta yoktur:
+"Lock pages in memory" hakkı varsa Zeval hash tablosunu ve diğer tablolarını 2 MB'lık sayfalara koyar. Bu hak varsayılan olarak hiçbir hesapta yoktur:
 
-1. `secpol.msc` açın (Windows Home'da yoktur); Yerel İlkeler > Kullanıcı Hakları Ataması altında "Lock pages in memory" ilkesine (Türkçe Windows'ta adı çevrilmiştir) hesabınızı ekleyin.
-2. Oturumu kapatıp yeniden açın.
-3. Yönetici hesabında arayüzü ya da terminali ayrıca "Yönetici olarak çalıştır" ile başlatın.
+1. `secpol.msc` (Windows Home'da yoktur) > Yerel İlkeler > Kullanıcı Hakları Ataması > "Lock pages in memory": hesabınızı ekleyin (Türkçe Windows'ta ilke adı çevrilmiştir).
+2. Oturumu kapatıp yeniden açın. Yönetici hesabında arayüzü ya da terminali ayrıca "Yönetici olarak çalıştır" ile başlatın.
 
-Bundan sonra `uci`, `Hash` ve `Threads` komutlarının ardından gelen info satırı nelerin büyük sayfada olduğunu yazar. Hak yoksa hiçbir şey değişmez ve hiçbir şey yazılmaz; `lpinfo` komutu iki durumda da yanıt verir.
-
-Büyük sayfa bitişik boş bellek ister ve diske hiç taşınmaz: bilgisayar uzun süre açık kaldıysa Windows yeniden başlatılana kadar reddedebilir (hata 1450) ve `Hash` sisteme yetecek bellek bırakmalıdır. Linux'ta bir ayar gerekmez.
+Nelerin büyük sayfada olduğunu `lpinfo` gösterir. Büyük sayfa diske taşınmaz, `Hash` dışında sisteme yeterli bellek bırakın; Windows reddederse (hata 1450) yeniden başlatmak çoğunlukla çözer. Linux'ta transparent huge page kapatılmadıysa ayar gerekmez.
 
 #### NUMA
 
-Birden çok NUMA node'u olan bir makinede (iki ya da daha çok soket, bazı iş istasyonu ve sunucu işlemcileri) Zeval her arama thread'ini bir node'a bağlayabilir ve hash tablosunu kullanılan node'lara yayabilir. Arama değişmez. `NumaPolicy`:
+Birden çok NUMA node'u olan makinede Zeval arama thread'lerini node'lara bağlar ve hash tablosunu node'lara yayar; arama değişmez. `NumaPolicy`: `auto` (varsayılan: `Threads` en büyük node'un işlemci sayısının yarısından fazlaysa ya da node başına en az 4 ise), `system` (2 thread'den itibaren), `none` (hiçbir zaman). Tek thread ya da tek node ile bir şey yapılmaz; büyük Windows makineleri bunun dışındadır ([referans](docs/README.md)).
 
-- `auto` (varsayılan): `Threads`, en büyük node'un işlemci sayısının yarısından fazlaysa ya da node başına en az 4 ise (en büyüğün %60'ından küçük node'lar sayılmaz).
-- `system`: `Threads` 2 ve üzeri olduğunda her zaman.
-- `none`: hiçbir zaman; her şeyi işletim sistemi yerleştirir.
-
-Tek thread ya da tek node ile hiçbir şey yapılmaz. Böyle bir makinede `setoption` sonrasındaki info satırı ne yapıldığını yazar; `numainfo` komutu her makinede yazar. Kullanılan node'lar değişince hash tablosu boşalır; `Threads` ve `NumaPolicy` oyun başlamadan ayarlanmalıdır. Windows'ta her yardımcı thread'in tabloları da kendi node'unun belleğine taşınır; daha önce arama yapmış bir yardımcı orada boş history ile başlar.
-
-Sürece verilmiş affinity'ye uyulur (`taskset`, `numactl --cpunodebind`, `start /affinity`); Linux'ta sürecin kendi bellek politikası varsa (`numactl --interleave` / `--membind`) hash tablosu o politikaya bırakılır. 64'ten çok mantıksal işlemcili Windows'ta (birden çok işlemci grubu): Windows 11 / Server 2022 öncesinde süreç tek bir grupta çalışır ve NUMA yerleşimi o grubun içinde kalır (grup tek node ise hiçbir şey yapılmaz); Windows 11 / Server 2022 ve sonrasında bir grubun tamamını kapsayan affinity fark edilmeyebilir. Aynı makinede birden çok motor çalışıyorsa (turnuva maçları) her birine ayrı affinity verin ya da `none` seçin; yoksa hepsi aynı node'lara bağlanır.
+- `Threads` ve `NumaPolicy` oyun başlamadan ayarlayın: kullanılan node'lar değişince hash tablosu boşalır. Durumu `numainfo` gösterir.
+- Sürecin affinity'sine uyulur (`taskset`, `numactl`, `start /affinity`). Aynı makinede birden çok motor çalışıyorsa her birine ayrı affinity verin ya da `none` seçin.
+- Docker container'ında hash tablosu yalnız `--cap-add SYS_NICE` ile yayılır.
 
 #### Desteklenen UCI Komutları
 
