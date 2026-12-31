@@ -16,7 +16,7 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/zeval_lp.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
 fail() { echo "build_lpmock.sh: $1 failed" >&2; exit 1; }
 cd "$ROOT/src" || exit 1
-cat p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm > "$T/zeval.asm" || fail "cat"
+cat p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm p9_numa.asm > "$T/zeval.asm" || fail "cat"
 k=0; OBJS=""
 while [ $k -lt $NUNITS ]; do
   nasm -f win64 -DWIN -DLPTEST -DUNIT=$k -DNUNITS=$NUNITS $NASMFLAGS "$T/zeval.asm" -o "$T/u$k.obj" &
@@ -30,7 +30,7 @@ nasm -f win64 "$ROOT/tests/lpmock.asm" -o "$T/lpmock.obj" || fail "nasm lpmock.a
 pat=$(echo $MOCKED | sed 's/ /|/g')
 grep -vE "^($pat)\$" "$ROOT/build/kernel32_min.def" > "$T/k32.def"
 llvm-dlltool -m i386:x86-64 -d "$T/k32.def" -l "$T/k32.lib" || fail "llvm-dlltool"
-printf 'LIBRARY KERNEL32.dll\nEXPORTS\nGetEnvironmentVariableA\nGetStdHandle\nWriteFile\nVirtualAlloc\nVirtualFree\nVirtualProtect\nCloseHandle\nGetModuleHandleA\n' > "$T/mk32.def"
+printf 'LIBRARY KERNEL32.dll\nEXPORTS\nGetEnvironmentVariableA\nGetStdHandle\nWriteFile\nVirtualAlloc\nVirtualFree\nVirtualProtect\nCloseHandle\nGetModuleHandleA\nGetProcAddress\n' > "$T/mk32.def"
 llvm-dlltool -m i386:x86-64 -d "$T/mk32.def" -l "$T/mk32.lib" || fail "llvm-dlltool"
 EXPORTS=""
 for n in $MOCKED; do EXPORTS="$EXPORTS /export:$n=m_$n"; done

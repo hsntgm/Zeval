@@ -49,7 +49,7 @@ def sh(cmd, **kw):
 
 def assemble(tmp, srcdir, k, name):
     asm_path = os.path.join(tmp, name + ".asm")
-    parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
+    parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
     with open(asm_path, "wb") as o:
         for p in parts: o.write(open(os.path.join(srcdir, p), "rb").read())
     ob = os.path.join(tmp, f"{name}_u{k}.o")
@@ -268,6 +268,14 @@ def main():
             check(any("hstop" in p for p in prob7), f"self-test: a pool thread that clears hstop is caught ({len(prob7)} problem(s))")
         else:
             print("     self-test of pool_loop skipped: no pool threads in this build (SMP_POOL 0)")
+        if "numa_bind" in unit0_code(u0)[1] and "pool_loop" in unit0_code(u0)[1]:     # NUMA: called by every pool thread
+            bad_src5 = os.path.join(tmp, "src_bad5"); shutil.copytree(src, bad_src5)
+            p9 = os.path.join(bad_src5, "p9_numa.asm"); s = open(p9).read()
+            old = "    je .r                           ; nothing was ever bound\n    push rsi\n"
+            assert s.count(old) == 1
+            s = s.replace(old, "    je .r                           ; nothing was ever bound\n    mov dword [numa_on], 0\n    push rsi\n"); open(p9, "w").write(s)
+            prob8, _, _ = audit_unit0(assemble(tmp, bad_src5, 0, "bad5"), st["calls"], und)
+            check(any("numa_on" in p for p in prob8), f"self-test: a numa_bind that writes a shared variable is caught ({len(prob8)} problem(s))")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("ALL PASSED" if not bad else f"{bad} FAILED")

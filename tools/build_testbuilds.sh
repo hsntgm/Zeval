@@ -7,6 +7,8 @@
 #   zeval_ut_nott.exe   -DUNITTEST -DNOTT                    verify_units.bat
 #   zeval_ut_plain.exe  -DUNITTEST -DTTPLAIN                 verify_units.bat (comparison only)
 #   zeval_lpmock.exe    -DLPTEST with lpmock.dll             tests/t_largepage.py (tools/build_lpmock.sh)
+#   zeval_numamock.exe  -DLPTEST with numamock.dll           tests/t_numa.py (tools/build_numamock.sh; needs clang)
+#   zeval_numasmp.exe   the same with -DSMPTEST -DNOTT -DSMP_ASPSTEP=0        tests/t_numa.py (helper = main thread)
 # usage:  sh tools/build_testbuilds.sh        (from anywhere; needs nasm, ld, lld-link, llvm-dlltool, llvm-rc)
 # An existing dist/ is moved aside and put back at the end (also after an error or Ctrl+C); zeval.asm is restored.  About 1-2 minutes per build.
 ROOT=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd) || { echo "build_testbuilds.sh: cannot find the checkout" >&2; exit 1; }
@@ -50,5 +52,7 @@ build zeval_ut -DUNITTEST
 build zeval_ut_nott -DUNITTEST -DNOTT
 build zeval_ut_plain -DUNITTEST -DTTPLAIN
 sh tools/build_lpmock.sh testbuild || exit 1
-echo "done: testbuild/zeval_smptest.exe zeval_ut.exe zeval_ut_nott.exe zeval_ut_plain.exe zeval_lpmock.exe lpmock.dll"
+sh tools/build_numamock.sh testbuild || exit 1
+NAME=zeval_numasmp NASMFLAGS="-DSMPTEST -DNOTT -DSMP_ASPSTEP=0" sh tools/build_numamock.sh testbuild || exit 1
+echo "done: testbuild/zeval_smptest.exe zeval_ut.exe zeval_ut_nott.exe zeval_ut_plain.exe zeval_lpmock.exe lpmock.dll zeval_numamock.exe zeval_numasmp.exe numamock.dll"
 exit 0

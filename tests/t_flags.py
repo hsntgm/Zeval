@@ -5,7 +5,8 @@ Part 1  the test and diagnostic builds of docs/README.md section 3: each one is 
         --depth; exit code 0, one best move per position, an answer to its console command, and for the builds that only count or check
         the node total of the default build (three of them: of LMPSKIP 0).  A %ifdef name of the source that no document mentions is a failure.
 Part 2  the switches of docs/README.md (sections 1.2, 2.2 and 2.3): the documented default is the one of the source, and the build with
-        another value of the switch passes the same run.  The search constants of section 1.3 have a %ifndef guard: without it the
+        another value of the switch passes the same run; the Windows build assembles without large pages (the two switches
+        together take externs away that other parts use).  The search constants of section 1.3 have a %ifndef guard: without it the
         source overwrites a value given with -D, and the build silently has the default.
 Part 3  candidates/FLAGS.txt: each candidate assembles for Windows (unit 0 of two units, unit 1 when unit 0 is the same) and differs from
         the default build.  EV_CFG, the configuration number of the evaluation, is left out of the comparison: a candidate that changes
@@ -27,7 +28,9 @@ NEEDS = {   # flags that a build needs next to its own
     "TTFEAGER": "-DSTAGED=0 -DTTFIRST=1 -DEV_SCMG=0", "UNITBREAK": "-DUNITTEST", "UNITPVBREAK": "-DUNITTEST", "CHKXVERIFY": "-DCHKX=1",
     "PCVERIFY": "-DPROBCUT=1", "INCHKHINT": "-DCHKX=0", "PHVERIFY": "-DPAWN_HIST=1",
     "QCVERIFY": "-DORD_CHK=8000", "CTVERIFY": "-DCAPT_HIST=1",
+    "NUMAROOT": '-DNUMAROOT="/sys/devices/system/node/"',       # takes a value: the folder of the default
 }
+WINBUILDS = ["-DTT_HUGE=0", "-DBSS_HUGE=0", "-DTT_HUGE=0 -DBSS_HUGE=0", "-DTT_HUGE=0 -DBSS_HUGE=0 -DNUMA=0"]
 COMMAND = {"SEETEST": "see e2e4 0"}        # console commands that take arguments; the others are read from the table
 NO_LMPSKIP = {"ORDSTAT", "PPVERIFY", "LMPSKIPVERIFY"}        # builds without the pass of LMPSKIP: the tree of -DLMPSKIP=0
 OTHER_TREE = {"TTFEAGER", "NOTT", "TTFUZZ", "STGFUZZ", "CHKXVERIFY", "PCVERIFY", "PHVERIFY", "QCVERIFY", "CTVERIFY"}
@@ -158,6 +161,12 @@ def part2(b, doc, text):
     for n in sorted(consts - guard): bad += 1; print(f"  FAIL  {n}: the source has no %ifndef guard, -D{n} is ignored")
     jobs = [(f"{n}={x}", lambda n=n, x=x: b.run([f"-D{n}={x}"] + NEEDS.get(n, "").split())[0])
             for n in sw if n in src for x in VALUES.get(n, (0 if src[n] else 1,))]
+    def win(fl):
+        o = b.tmp()
+        try: return b.nasm(["-DWIN"] + fl.split(), o, "win64", b.src, 2, 0)
+        finally:
+            if os.path.exists(o): os.remove(o)
+    jobs += [("Windows " + f, lambda f=f: win(f)) for f in WINBUILDS]
     bad += b.all(jobs)
     print(f"part 2: {len(sw)} switches, {len(jobs)} builds with another value, {len(consts)} constants, failures {bad}")
     return bad

@@ -214,6 +214,10 @@ smp_spawn:
     pop rbx
     ret
 .child:
+%if NUMA
+    mov edi, ebx
+    call numa_bind                  ; NUMA: a new thread starts with the affinity of the main thread
+%endif
     pop rax
     call rax
     mov eax, 60
@@ -273,6 +277,13 @@ smp_start:
     jnz .n
     bts dword [smp_run], ebx
     bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
+%ifdef WIN
+%if NUMA && BSS_HUGE
+%ifdef LPTEST
+    bts dword [lp_ran], ebx
+%endif
+%endif
+%endif
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
@@ -424,6 +435,9 @@ pool_spawn:
 pool_loop:
     mov ebx, edi
     xor r12d, r12d                  ; r12d = the generation already searched
+%if NUMA
+    xor r13d, r13d                  ; r13d = the NUMA state this thread has applied (numa_gen; 0 = never bound)
+%endif
 .w: mov eax, [pool_gen+rbx*4]
     cmp eax, r12d
     jne .go
@@ -435,7 +449,16 @@ pool_loop:
     syscall
     jmp .w
 .go:mov r12d, eax
-    call [helper_main_tab+rbx*8]    ; helper_main_<k>: think (HELPER flavour); keeps rbx, r12
+%if NUMA
+    mov eax, [numa_gen]             ; the binding changed since the last search of this thread: apply it (p9_numa.asm)
+    cmp eax, r13d
+    je .nb
+    mov r13d, eax
+    mov edi, ebx
+    call numa_bind
+.nb:
+%endif
+    call [helper_main_tab+rbx*8]    ; helper_main_<k>: think (HELPER flavour); keeps rbx, r12, r13
     mov dword [pool_busy+rbx*4], 0
     lea rdi, [pool_busy+rbx*4]      ; futex(&busy, FUTEX_WAKE_PRIVATE, 1)
     mov esi, 129
@@ -515,10 +538,22 @@ pool_loop:
     push rbx                        ; entry rsp = 8 mod 16: now aligned
     sub rsp, 32                     ; shadow space
     mov ebx, ecx
+%if NUMA
+    xor r13d, r13d                  ; r13d = the NUMA state this thread has applied (numa_gen; 0 = never bound)
+%endif
 .w: mov rcx, [pool_evgo+rbx*8]
     mov edx, -1                     ; INFINITE
     call WaitForSingleObject
-    call [helper_main_tab+rbx*8]    ; keeps rbx
+%if NUMA
+    mov eax, [numa_gen]             ; the binding changed since the last search of this thread: apply it (p9_numa.asm)
+    cmp eax, r13d
+    je .nb
+    mov r13d, eax
+    mov edi, ebx
+    call numa_bind
+.nb:
+%endif
+    call [helper_main_tab+rbx*8]    ; keeps rbx, r13
     mov rcx, [pool_evdone+rbx*8]
     call SetEvent
     jmp .w
@@ -566,6 +601,13 @@ smp_start:
     bts dword [pool_alive], ebx
 .on:bts dword [smp_run], ebx
     bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
+%ifdef WIN
+%if NUMA && BSS_HUGE
+%ifdef LPTEST
+    bts dword [lp_ran], ebx
+%endif
+%endif
+%endif
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
     bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
@@ -897,6 +939,12 @@ HMAIN:
 %ifdef WIN
     push rsi                    ; Windows ABI: a thread start routine preserves rbx rbp rsi rdi r12 .. r15
     push rdi
+%endif
+%ifdef WIN
+%if NUMA && SMP_POOL == 0
+    mov edi, UNIT
+    call numa_bind              ; NUMA: a new thread per search places itself (pool threads: pool_loop)
+%endif
 %endif
     call think                  ; HELPER flavour: no output, no clock, no stdin; ends when stopflag / hstop is set (or at maxdepth / a proven mate)
 %ifdef WIN

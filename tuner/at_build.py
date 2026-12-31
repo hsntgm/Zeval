@@ -9,7 +9,7 @@ import argparse, glob, os, re, shutil, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
 
 PARTS = ("p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm "
-         "p7_units.asm p8_tb.asm").split()                                               # the order of build/build.sh
+         "p7_units.asm p8_tb.asm p9_numa.asm").split()                                               # the order of build/build.sh
 TOOLS = ("nasm", "ld.lld", "lld-link", "llvm-rc", "llvm-dlltool")
 INSTALL = ("winget install NASM.NASM LLVM.LLVM" if os.name == "nt" else "sudo apt install nasm lld llvm")
 

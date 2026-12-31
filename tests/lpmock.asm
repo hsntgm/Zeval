@@ -22,7 +22,7 @@
 default rel
 
 extern __imp_GetEnvironmentVariableA, __imp_GetStdHandle, __imp_WriteFile
-extern __imp_VirtualAlloc, __imp_VirtualFree, __imp_CloseHandle, __imp_VirtualProtect, __imp_GetModuleHandleA
+extern __imp_VirtualAlloc, __imp_VirtualFree, __imp_CloseHandle, __imp_VirtualProtect, __imp_GetModuleHandleA, __imp_GetProcAddress
 global m_GetLargePageMinimum, m_GetCurrentProcess, m_GetLastError, m_GetProcAddress
 global m_VirtualAlloc, m_VirtualFree, m_CloseHandle, m_VirtualProtect, m_GetModuleHandleA, m_GetNumaHighestNodeNumber
 
@@ -41,12 +41,14 @@ tokens:     resd 1          ; token handles that are open
 lpbase:     resq 64         ; large-page allocations not freed yet
 refused:    resq 1          ; scenario i: the last address refused
 blocks:     resd 1          ; blocks at a fixed address handed out
+k32:        resq 1          ; the real handle of kernel32.dll (the NUMA code looks its functions up there)
 oldprot:    resd 1
 line:       resb 128
 
 section .data
 s_var:      db "ZLP",0
 s_kbase:    db "kernelbase.dll",0
+s_k32:      db "kernel32.dll",0
 s_optok:    db "OpenProcessToken",0
 s_adjust:   db "AdjustTokenPrivileges",0
 t_open:     db "OPEN",0
@@ -249,6 +251,15 @@ MOCK m_GetLastError
 MOCK m_GetProcAddress           ; (module, name)
     cmp rsi, H_KBASE
     je .h
+    cmp qword [k32], 0
+    je .bg
+    cmp rsi, [k32]              ; kernel32 (NUMA, src/p9_numa.asm): the real functions
+    jne .bg
+    mov rcx, rsi
+    mov rdx, rdi
+    call [__imp_GetProcAddress]
+    jmp leave_mock
+.bg:
     BAD b_gpa
 .h: mov rsi, rdi
     lea rdi, [s_optok]
@@ -446,13 +457,20 @@ MOCK m_GetNumaHighestNodeNumber  ; (pnumber)
     mov eax, 1
     jmp leave_mock
 
-MOCK m_GetModuleHandleA         ; (name): 0 = the program, else kernelbase.dll
+MOCK m_GetModuleHandleA         ; (name): 0 = the program, else kernelbase.dll or kernel32.dll
     test rsi, rsi
     jz .exe
     lea rdi, [s_kbase]
     call streq
     jz .kb
-    BAD b_module
+    lea rdi, [s_k32]
+    call streq
+    jnz .bm
+    mov rcx, rsi
+    call [__imp_GetModuleHandleA]
+    mov [k32], rax
+    jmp leave_mock
+.bm:BAD b_module
 .kb:xor eax, eax
     cmp byte [scen], 'l'
     je leave_mock

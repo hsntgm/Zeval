@@ -25,7 +25,7 @@ except ImportError as e:
     print(f"ERROR t_kzone: {e} (needs python-chess)"); sys.exit(2)
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 SOURCES = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm",
-           "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
+           "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
 ROOTS = ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
          "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
          "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",

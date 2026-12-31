@@ -43,6 +43,8 @@ extern VirtualAlloc, VirtualFree
 %if TT_HUGE || BSS_HUGE
 extern VirtualQuery, VirtualProtect, FlushInstructionCache
 extern GetLargePageMinimum, GetNumaHighestNodeNumber, GetCurrentProcess, GetLastError, GetModuleHandleA, GetProcAddress
+%elif NUMA && SMP
+extern GetCurrentProcess, GetModuleHandleA, GetProcAddress     ; p9_numa.asm
 %endif
 %if SYZYGY
 extern CreateFileW, GetFileSizeEx, CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, MultiByteToWideChar
@@ -492,13 +494,18 @@ os_syscall:
 ; a whole image: it walks the relocation table of the program (build: /fixed:no) and adds the distance to every address that points into the
 ; .bss of that unit.  A dry run checks every entry before anything is changed.  The old .bss is never touched and takes no memory.
 ; When: unit 0 as the first act of the program (lp_init), a helper unit when Threads includes it for the first time (lp_threads), before
-; its thread exists.  Later the tables of a unit are never moved: its thread may run, and its histories live there.  A machine with more than one
-; NUMA node: helper units stay where they are, because normal pages come from the node of the thread that touches them first.
+; its thread exists.  A unit is moved once at most: its histories live there.  A machine with more than one NUMA node: helper units stay where
+; they are, because normal pages come from the node of the thread that touches them first.
+; NUMA (threads bound, p9_numa.asm): lp_threads places every helper unit up to Threads on a block of its node instead (large pages with the
+; right, else normal pages from VirtualAllocExNuma).  No search runs then, the pool threads wait in unit 0 code and hold no address of a unit.
+; A unit that searched before the binding was made starts with empty tables there, as after ucinewgame (with the right too: on a machine with
+; several nodes an unbound helper never goes to large pages).
 ;
 ; Rules for the rest of the source (tests/t_largepage.py checks all three):
 ;   - an address made from a .bss label lies inside the .bss of the same unit (or is its end, in .data only)
-;   - nothing writes to the .bss of a helper unit before Threads includes it: the contents are not copied
-;   - LP_BSSZ (p8_tb.asm) stays the last label of .bss
+;   - nothing writes to the .bss of a helper unit before Threads includes it: the contents are not copied (NUMA: a unit that has searched
+;     may be moved too; it must be valid with all of its .bss zero, as before its first search)
+;   - LP_BSSZ (p9_numa.asm) stays the last label of .bss
 ;
 ; -DLPTEST (test build, with tests/lpmock.asm): the old .bss must be zero when it is given up and becomes inaccessible, and a second walk must
 ; find no address that points there: a violation stops the engine.
@@ -526,6 +533,15 @@ lp_bse:     dd 0                    ;   the static tables of a unit that stays o
 lp_ttl:     dd 0                    ; 1 = the transposition table lies on large pages
 lp_done:    dd 0                    ; bit k = the static tables of unit k lie on large pages
 lp_tried:   dd 0                    ; bit k = the static tables of unit k stay where they are now
+%if NUMA && SMP
+lp_byn:     dd 0                    ; 1 = lp_tables places each unit on its NUMA node (lp_threads, threads bound)
+lp_onnode:  dd 0                    ; bit k = the static tables of unit k were placed on its node,
+lp_smallm:  dd 0                    ;   of them on normal pages (no right, or no large page to be had)
+lp_small:   dd 0                    ;   lp_get: the block just made is of normal pages
+%ifdef LPTEST
+lp_ran:     dd 0                    ; bit k = unit k has searched: its tables need not be zero when they are given up
+%endif
+%endif
 lp_lo:      times NUNITS dd 0       ; first address and size of .bss of each unit, as linked
 lp_sz:      times NUNITS dd 0
 lp_dl:      times NUNITS dd 0       ; distance to the new place
@@ -612,7 +628,23 @@ lp_alloc:
     mov rdx, rdi
     mov r8d, 0x20003000             ; MEM_LARGE_PAGES | MEM_COMMIT | MEM_RESERVE
     mov r9d, 4                      ; PAGE_READWRITE
+%if NUMA && SMP
+    mov eax, [numa_vnode]           ; NUMA (numa_tt_alloc, p9_numa.asm): on this node
+    test eax, eax
+    js .any
+    mov [rsp+40], rax
+    mov qword [rsp+32], 4           ; PAGE_READWRITE
+    call GetCurrentProcess
+    mov rcx, rax
+    mov rdx, rsi
+    mov r8, rdi
+    mov r9d, 0x20003000
+    call [numa_fn+0*8]              ; VirtualAllocExNuma
+    jmp .done
+.any:
+%endif
     call VirtualAlloc
+.done:
     mov r12, rax
     test rax, rax
     jnz .b
@@ -787,15 +819,31 @@ lp_place:
     push rbx
     push rsi
     push rdi
-    sub rsp, 96                     ; [rsp+32]: MEMORY_BASIC_INFORMATION
+    sub rsp, 96                     ; [rsp+32]: MEMORY_BASIC_INFORMATION, [rsp+80]: the alignment of the block
     mov edi, [lp_sz+rcx*4]
     mov rax, [lp_min]
+%if NUMA && SMP
+    cmp dword [lp_byn], 0
+    je .al
+    cmp rax, 0x200000               ; by node: normal pages are possible, GetLargePageMinimum may be 0
+    jae .al
+    mov eax, 0x200000
+.al:
+%endif
+%if NUMA && SMP
+    mov [rsp+80], rax
+%endif
     dec rax
     add rdi, rax
     not rax
     and rdi, rax                    ; rdi = bytes
     mov rbx, [lp_next]
-.a: mov rax, [lp_min]               ; rbx = next address, a multiple of the large page size
+.a:
+%if NUMA && SMP
+    mov rax, [rsp+80]               ; rbx = next address, a multiple of the large page size
+%else
+    mov rax, [lp_min]               ; rbx = next address, a multiple of the large page size
+%endif
     dec rax
     add rbx, rax
     not rax
@@ -820,7 +868,11 @@ lp_place:
     ja .n
     mov rcx, rbx
     mov rdx, rdi
+%if NUMA && SMP
+    call lp_get
+%else
     call lp_alloc
+%endif
     test rax, rax
     jnz .y
     cmp edx, 487                    ; taken in the meantime, or not for us: the next place
@@ -837,6 +889,47 @@ lp_place:
     pop rsi
     pop rbx
     ret
+
+%if NUMA && SMP
+; lp_get(rcx = address, rdx = bytes) -> rax = zeroed memory or 0, edx = 0 or the error.  numa_vnode < 0: lp_alloc.  Else on that node:
+; large pages with the right, else (and when there are none to be had) normal pages: the node matters more than the page size.  Win64 ABI.
+lp_get:
+    cmp dword [numa_vnode], 0
+    jl lp_alloc
+    push rsi
+    push rdi
+    sub rsp, 56                     ; shadow space, the 5th and 6th argument
+    mov rsi, rcx
+    mov rdi, rdx
+    mov dword [lp_small], 0
+    cmp dword [lp_ok], 0
+    je .n
+    call lp_alloc
+    test rax, rax
+    jnz .r
+    cmp edx, 487                    ; the address is taken: the caller looks for another one
+    je .r
+.n: mov dword [lp_small], 1
+    call GetCurrentProcess
+    mov rcx, rax
+    mov rdx, rsi
+    mov r8, rdi
+    mov r9d, 0x3000                 ; MEM_COMMIT | MEM_RESERVE
+    mov qword [rsp+32], 4           ; PAGE_READWRITE
+    mov eax, [numa_vnode]
+    mov [rsp+40], rax               ; preferred node: every page comes from it, whichever thread touches it first
+    call [numa_fn+0*8]              ; VirtualAllocExNuma
+    xor edx, edx
+    test rax, rax
+    jnz .r
+    call lp_gle
+    mov edx, eax
+    xor eax, eax
+.r: add rsp, 56
+    pop rdi
+    pop rsi
+    ret
+%endif
 
 ; lp_walk(ecx = mask of units, edx = 0 dry run / 1 change) -> eax = number of addresses that point into the .bss of these units, -1 = the table has
 ; an entry this code does not know, or an address of these units lies outside .text and .data.  No calls; keeps rbx, rbp, rsi, rdi, r12 .. r15.
@@ -953,13 +1046,27 @@ lp_tables:
     jc .pn
     test r13d, r13d
     jnz .pn
+%if NUMA && SMP
+    mov dword [numa_vnode], -1
+    cmp dword [lp_byn], 0
+    je .nv
+    movzx eax, byte [numa_unit+rbx]
+    mov eax, [numa_os+rax*4]
+    mov [numa_vnode], eax
+.nv:
+%endif
     mov ecx, ebx
     call lp_place
     test rax, rax
     jz .pf
 %ifdef LPTEST
-    ; test build: the old tables, whose contents are not copied, must be zero
+    ; test build: the old tables, whose contents are not copied, must be zero (not those of a unit that searched: a binding made
+    ; later moves them away and it starts with empty ones)
     mov r8, rax
+%if NUMA && SMP
+    bt dword [lp_ran], ebx
+    jc .z
+%endif
     mov edi, [lp_lo+rbx*4]
     mov ecx, [lp_sz+rbx*4]
     xor eax, eax
@@ -971,12 +1078,24 @@ lp_tables:
     sub eax, [lp_lo+rbx*4]
     mov [lp_dl+rbx*4], eax
     bts r12d, ebx
+%if NUMA && SMP
+    cmp dword [lp_byn], 0
+    je .pn
+    bts dword [lp_onnode], ebx
+    cmp dword [lp_small], 0
+    je .pn
+    bts dword [lp_smallm], ebx
+%endif
     jmp .pn
 .pf:mov r13d, 1
     mov [lp_bse], edx
 .pn:inc ebx
     jmp .p
-.m: test r12d, r12d
+.m:
+%if NUMA && SMP
+    mov dword [numa_vnode], -1
+%endif
+    test r12d, r12d
     jz .r
     mov ecx, r12d
     xor edx, edx
@@ -999,7 +1118,14 @@ lp_tables:
 .go:mov ecx, r12d
     mov edx, 1
     call lp_walk
+%if NUMA && SMP
+    mov eax, [lp_smallm]            ; lp_done counts large pages only
+    not eax
+    and eax, r12d
+    or [lp_done], eax
+%else
     or [lp_done], r12d
+%endif
     mov rcx, [lp_text]
     mov rdx, [lp_textz]
     mov r8d, [rsp+32]
@@ -1037,6 +1163,10 @@ lp_tables:
     bsf ebx, r12d
     jz .r
     btr r12d, ebx
+%if NUMA && SMP
+    btr dword [lp_onnode], ebx
+    btr dword [lp_smallm], ebx
+%endif
     mov ecx, [lp_lo+rbx*4]
     add ecx, [lp_dl+rbx*4]
     xor edx, edx
@@ -1055,23 +1185,48 @@ lp_tables:
 ; lp_threads: after setoption Threads (nthreads is set, no search runs).  Called by the engine: any alignment; keeps rbx, rbp, rsi, rdi, r12 .. r15.
 lp_threads:
 %if BSS_HUGE && NUNITS > 1 && SMP    ; (UNITTEST and NOSMP builds have no Threads)
-    cmp dword [lp_ok], 0
-    je .r
-    cmp dword [lp_nodes], 0
-    jne .r
+%if NUMA
     push rbp
     mov rbp, rsp
     sub rsp, 32
     and rsp, -16
-    mov ecx, 1
+    cmp dword [numa_on], 0
+    je .sys
+    cmp qword [lp_rel], 0           ; bound: each unit to its node, with or without the right (without it lp_init has not read
+    jne .byn                        ; the relocation table)
+    call lp_image
+    test eax, eax
+    jz .r
+.byn:
+    mov dword [lp_byn], 1
+    jmp .go
+.sys:
+%endif
+    cmp dword [lp_ok], 0
+    je .r
+    cmp dword [lp_nodes], 0
+    jne .r
+%if NUMA == 0
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    and rsp, -16
+%endif
+.go:mov ecx, 1
     mov edx, [nthreads]
     cmp edx, NUNITS
     jbe .n
     mov edx, NUNITS
 .n: call lp_tables
+%if NUMA
+    mov dword [lp_byn], 0
+.r:
+%endif
     mov rsp, rbp
     pop rbp
+%if NUMA == 0
 .r:
+%endif
 %endif
     ret
 

@@ -142,6 +142,7 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 | `Hash` | 32 | 1 to 32768 | transposition table size in MB |
 | `Clear Hash` | | button | empties the transposition table and the history tables |
 | `Threads` | 1 | 1 to 32 | search threads (Lazy SMP) |
+| `NumaPolicy` | auto | auto, system, none | placement of the threads and their memory on a machine with several NUMA nodes (see below) |
 | `Move Overhead` | 12 | 0 to 5000 | time in ms reserved for GUI and network latency |
 | `Ponder` | false | check | announced for GUIs that ponder only when the engine offers it; the engine needs no setting for `go ponder` |
 | `SyzygyPath` | `<empty>` | directories | Syzygy tablebase folders, separated by `;` on Windows and `:` on Linux; empty = no tablebases |
@@ -160,6 +161,18 @@ Zeval puts its transposition table (`Hash` 2 MB or more) and its other tables on
 An info line after `uci`, `Hash` and `Threads` then says what is on large pages. Without the right nothing changes and nothing is printed; the command `lpinfo` answers in both cases.
 
 Large pages need contiguous free memory and are never paged out: after a long uptime Windows may refuse them until a restart (error 1450), and `Hash` must leave enough memory for the system. On Linux nothing has to be set.
+
+#### NUMA
+
+On a machine with several NUMA nodes (two or more sockets, some workstation and server processors) Zeval can bind each search thread to a node and spread the hash table over the nodes in use. The search itself does not change. `NumaPolicy`:
+
+- `auto` (default): when `Threads` is more than half of the processors of the largest node, or at least 4 per node (nodes smaller than 60 % of the largest one not counted).
+- `system`: whenever `Threads` is 2 or more.
+- `none`: never; the operating system places everything.
+
+With one thread or one node nothing is done. An info line after `setoption` on such a machine says what was done; the console command `numainfo` says it on any machine. A change of the nodes in use empties the hash table, so set `Threads` and `NumaPolicy` before a game. On Windows the tables of each helper thread are also moved to memory of its node; a helper that has already searched starts with empty history there.
+
+The affinity the process was given is respected (`taskset`, `numactl --cpunodebind`, `start /affinity`); on Linux the hash table is left to the memory policy of the process when it has one (`numactl --interleave` / `--membind`). Windows with more than 64 logical processors (several processor groups): before Windows 11 / Server 2022 a process runs in one group, and NUMA placement stays inside it (nothing is done when that group is a single node); from Windows 11 / Server 2022 on, an affinity that covers a whole group may not be detected. Where several engines share a machine (tournament matches), give each its own affinity or set `none`: otherwise they bind to the same nodes.
 
 #### Supported UCI Commands
 
@@ -192,6 +205,7 @@ Type moves like `e2e4` (promotion: `e7e8q`). Other commands:
 - `eval`: the static evaluation; `evalcfg`: the evaluation switches of the build (a bit mask).
 - `verify`: turns on or off a check of the incremental state after every move (exit code 2 on a mismatch).
 - `tbinfo`: the tablebase files found; `tbprobe` / `tbdtz`: the WDL value / the distance to zeroing of the current position; `tbraw`, `tbrawz <wdl>`: the raw table values.
+- `numainfo`: NUMA policy, nodes, threads per node, whether the hash table is spread over them and (Windows) how many helper threads have their tables on their node.
 - `lpinfo` (Windows): whether the right is there, whether the hash table and the tables of how many thread units are on large pages, each with the Windows error code if not (1300: no right; 1450: no contiguous memory; 50: not supported).
 - `quit`: exits.
 
@@ -351,6 +365,7 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 | `Hash` | 32 | 1 - 32768 | transposition table boyutu (MB) |
 | `Clear Hash` | | düğme | transposition table'ı ve history tablolarını boşaltır |
 | `Threads` | 1 | 1 - 32 | arama thread'leri (Lazy SMP) |
+| `NumaPolicy` | auto | auto, system, none | birden çok NUMA node'u olan makinede thread'lerin ve belleklerinin yerleşimi (aşağıda) |
 | `Move Overhead` | 12 | 0 - 5000 | arayüz ve ağ gecikmesi için ayrılan süre (ms) |
 | `Ponder` | false | onay kutusu | yalnızca motor sunduğunda ponder yapan arayüzler için; `go ponder` için ayar gerekmez |
 | `SyzygyPath` | `<empty>` | klasörler | Syzygy tablebase klasörleri, Windows'ta `;`, Linux'ta `:` ile ayrılır; boş = tablebase yok |
@@ -369,6 +384,18 @@ Süreç "Lock pages in memory" (`SeLockMemoryPrivilege`) hakkına sahipse Zeval 
 Bundan sonra `uci`, `Hash` ve `Threads` komutlarının ardından gelen info satırı nelerin büyük sayfada olduğunu yazar. Hak yoksa hiçbir şey değişmez ve hiçbir şey yazılmaz; `lpinfo` komutu iki durumda da yanıt verir.
 
 Büyük sayfa bitişik boş bellek ister ve diske hiç taşınmaz: bilgisayar uzun süre açık kaldıysa Windows yeniden başlatılana kadar reddedebilir (hata 1450) ve `Hash` sisteme yetecek bellek bırakmalıdır. Linux'ta bir ayar gerekmez.
+
+#### NUMA
+
+Birden çok NUMA node'u olan bir makinede (iki ya da daha çok soket, bazı iş istasyonu ve sunucu işlemcileri) Zeval her arama thread'ini bir node'a bağlayabilir ve hash tablosunu kullanılan node'lara yayabilir. Arama değişmez. `NumaPolicy`:
+
+- `auto` (varsayılan): `Threads`, en büyük node'un işlemci sayısının yarısından fazlaysa ya da node başına en az 4 ise (en büyüğün %60'ından küçük node'lar sayılmaz).
+- `system`: `Threads` 2 ve üzeri olduğunda her zaman.
+- `none`: hiçbir zaman; her şeyi işletim sistemi yerleştirir.
+
+Tek thread ya da tek node ile hiçbir şey yapılmaz. Böyle bir makinede `setoption` sonrasındaki info satırı ne yapıldığını yazar; `numainfo` komutu her makinede yazar. Kullanılan node'lar değişince hash tablosu boşalır; `Threads` ve `NumaPolicy` oyun başlamadan ayarlanmalıdır. Windows'ta her yardımcı thread'in tabloları da kendi node'unun belleğine taşınır; daha önce arama yapmış bir yardımcı orada boş history ile başlar.
+
+Sürece verilmiş affinity'ye uyulur (`taskset`, `numactl --cpunodebind`, `start /affinity`); Linux'ta sürecin kendi bellek politikası varsa (`numactl --interleave` / `--membind`) hash tablosu o politikaya bırakılır. 64'ten çok mantıksal işlemcili Windows'ta (birden çok işlemci grubu): Windows 11 / Server 2022 öncesinde süreç tek bir grupta çalışır ve NUMA yerleşimi o grubun içinde kalır (grup tek node ise hiçbir şey yapılmaz); Windows 11 / Server 2022 ve sonrasında bir grubun tamamını kapsayan affinity fark edilmeyebilir. Aynı makinede birden çok motor çalışıyorsa (turnuva maçları) her birine ayrı affinity verin ya da `none` seçin; yoksa hepsi aynı node'lara bağlanır.
 
 #### Desteklenen UCI Komutları
 
@@ -401,6 +428,7 @@ Hamleleri `e2e4` biçiminde yazın (terfi: `e7e8q`). Diğer komutlar:
 - `eval`: statik değerlendirme; `evalcfg`: derlemenin değerlendirme anahtarları (bit maskesi).
 - `verify`: her hamleden sonra artımlı durumun kontrolünü açar ya da kapatır (uyuşmazlıkta çıkış kodu 2).
 - `tbinfo`: bulunan tablebase dosyaları; `tbprobe` / `tbdtz`: mevcut pozisyonun WDL değeri / sıfırlamaya uzaklığı (DTZ); `tbraw`, `tbrawz <wdl>`: ham tablo değerleri.
+- `numainfo`: NUMA politikası, node'lar, node başına thread sayısı, hash tablosunun bunlara yayılıp yayılmadığı ve (Windows) kaç yardımcı thread'in tablolarının kendi node'unda olduğu.
 - `lpinfo` (Windows): hakkın olup olmadığı, hash'in ve kaç thread biriminin tablolarının büyük sayfada olduğu, yanlarında Windows hata kodu (1300: hak yok; 1450: bitişik boş bellek yok; 50: işlemci desteklemiyor).
 - `quit`: çıkış.
 

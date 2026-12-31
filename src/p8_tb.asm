@@ -3149,9 +3149,3 @@ section .data
 tbp_dbzt:   db -1, -101, 0, 101, 1  ; tbp_dbz by WDL value + 2
 section .text
 %endif                              ; SYZYGY
-
-%ifdef WIN
-section .bss
-LP_BSSZ:                            ; the end of the static tables of this unit: keep it the last label of .bss
-section .text
-%endif

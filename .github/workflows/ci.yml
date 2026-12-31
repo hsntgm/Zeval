@@ -95,6 +95,7 @@ jobs:
           python tests/t_ttage.py ./zeval
           python tests/t_hugepage.py ./zeval
           python tests/t_largepage.py
+          python tests/t_numa.py
           python tests/t_timecontrol.py
           python tests/t_tmclock.py ./zeval --games 3 --plies 30 --base 3000 --inc 30
           python tests/t_tactics.py
@@ -168,7 +169,7 @@ jobs:
           # the runner image carries Microsoft's apt repository; when packages.microsoft.com answers 403 the whole update exits 100
           grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
-          sudo apt-get install -y nasm lld llvm
+          sudo apt-get install -y nasm clang lld llvm
 
       - name: Build testbuild/*.exe
         run: |
@@ -266,6 +267,10 @@ jobs:
       - name: Large pages (every branch with lpmock.dll; the engine itself without the right)
         shell: cmd
         run: python tests\t_largepage.py
+
+      - name: NUMA (a made-up machine with numamock.dll; the engine itself on the runner)
+        shell: cmd
+        run: python tests\t_numa.py
 
       - name: Large pages, real ones (a new account that holds the right "Lock pages in memory")
         # reports only: the runner may have no contiguous memory left

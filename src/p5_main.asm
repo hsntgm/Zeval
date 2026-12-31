@@ -19,6 +19,9 @@ pat_searchm:  db "searchmoves",0
 o_hash:       db "hash",0
 o_clear:      db "clear hash",0
 o_threads:    db "threads",0
+%if NUMA && SMP
+o_numa:       db "numapolicy",0
+%endif
 o_moh:        db "move overhead",0
 %ifdef TUNE
 align 4
@@ -131,6 +134,9 @@ c_setopt:     db "setoption",0
 %ifdef WINLP
 c_lpinfo:     db "lpinfo",0
 %endif
+%if NUMA && SMP
+c_numainfo:   db "numainfo",0
+%endif
 c_colon:      db ": "
 %ifdef SEETEST
 c_see:        db "see",0
@@ -163,6 +169,13 @@ cmdcmp:
 ; ---- transposition table: memory comes from the OS (mmap / VirtualAlloc), size set by option Hash
 ; tt_alloc(ebx = MB) -> rax = base address or 0.  Fresh memory is zero.  Clobbers rcx, rdx, rsi, rdi, r8 - r11 (as the plain mmap does).
 tt_alloc:
+%if NUMA && SMP
+%ifdef WIN
+    call numa_tt_alloc              ; NUMA: one slice per node; 0 = not placed, go on as usual
+    test rax, rax
+    jnz .ok
+%endif
+%endif
 %if TT_HUGE
 %ifndef WIN
     ; Linux, TT_HUGE 1: a table of 2 MB or more starts on a 2 MB boundary and is marked MADV_HUGEPAGE, so the kernel can back it with transparent
@@ -243,6 +256,13 @@ tt_free:
     jz .r
     cmp rdi, ttfb
     je .r
+%if NUMA && SMP
+%ifdef WIN
+    call numa_tt_free           ; a table of slices: one VirtualFree per slice
+    test eax, eax
+    jnz .r
+%endif
+%endif
     mov rsi, [ttbytes]
     mov eax, 11                 ; munmap
     syscall
@@ -260,6 +280,11 @@ tt_set:
     mov eax, ebx
     shl rax, 20
     mov [ttbytes], rax
+%if NUMA && SMP
+%ifndef WIN
+    jmp numa_tt_place           ; NUMA: the node policy of the new table, set before its first write
+%endif
+%endif
     ret
 
 ; tt_init: default size; if the system refuses, try smaller tables, finally the 1 MB static one
@@ -285,6 +310,9 @@ tt_resize:
     shl ebx, cl
     cmp ebx, [ttmb]
     je .done                    ; already that size
+%if NUMA && SMP
+.go:
+%endif
     mov r12d, [ttmb]
     xor r13d, r13d
     call tt_free
@@ -312,6 +340,15 @@ tt_resize:
     pop r12
     pop rbx
     ret
+
+%if NUMA && SMP
+tt_realloc:                     ; the same size again (NUMA: the nodes of the table changed); falls back as tt_resize does
+    push rbx
+    push r12
+    push r13
+    mov ebx, [ttmb]
+    jmp tt_resize.go
+%endif
 
 tt_clear:
     mov rdi, [ttbase]
@@ -1171,6 +1208,14 @@ do_setoption:
     call name_is
     test eax, eax
     jnz .threads
+%if NUMA
+    mov rdx, r12
+    mov rsi, rbx
+    mov edi, o_numa
+    call name_is
+    test eax, eax
+    jnz .numa
+%endif
 %endif
 %ifdef UNITTEST
     mov rdx, r12
@@ -1317,11 +1362,24 @@ do_setoption:
     jbe .t2
     mov eax, SMPMAX
 .t2:mov [nthreads], eax
+%if NUMA
+    call numa_update                ; bind / unbind, place the memory (p9_numa.asm; Windows: calls lp_threads)
+    call numa_say
+%else
 %ifdef WINLP
     call lp_threads                 ; the static tables of the units that search now for the first time: to large pages
+%endif
+%endif
+%ifdef WINLP
     call lp_say
 %endif
     jmp .ret
+%if NUMA
+.numa:                          ; setoption name NumaPolicy value auto | system | none
+    mov rsi, r13
+    call numa_option
+    jmp .ret
+%endif
 %endif
 .moh:
     mov rsi, r13
@@ -1864,6 +1922,15 @@ _start:
     call ob_flush
     jmp .loop
 .n7p:
+%if NUMA && SMP
+    mov edi, c_numainfo             ; NUMA: nodes, binding and placement (p9_numa.asm)
+    call cmdcmp
+    test eax, eax
+    jz .n7nm
+    call numa_info
+    jmp .loop
+.n7nm:
+%endif
 %ifdef WINLP
     mov edi, c_lpinfo               ; large pages: what is on them, and why not (p6_win.asm)
     call cmdcmp

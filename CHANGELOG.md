@@ -4,6 +4,10 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### NUMA
+
+- `NUMA` (on, `src/p9_numa.asm`), Linux and Windows: UCI option `NumaPolicy` (`auto` default, `system`, `none`) and console command `numainfo`. On a machine with several NUMA nodes the search threads are bound to nodes (the main thread to the one its tables lie on) and the transposition table is spread over them (Linux: interleaved, and the tables of a thread unit preferred on its node in whole 2 MB blocks, which keeps their huge pages; each unit's tables now start in a 2 MB block of their own; Windows: one slice per node, large pages included, and the static tables of each helper unit moved to a block of its node). The affinity of the process is respected; on Windows with several processor groups a process in one group only stays in it. One node, one thread or `none`: nothing changes. Same search tree. New `tests/t_numa.py`, `tests/numamock.c`, `tests/numamock_stub.asm`, `tools/build_numamock.sh`; `tools/build_testbuilds.sh` also builds `zeval_numasmp.exe`. No speed or game result on multi-node hardware yet.
+
 ### Time management
 
 - `TM_EFFORT` 2 (off; candidate `X55_TMEFF2`, +9.1 ± 13.7 Elo in 880 games at 2+0.02, no decision): the nodes of every root move are summed over all attempts and iterations of the

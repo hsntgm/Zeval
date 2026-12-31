@@ -41,7 +41,7 @@ def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg, flush=True); bad += (not ok)
 
 # ---------------------------------------------------------------- 1. the objects
-PARTS = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm".split()
+PARTS = "p1_data.asm eval.asm p2_core.asm p2b_bb_data.inc p2b_bb.asm p3_cmd.asm p4_search.asm p5_main.asm p6_win.asm p7_units.asm p8_tb.asm p9_numa.asm".split()
 def coff(path):
     """-> (bytes, sections [(name, size, data, relocs, count)], symbols [(name, value, section)])"""
     d = open(path, "rb").read(); nsec, _, symp, nsym, opt = struct.unpack_from("<HIIIH", d, 2); S = []; Y = []; st = symp + 18 * nsym

@@ -54,7 +54,7 @@ NEND = 30 if A.quick else 150
 MAXGAME = 4096
 PAIRS = ["-DEV_PAIRS=1"]
 SOURCES = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm",
-           "p6_win.asm", "p7_units.asm", "p8_tb.asm"]
+           "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
 
 bad = 0
 def check(ok, msg):

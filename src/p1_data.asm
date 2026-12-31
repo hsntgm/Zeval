@@ -97,6 +97,11 @@ default abs
 %ifndef SMP_TMBMC
 %define SMP_TMBMC 1
 %endif
+; ---- NUMA 1 (placement only; no effect on the search): on a machine with several NUMA nodes the threads are bound to nodes and their
+; ---- memory is placed with them (p9_numa.asm; option NumaPolicy).  0 = no such code and no option.
+%ifndef NUMA
+%define NUMA 1
+%endif
 %ifndef SMP_ASPSTEP
 %define SMP_ASPSTEP 2               ; helper unit k starts its aspiration window with half-width ASP_W + (k mod 8) * SMP_ASPSTEP (0 = same as the main thread)
 %endif
@@ -121,9 +126,16 @@ LP_BSSA:
 %ifndef BSS_HUGE
 %define BSS_HUGE 1
 %endif
+; ---- NUMA (Linux): the .bss of every unit starts on a 2 MB boundary.  A memory policy (p9_numa.asm) ends a mapping where its range
+; ---- ends, and a large page needs its whole 2 MB inside one mapping: the policy of a unit covers whole 2 MB blocks of its own.  The
+; ---- tables of unit k >= 1 begin k * 0xAC0 bytes into its first block, those of unit 0 on a 4 KB boundary (TLBL below): no two of the
+; ---- 32 units hold the same table a multiple of 4 KB apart (two threads of one core would use the same L1 cache sets).
 %ifndef WIN
-%if BSS_HUGE && UNIT == 0
+%if BSS_HUGE && (UNIT == 0 || (NUMA && SMP))
 section .bss  align=0x200000
+%if UNIT != 0
+    resb UNIT * 0xAC0
+%endif
 %else
 section .bss  align=64
 %endif
@@ -1748,6 +1760,9 @@ s_uciok:    db "id name Zeval 1.3",10,"id author Hasan CALISIR",10
             db "option name Hash type spin default ", "32" ," min 1 max ", HASHMAXS, 10
             db "option name Clear Hash type button",10
             db "option name Threads type spin default 1 min 1 max ", SMPMAX_S, 10
+%if NUMA && SMP
+            db "option name NumaPolicy type combo default auto var auto var system var none",10
+%endif
             db "option name Move Overhead type spin default 12 min 0 max 5000",10
             db "option name Ponder type check default false",10
 %if SYZYGY
@@ -1933,6 +1948,11 @@ ttfb:       resb 1<<20          ; 1 MB table, used only if the operating system 
 %define TLBL tlb_ %+ UNIT
 section .bss
 alignb 64
+%ifndef WIN
+%if BSS_HUGE && NUMA && SMP && UNIT == 0
+alignb 4096                         ; unit 0 begins at 0 mod 4 KB, unit k at UNIT * 0xAC0 (see section .bss above)
+%endif
+%endif
 TLBL:
 global TLBL
 pos_start:
@@ -2086,6 +2106,11 @@ SHARED pairtab, pairra, pairrb, sq88tab
 SHARED kztab, kzoff
 %endif
 SHARED gettime_ms, ob_ch, ob_flush, ob_move, ob_num, ob_str, poll_input
+%ifdef WIN
+%if NUMA && SMP && SMP_POOL == 0 && UNIT != 0
+extern numa_bind                    ; (p9_numa.asm) a new helper thread places itself on the node of its unit
+%endif
+%endif
 %if SMP == 0
 SHARED ob_move_pc
 %endif

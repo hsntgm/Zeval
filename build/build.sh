@@ -10,7 +10,7 @@ set -e
 # BUILD_JOBS = units assembled at the same time (default: the number of processors); the objects, and so the files, are the same.
 cd "$(dirname "$0")/.."
 NUNITS=${NUNITS:-32}
-cat src/p1_data.asm src/eval.asm src/p2_core.asm src/p2b_bb_data.inc src/p2b_bb.asm src/p3_cmd.asm src/p4_search.asm src/p5_main.asm src/p6_win.asm src/p7_units.asm src/p8_tb.asm > zeval.asm
+cat src/p1_data.asm src/eval.asm src/p2_core.asm src/p2b_bb_data.inc src/p2b_bb.asm src/p3_cmd.asm src/p4_search.asm src/p5_main.asm src/p6_win.asm src/p7_units.asm src/p8_tb.asm src/p9_numa.asm > zeval.asm
 mkdir -p dist
 rm -f dist/u*.o dist/u*.obj
 # Linux (p6 is skipped by %ifdef WIN)
