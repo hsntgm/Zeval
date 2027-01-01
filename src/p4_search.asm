@@ -4359,7 +4359,19 @@ search:
     shr ecx, 7
     and ecx, 127
     cmp byte [board+rcx], 0
-    je .ttcd
+    jne .ttcap
+    mov ecx, [rbp+L_TTMV]           ; an empty destination: en passant is a pawn that changes file
+    and ecx, 127                    ; from
+    movzx ecx, byte [board+rcx]
+    and ecx, 7
+    cmp ecx, 1
+    jne .ttcd
+    mov ecx, [rbp+L_TTMV]
+    shr ecx, 7
+    xor ecx, [rbp+L_TTMV]           ; to ^ from
+    test ecx, 7
+    jz .ttcd
+.ttcap:
     mov dword [rbp+L_TTCAP], 1
 .ttcd:
 %endif

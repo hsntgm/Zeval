@@ -9,6 +9,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - An en passant best move counts as a capture for the correction history and no longer updates it. The empty destination let it pass as a quiet move.
 - The 13 golden references of the builds with `EV_CORR` are recorded again; the 60 positions of the default build take 1,197,823 nodes (1,195,025
   before), with the same best moves and three other final scores.
+- An en passant TT move counts as a capture TT move (`RFP_EXT`, `LMR_TTC`).
+- 12 of these references are recorded again (not the `DEV8SEARCH` one); the 60 positions of the default build take 1,197,794 nodes.
 
 ### Draws
 
