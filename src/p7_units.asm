@@ -1412,6 +1412,7 @@ conc_run:
 .pvd:
     mov al, 10
     call ob_ch
+    call ob_flush                   ; unit by unit: 64 long root lines do not fit into obuf
 .pn:inc ebx
     jmp .pl
 .pd:

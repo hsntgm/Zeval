@@ -18,7 +18,7 @@ stop, or waiting threads that spin, use far more (measured: a pool whose 31 wait
 
   1. UCI:       option Threads is announced, default 1, max 64; values are clamped; Threads=1 after a 64-thread search gives the node counts of a fresh
                 process (fixed-depth searches)
-  2. threads:   thread counts during / after a search by the rules above (no orphan), for 1, 2, 4, 33, 64 threads; no thread busy after the bestmove
+  2. threads:   thread counts during / after a search by the rules above (no orphan), for 1, 2, 4, 32, 33, 64 threads; no thread busy after the bestmove
   3. moves:     the bestmove is legal on 24 different positions with Threads = 4 and 64, short and long searches
   4. stop:      go infinite with 8 threads (at most one per logical processor), stop -> bestmove within 150 ms, thread count by the rules, no thread busy; quit during a search -> exit code 0
                 within 1 s, no thread left
@@ -172,7 +172,7 @@ def main():
     if POOL is None: POOL = COUNT and e.threads() > 1 + BASE      # check 1 searched with Threads = 64 (99 clamped): model 1 keeps those threads
     print("     thread model: %s" % ("1, persistent helper threads (SMP_POOL)" if POOL else "0, a new thread per helper and search"))
     ok = True; det = []
-    for n in (1, 2, 4, 33, 64):
+    for n in (1, 2, 4, 32, 33, 64):
         e.send(f"setoption name Threads value {n}"); e.ready(); before = e.threads()
         e.send("position startpos", "go movetime 400"); time.sleep(0.2); during = e.threads()
         out = e.until(lambda l: l.startswith("bestmove")); time.sleep(0.02); after = e.threads(); busy = e.busy()

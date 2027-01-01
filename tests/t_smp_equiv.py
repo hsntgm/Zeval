@@ -6,18 +6,18 @@ Linux only (needs nasm, ld).  Builds a TEST binary in a temp dir: the release fl
                      "info string smpunit <k> <nodes> <rootscore> <rootbest> <depth>" for unit 0 (main thread) and every helper after the join
     -DNOTT           transposition table off (every probe misses, tt_store does nothing): the threads share NOTHING, so every search is deterministic
     -DSMP_ASPSTEP=0  the helpers use the same aspiration window as the main thread
-In that build, with Threads = 3, the main thread and the helper threads 1 and 2 search the same position to the same fixed depth at the same time, each in its
+In that build, with Threads = 64, the main thread and the helper threads 1 .. 63 search the same position to the same fixed depth at the same time, each in its
 own copy of the code with its own state block.  The helper flavour of think() (no clock, no output, other exits) must then have done EXACTLY what the main
 thread did:
-  1. for every position of tests/golden_depth8.json (60), depth 7: the nodes, root score, best move and depth of the units 0, 1 and 2 are identical;
+  1. for every position of tests/golden_depth8.json (60), depth 7: the nodes, root score, best move and depth of all units are identical;
   2. the main thread's node count is identical to a Threads=1 run of the same build (the helper threads do not disturb the main thread);
   3. 4 positions WITH game history (repetitions): the helper units see the history (the main thread pushes ustack to them) and agree with the
      main thread;
   4. self-test: a helper flavour that ends one iteration early (jg -> jge on the depth test) and one with another aspiration window are both
-     caught by check 1; helpers that do not get the game history (ustack copy removed) are caught by check 3.
+     caught by check 1; helpers that do not get the game history (ustack copy removed) are caught by check 3.  These builds have 3 units.
 Whether the threads share the table CORRECTLY (lock-free XOR scheme) is tested by tests/t_ttrace.py; what a helper may write is audited by tests/t_smp_audit.py.
 
-usage: python3 tests/t_smp_equiv.py [--depth 7] [--positions 60] [--threads 3]       exit code 0 = everything passed
+usage: python3 tests/t_smp_equiv.py [--depth 7] [--positions 60] [--threads 64]      exit code 0 = everything passed
        python3 tests/t_smp_equiv.py --exe "wine zeval_smptest.exe" ...     checks 1 and 2 and the history check on a ready-made test build of any platform
            (testbuild/zeval_smptest.exe = build/build.sh with NASMFLAGS="-DSMPTEST -DNOTT -DSMP_ASPSTEP=0"; Windows: CreateThread helpers); no building, no self-tests
 """
@@ -28,8 +28,8 @@ sys.path.insert(0, HERE)
 from _eng import expect, finish, start      # a crashed / silent engine ends the script with exit code 2 and one ERROR line
 args = sys.argv[1:]
 def opt(name, default): return type(default)(args[args.index(name) + 1]) if name in args else default
-DEPTH = opt("--depth", 7); NPOS = opt("--positions", 60); TH = opt("--threads", 3)
-NU = max(TH, 3)
+DEPTH = opt("--depth", 7); NPOS = opt("--positions", 60); TH = opt("--threads", 64)
+NSELF = 3                                    # threads and units of the self-test builds
 EXE_ARG = args[args.index("--exe") + 1] if "--exe" in args else None
 
 def sh(cmd, **kw):
@@ -37,15 +37,15 @@ def sh(cmd, **kw):
     if r.returncode: print("FAILED:", " ".join(cmd), "\n", r.stdout[-800:], r.stderr[-1500:]); sys.exit(2)
     return r.stdout
 
-def build(tmp, srcdir, name, extra):
+def build(tmp, srcdir, name, units):
     asm_path = os.path.join(tmp, name + ".asm")
     parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
     with open(asm_path, "wb") as o:
         for p in parts: o.write(open(os.path.join(srcdir, p), "rb").read())
     objs = []
-    for k in range(NU):
+    for k in range(units):
         ob = os.path.join(tmp, f"{name}_u{k}.o")
-        sh(["nasm", "-f", "elf64", f"-DUNIT={k}", f"-DNUNITS={NU}", "-DSMPTEST", "-DNOTT", "-DSMP_ASPSTEP=0"] + extra + [asm_path, "-o", ob]); objs.append(ob)
+        sh(["nasm", "-f", "elf64", f"-DUNIT={k}", f"-DNUNITS={units}", "-DSMPTEST", "-DNOTT", "-DSMP_ASPSTEP=0", asm_path, "-o", ob]); objs.append(ob)
     exe = os.path.join(tmp, name)
     sh(["ld"] + objs + ["-o", exe])
     return exe
@@ -74,12 +74,12 @@ def run(exe, fens, threads):
         if p.poll() is None: p.kill()
     return res
 
-def compare(exe, fens):
-    multi = run(exe, fens, TH); single = run(exe, fens, 1)
+def compare(exe, fens, threads):
+    multi = run(exe, fens, threads); single = run(exe, fens, 1)
     bad_units = []; bad_main = []
     for i, ((u, last), (u1, last1)) in enumerate(zip(multi, single)):
         ref = u.get(0)
-        if ref is None or any(u.get(k) != ref for k in range(TH)) or "EOF" in u:
+        if ref is None or any(u.get(k) != ref for k in range(threads)) or "EOF" in u:
             bad_units.append((i, u))
         if last is None or last1 is None or (ref is not None and ref[0] != last1[1]):
             bad_main.append((i, ref, last1))
@@ -101,13 +101,13 @@ def main():
     tmp = tempfile.mkdtemp(prefix="smpequiv_")
     try:
         src = os.path.join(ROOT, "src")
-        exe = EXE_ARG or build(tmp, src, "good", [])
-        bu, bm = compare(exe, fens)
+        exe = EXE_ARG or build(tmp, src, "good", max(TH, 3))
+        bu, bm = compare(exe, fens, TH)
         for x in bu[:5]: print("    units differ:", x)
         for x in bm[:5]: print("    main differs from Threads=1:", x)
         check(not bu, f"{len(fens)} positions, depth {DEPTH}: unit 0 and the helper units 1..{TH-1} agree on nodes, root score, best move and depth ({len(bu)} differ)")
         check(not bm, f"main thread with {TH} threads == Threads=1 (nodes of the main thread, {len(bm)} differ)")
-        bh, bmh = compare(exe, HIST)
+        bh, bmh = compare(exe, HIST, TH)
         for x in bh[:5]: print("    units differ:", x)
         check(not bh and not bmh, f"{len(HIST)} positions with game history (repetitions): the helper units see the history and agree with the main thread ({len(bh)} differ)")
         if EXE_ARG:
@@ -120,8 +120,8 @@ def main():
             p4 = os.path.join(bsrc, "p4_search.asm"); s = open(p4).read()
             if s.count(old) != 1: check(False, f"self-test setup: pattern of '{name}' not found exactly once"); continue
             open(p4, "w").write(s.replace(old, new))
-            exe_b = build(tmp, bsrc, "broken" + str(abs(hash(name))), [])
-            bu2, bm2 = compare(exe_b, fens[:30])
+            exe_b = build(tmp, bsrc, "broken" + str(abs(hash(name))), NSELF)
+            bu2, bm2 = compare(exe_b, fens[:30], NSELF)
             check(bool(bu2), f"self-test: {name} is caught ({len(bu2)} of 30 positions differ)")
         # the history is only seen if ustack is pushed: without the copy the helpers must differ on the positions with history
         bsrc = os.path.join(tmp, "src_nohist"); shutil.copytree(src, bsrc)
@@ -130,8 +130,8 @@ def main():
         if s.count(old) != 1: check(False, "self-test setup: ustack copy not found exactly once")
         else:
             open(p7, "w").write(s.replace(old, "    mov qword [rdx + nodes - tlb_0], 0"))
-            exe_h = build(tmp, bsrc, "nohist", [])
-            bh2, _ = compare(exe_h, HIST)
+            exe_h = build(tmp, bsrc, "nohist", NSELF)
+            bh2, _ = compare(exe_h, HIST, NSELF)
             check(bool(bh2), f"self-test: helpers that do not get the game history are caught ({len(bh2)} of {len(HIST)} positions differ)")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

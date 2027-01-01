@@ -9,8 +9,8 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 - Up to 64 search threads (32 until now): UCI option `Threads` 1 to 64, `NUNITS` 64 in `build/build.sh`, `build/build.bat` and the build tools. The unit
   masks are 64 bits wide and 8-byte aligned. The search and the node counts with `Threads` 1 are unchanged. Each unit is a copy of the search code and
   its tables, so the binaries and their static memory about double (Linux 2.4 → 4.7 MB, `zeval.exe` 1.7 → 3.3 MB, `.bss` 142 → 277 MB on Linux,
-  131 → 254 MB in `zeval.exe`, committed by Windows at start). `tests/t_smp_audit.py` checks the width and the alignment of every unit mask; the Lazy SMP, large page, NUMA and unit tests run
-  with 64 units.
+  131 → 254 MB in `zeval.exe`, committed by Windows at start). `tests/t_smp_audit.py` checks the width and the alignment of every unit mask,
+  `tests/t_smp_equiv.py` compares all 63 helpers with the main thread; the Lazy SMP, large page, NUMA and unit tests run with 64 units.
 
 ### NUMA
 
