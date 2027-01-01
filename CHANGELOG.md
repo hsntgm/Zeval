@@ -11,6 +11,7 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
   its tables, so the binaries and their static memory about double (Linux 2.4 → 4.7 MB, `zeval.exe` 1.7 → 3.3 MB, `.bss` 142 → 277 MB on Linux,
   131 → 254 MB in `zeval.exe`, committed by Windows at start). `tests/t_smp_audit.py` checks the width and the alignment of every unit mask,
   `tests/t_smp_equiv.py` compares all 63 helpers with the main thread; the Lazy SMP, large page, NUMA and unit tests run with 64 units.
+- Without a `go nodes` limit the main thread no longer sums the helpers' node counters at each time check. The search is unchanged.
 
 ### NUMA
 

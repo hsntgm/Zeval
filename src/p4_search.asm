@@ -472,6 +472,8 @@ check_time:
 %else
     cmp dword [ponderflag], 0   ; pondering: only the input can end the search
     jne .poll
+    cmp qword [nodelim], -1     ; no "go nodes" limit: do not read the helpers' node counters
+    je .nn
     NODES_ALL                   ; go nodes: the limit is a limit of the TOTAL over all threads
     cmp rax, [nodelim]
     jb .nn
