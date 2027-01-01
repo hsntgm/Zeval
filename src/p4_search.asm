@@ -7022,6 +7022,17 @@ search:
     and edx, 127
     cmp byte [board+rdx], 0
     jne .cun                        ; the best move captures
+    mov edx, [rbp+L_BESTMV]
+    and edx, 127                    ; from
+    movzx edx, byte [board+rdx]
+    and edx, 7
+    cmp edx, 1
+    jne .cu0
+    mov edx, [rbp+L_BESTMV]
+    shr edx, 7
+    xor edx, [rbp+L_BESTMV]         ; to ^ from
+    test edx, 7
+    jnz .cun                        ; a pawn that changes file onto an empty square: en passant
 .cu0:mov edx, eax
     neg edx
     cmovs edx, eax

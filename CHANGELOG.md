@@ -4,6 +4,12 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Search
+
+- An en passant best move counts as a capture for the correction history and no longer updates it. The empty destination let it pass as a quiet move.
+- The 13 golden references of the builds with `EV_CORR` are recorded again; the 60 positions of the default build take 1,197,823 nodes (1,195,025
+  before), with the same best moves and three other final scores.
+
 ### Draws
 
 - The en passant square is kept after a double push, and from a FEN, only when a capture there is legal. A pinned pawn next to the pushed one gave the
