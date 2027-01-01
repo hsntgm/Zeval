@@ -71,7 +71,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 | Late move reductions | Table R = 0.788 + log2(d) · log2(m) · 0.194, from move `LMR_MINM` 4; modified by the LMR switches below | `LMR_TB` 788 (T71), `LMR_TF` 1940 (T72) |
 | Move ordering | TT move, queen promotions, good captures (MVV-LVA + capture history), 2 killers, quiet moves (butterfly history + continuation history), under-promotions, bad captures (scores: the table below); generated in stages, each only when the stage before it ends without a cutoff | `STAGED` 1 |
 | Quiet history | Butterfly table [side][from attacked][to attacked][from][to] (`QT_HIST`; attacked by the side not to move); bonus min(18 · d², 1389), gravity, ±16000 | `HIST_BA` 18 (T67), `HIST_BMAX` 1389 (T68) |
-| Draw detection | Repetition, fifty-move rule, insufficient material; a checkmate on the 100th half-move still counts as mate; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
+| Draw detection | Repetition, fifty-move rule (also in quiescence), insufficient material; a checkmate on the 100th half-move still counts as mate; the en passant square is part of the position only when a capture there is legal; a node below alpha 0 that can repeat an earlier position with one move is searched with alpha 0 | `R50MATE` 1 (0 = every node at half-move clock 100 is a draw), `CYCLE` 1 |
 
 
 **Move ordering scores** (`score_moves`; the constants and their assembler checks are in `src/p1_data.asm`, the defaults `CONTHIST` 1,
@@ -736,6 +736,7 @@ subtract two readings.
 | Late moves in quiescence (`QS_MCP`) | `MCPVERIFY` + `INCHKVERIFY` (`tests/t_qsmcp.py`, also `--selftest`) | exit codes 31, 4 / 5 |
 | Quiet history by threats (`QT_HIST`): the attack set, its cache, the history index | `QTVERIFY` (`tests/t_qthist.py`, also `--selftest`) | exit codes 32 / 33 / 34 |
 | The LMP pass of `LMPSKIP`, the move count | `LMPSKIPVERIFY`, `MCNTVERIFY`, `STAGEVERIFY` (`tests/t_lmpskip.py`, also `--selftest`) | exit codes 26 / 27, 15 / 16 |
+| En passant square in the key, 50-move rule in quiescence | `tests/t_epdraw.py`, also `--selftest` | the position of python-chess; score 0 or the mate |
 | Move loop pruning (`PR_PV`, `CHP_LD`, `SEE_CL`) | `tests/t_moveprune.py`, also `--selftest` | another node count without `PREPRUNE`; exit codes 26 / 27, 15 / 16 |
 | Correction history (`EV_CORR`, `CORR_X`): the indexes, the correction, the update at the end of a node | `tests/t_golden.py`, `tests/t_units.py`; `CORR_X` 0: `tools/ci_invariants.sh` (build and smoke) | another tree; a unit that searches differently from unit 0 (the table is per unit; `ucinewgame` clears it) |
 | Continuation correction (`CORR_CC`): the rows, the column, the entry, the clear | `CCVERIFY` (`tests/t_ccorr.py`, also `--selftest`) | exit code 36 / 37; a search after `ucinewgame` that differs from a fresh one |

@@ -485,9 +485,9 @@
 "d4 cp 483 n858 d6e5 h2f2 c6d4 b5d4",
 "d5 cp 481 n1332 d6e5 h2f2 c6d4 b5d4 e5d4",
 "d6 cp 501 n2129 d6e5 h2f2 a7a6 d3d4 e5e3",
-"d7 cp 521 n5265 d6e5 d3d4 e5e3 h2f2 g8f6 f1g2",
-"d8 cp 496 n16217 d6e7 c2c4 d5c4 b5c3 c6d4 d3c4 f8g7 d1d3",
-"bestmove d6e7 ponder c2c4"
+"d7 cp 521 n5268 d6e5 d3d4 e5e3 h2f2 g8f6 f1g2",
+"d8 cp 519 n17123 d6e7 h2f2 e6e5 b5c3 g8f6 a1b1",
+"bestmove d6e7 ponder h2f2"
 ],
 [
 "d1 cp 59 n94 b2d2",

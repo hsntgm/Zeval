@@ -41,6 +41,7 @@ by `tools\build_testbuilds.bat` (Linux: `sh tools/build_testbuilds.sh`).
 | `t_golden.py` | 60 positions at depth 8: score, nodes and best move of every iteration must equal a recorded reference (`golden_depth8*.json`, one per build variant, listed in the script). |
 | `t_identical.py` | Two builds (e.g. Linux and Windows) give identical search output on the same positions. |
 | `t_perft.py` | Move generation against python-chess (divide, 400 positions), plus the published perft totals of the six standard positions. |
+| `t_epdraw.py` | The en passant square is kept after a move and from a FEN exactly when a capture there is legal (python-chess, 3,000 double pushes), the repetition of such a position scores 0, and quiescence knows the 50-move rule and a mate on the 100th half-move. `--selftest` (Linux). |
 | `t_ttage.py` | 130 identical searches in one process give identical trees (regression test for the table age counter). |
 | `t_phash.py` | *build* Without the pawn cache (`-DEV_PHASH=0`; the default has it, with `EV_PPAIRS`), with the attack maps and with a 16-entry cache the evaluation searches the same trees as the default. |
 | `t_evhash.py` | *build* The evaluation cache (`EV_HASH`): off, with 2 entries and with every hit evaluated again (`EVHVERIFY`, exit 45), also from the endgame starts and with `EV_ENDG3` 1, the search is the one of the default; a deliberate fault must be found; prints the hit rate. |

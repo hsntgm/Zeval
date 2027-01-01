@@ -747,7 +747,7 @@ setfen:
     add edx, ecx
     inc rsi
     ; kept only when the square is empty, the pawn that made the double step stands behind it and a pawn of the side to move can
-    ; capture it (the rule of domove): otherwise the key would differ from that of the same position reached by moves, and gen
+    ; capture it (.fin: legally; the rule of domove): otherwise the key would differ from that of the same position reached by moves, and gen
     ; would write a capture that does not exist
     cmp byte [board+rdx], 0
     jne .epd
@@ -832,7 +832,17 @@ setfen:
 .fin:
     mov dword [gply], 0
     mov dword [ply], 0
+    cmp dword [epsq], 0         ; no legal en passant capture: no square, as after a move (domove)
+    je .epn
+    call recompute_all          ; ep_legal reads the king squares and the bitboards
+    mov edi, [stm]
+    call ep_legal
+    test eax, eax
+    jnz .epk
+    mov [epsq], eax             ; 0: the key is made again without the file
+.epn:
     call recompute_all
+.epk:
     pop rbx
     ret
 %endif                          ; UNIT == 0 (ob_move .. setfen)
@@ -1722,6 +1732,69 @@ kz_rezone:
     ret
 %endif
 
+; ep_legal(edi = 0 / 8: the side that may capture on [epsq] (not 0)) -> eax = 1 if a pawn of it can do so without leaving its king attacked.
+; The capture is made on the bitboards (BB 0: on the board) for the test and taken back.  Clobbers rcx rdx rsi rdi r8 r10; keeps the rest
+ep_legal:
+    push rbx
+    push rbp
+    push r9
+    push r11
+    push r12
+    push r13
+    mov ebp, edi
+    mov r12d, [epsq]
+    lea r13d, [r12-16]
+    test ebp, ebp
+    jz .w
+    lea r13d, [r12+16]          ; r13 = the pawn that made the double step
+.w: lea ebx, [r13-1]            ; rbx = the square next to it: left, then right
+.l: test bl, 0x88
+    jnz .n
+    lea eax, [rbp+1]
+    cmp [board+rbx], al
+    jne .n
+    call .flip
+    mov eax, ebp
+    shr eax, 3
+    mov edi, [ksq+rax*4]
+    mov esi, ebp
+    xor esi, 8
+    call attacked
+    mov r9d, eax
+    call .flip
+    xor eax, eax
+    test r9d, r9d
+    jz .yes
+.n: add ebx, 2
+    lea ecx, [r13+1]
+    cmp ebx, ecx
+    je .l
+    xor eax, eax
+    jmp .r
+.yes:
+    inc eax
+.r: pop r13
+    pop r12
+    pop r11
+    pop r9
+    pop rbp
+    pop rbx
+    ret
+.flip:                          ; the capture, or back; keeps r9
+    lea edx, [rbp+1]            ; the capturing pawn
+%if BB
+    BBX rdx, ebx, rax, eax, r10
+    BBX rdx, r12d, rax, eax, r10
+    xor edx, 8                  ; the captured one
+    BBX rdx, r13d, rax, eax, r10
+%else
+    xor [board+rbx], dl
+    xor [board+r12], dl
+    xor edx, 8
+    xor [board+r13], dl
+%endif
+    ret
+
 ; domove(edi = move) -> eax = 1 if the move was legal (own king not attacked)
 ; The move is ALWAYS applied; the caller must call undomove afterwards.
 domove:
@@ -2051,7 +2124,8 @@ domove:
     and eax, ecx
     mov [castle], eax
     xor r12, [zobc+rax*8]
-    ; en passant square after a double push (only if an enemy pawn can capture)
+    ; en passant square after a double push, only if an enemy pawn can capture there legally: else the position would get another key than
+    ; the same one reached without the double push, and a repetition would be missed
     movzx eax, byte [r11+28]
     and eax, 7
     cmp eax, 1
@@ -2079,8 +2153,17 @@ domove:
     lea ecx, [rbx+rbp]
     shr ecx, 1
     mov [epsq], ecx
+    mov edi, r9d
+    xor edi, 8
+    call ep_legal
+    test eax, eax
+    jz .noep
+    mov ecx, [epsq]
     and ecx, 7
     xor r12, [zobe+rcx*8]
+    jmp .noset
+.noep:
+    mov [epsq], eax             ; 0
 .noset:
     mov [hashk], r12
     mov [mgsc], r13d

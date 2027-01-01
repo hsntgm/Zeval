@@ -2930,6 +2930,22 @@ qsearch:
     call check_time
 .nt:STOPTEST
     jne .ret0
+    cmp dword [halfm], 100          ; 50-move rule (after a quiet evasion): a draw unless the side to move is checkmated, as in search
+    jl .nr50
+%if R50MATE
+    call in_check
+    test eax, eax
+    jz .ret0
+    call has_legal
+    test eax, eax
+    jnz .ret0
+    mov eax, -MATE
+    add eax, [ply]
+    jmp .retv
+%else
+    jmp .ret0
+%endif
+.nr50:
     cmp dword [ply], MAXPLY-2
     jge .retstatic
     ; ---- transposition table probe (cutoffs only in null-window nodes)

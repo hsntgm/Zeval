@@ -4,6 +4,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Draws
+
+- The en passant square is kept after a double push, and from a FEN, only when a capture there is legal. A pinned pawn next to the pushed one gave the
+  same position two keys, so its repetition was missed.
+- Quiescence follows the 50-move rule: a quiet evasion on the 100th half-move is a draw, unless it mates. It got the static score.
+- Ten golden references are recorded again; the 60 positions of the default build take 1,195,025 nodes, with the same moves and scores.
+  New `tests/t_epdraw.py`.
+
 ### Threads
 
 - Up to 64 search threads (32 until now): UCI option `Threads` 1 to 64, `NUNITS` 64 in `build/build.sh`, `build/build.bat` and the build tools. The unit
