@@ -496,7 +496,7 @@ section .text
 ; ---- LMR modifiers (integer plies; each one only changes the reduction R of a late quiet move, R stays inside 0 .. newdepth-1):
 ; ----   LMR_CUT 1    cut node: R + LMR_CUTP (default 1)              LMR_IMPR 1  not improving: R + 1   (2: improving also R - 1)
 ; ----   LMR_HIST 1   quiet non-killer move: history > +LMR_HT R - 1, history < -LMR_HT R + 1 (LMR_HT 8575, history range +-16000)
-; ----   LMR_TTC 1    the TT move is a capture: R + 1                 LMR_MINM n  first reduced move number (default 4; 3 = one move earlier)
+; ----   LMR_TTC 1    the TT move captures or queens: R + 1           LMR_MINM n  first reduced move number (default 4; 3 = one move earlier)
 ; ----   LMR_BADCAP 1 captures that SEE sorted behind the quiet moves (bad captures) are reduced too (R from the same table)
 ; ----   LMR_RES 1    after a reduced search that beat alpha: score > best + LMR_DEEPM + 2 * newdepth -> re-search 1 ply deeper;
 ; ----                score < best + LMR_SHALM -> 1 ply shallower than the unreduced depth
@@ -526,7 +526,7 @@ section .text
 ; ----            (RAZOR_SQ 1, default: 380 / 1130 / 2380 cp) or RAZOR_B + RAZOR_M * depth (RAZOR_SQ 0)
 ; ----   RAZOR_MATE 1  no razoring when alpha is a mate score (>= MATEB): there the test always passes and the qsearch cannot find a
 ; ----            quiet mate, so a shorter mate below a found one was cut away (the mirror of the beta guard RFP already has)
-; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture, and returns (RFP_BB * beta + (1024 - RFP_BB) * eval) / 1024 instead of eval - margin
+; ----   RFP_EXT 1  RFP only if there is no TT move or it is a capture or a queen promotion, and returns (RFP_BB * beta + (1024 - RFP_BB) * eval) / 1024 instead of eval - margin
 ; ----   IIR_CUT 1  IIR only at PV / cut nodes and depth >= IIR_MIND (6)       TTCUT_COND 1  TT cutoff needs (cutNode == (ttScore >= beta)) or depth > 4
 ; ----   FUT_LMRD 1 futility pruning on lmrDepth = depth - 1 - R(depth, move number) instead of the plain depth (also in the pre-make test)
 ; ----   EVALDIFF_HIST 1  history of the opponent's last quiet move is nudged by the change of the static eval, EDH_M per unit
@@ -537,7 +537,7 @@ section .text
 ; ----   EV_R50 1   eval -= trunc(eval * halfmove clock / EV_R50C) (EV_R50C 200): the eval fades towards 0 as the fifty-move rule comes closer
 ; ----   EV_CORR 1  (default; 0 = without) pawn correction history: per thread unit and side to move, 2^CORR_BITS (14) entries (int16, 1/256 cp) indexed by a hash of
 ; ----              both pawn bitboards (black's multiplied by its own odd constant before the two are combined, so that no white pawn and black
-; ----              pawn cancel); eval += the entry rounded to cp.  At the end of a search node (not in check, best move not a capture (en passant is one), no mate
+; ----              pawn cancel); eval += the entry rounded to cp.  At the end of a search node (not in check, best move not a capture (en passant and a queen promotion count as one), no mate
 ; ----              score, the bound does not contradict the direction): bonus = clamp((best - eval) * min(depth, 8) * 2^(5 - CORR_RS),
 ; ----              +-CORR_BMAX), entry += bonus - entry * |bonus| / CORR_LIMIT, clamped to +-CORR_LIMIT (CORR_CAP cp).  One update at depth 8
 ; ----              moves the entry by 2^-CORR_RS of the error (CORR_RS 3, default: 1/8; 5: 1/32; 0: all of it).  Cleared with the other tables (ucinewgame / Clear Hash).

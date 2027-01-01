@@ -3594,7 +3594,7 @@ evq_v:
 %define L_TTB    116               ; bound of the TT hit of this node (0 = no hit, 1 lower, 2 upper, 3 exact), only when a switch needs it
 %define L_TTSC   120               ; ... its score (mate-adjusted to this ply)
 %define L_TTDP   124               ; ... its depth
-%define L_TTCAP  128               ; the TT move is a capture (board of the node's own position)
+%define L_TTCAP  128               ; the TT move is a capture or a queen promotion
 %define L_ORDQ   132               ; ORDSTAT only: quiet moves picked at this node
 %define L_NB     136               ; qword: [nodes] before the child search of a root move (TM_EFFORT)
 %define L_TMP2   144               ; CONTHIST with CH_BL: the continuation bonus of a cutoff
@@ -4352,10 +4352,12 @@ search:
     dec dword [rbp+L_DEPTH]
 .noiir:
 %if LMR_TTC || RFP_EXT
-    mov dword [rbp+L_TTCAP], 0      ; the TT move captures something (looked at on the node's own position, before any move is made)
+    mov dword [rbp+L_TTCAP], 0      ; capture or queen promotion TT move (the node's own position, before any move is made)
     mov ecx, [rbp+L_TTMV]
     test ecx, ecx
     jz .ttcd
+    cmp ecx, 3 << 14                ; a queen promotion counts as a capture (the move holds nothing above bit 15)
+    jae .ttcap
     shr ecx, 7
     and ecx, 127
     cmp byte [board+rcx], 0
@@ -4541,7 +4543,7 @@ search:
     jne .rfpx
 %endif
 %if RFP_EXT
-    cmp dword [rbp+L_TTMV], 0       ; only when there is no TT move or it is a capture
+    cmp dword [rbp+L_TTMV], 0       ; only when there is no TT move or it is a capture / queen promotion
     je .rfpt
     cmp dword [rbp+L_TTCAP], 0
     je .rfpx
@@ -6100,7 +6102,7 @@ search:
 .lh0:
 %endif
 %if LMR_TTC
-    cmp dword [rbp+L_TTCAP], 0      ; the TT move is a capture: the quiet moves are less likely to be best
+    cmp dword [rbp+L_TTCAP], 0      ; capture / queen promotion TT move: the quiet moves are less likely to be best
     je .ltc
     inc r13d
 .ltc:
@@ -7030,6 +7032,8 @@ search:
     mov edx, [rbp+L_BESTMV]
     test edx, edx
     jz .cu0
+    cmp edx, 3 << 14                ; a queen promotion counts as a capture
+    jae .cun
     shr edx, 7
     and edx, 127
     cmp byte [board+rdx], 0

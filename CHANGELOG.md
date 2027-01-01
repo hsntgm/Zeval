@@ -6,6 +6,9 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ### Search
 
+- A queen promotion counts as a capture in the two places that read only the destination square: a TT move of this kind is a capture TT move
+  (`RFP_EXT`, `LMR_TTC`), and such a best move no longer updates the correction history. Under-promotions are unchanged.
+- The 13 golden references of the bitboard builds are recorded again; the 60 positions of the default build take 1,186,296 nodes (1,197,794 before).
 - An en passant best move counts as a capture for the correction history and no longer updates it. The empty destination let it pass as a quiet move.
 - The 13 golden references of the builds with `EV_CORR` are recorded again; the 60 positions of the default build take 1,197,823 nodes (1,195,025
   before), with the same best moves and three other final scores.

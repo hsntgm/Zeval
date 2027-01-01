@@ -81,8 +81,8 @@
 "d4 cp -69 n1002 e2a6 b4c3 d2c3 e6d5",
 "d5 cp -100 n4702 e2a6 e6d5 c3b5 e7e5",
 "d6 cp -86 n5217 e2a6 e6d5 c3b5 e7e5 d2f4",
-"d7 cp -81 n7982 e2a6 b4c3 d2c3 h3g2 f3g2 e6d5 f2f3",
-"d8 cp -98 n10181 e2a6 b4c3 d2c3 h3g2 f3g2 e6d5 e5g6 f7g6",
+"d7 cp -80 n8032 e2a6 b4c3 d2c3 h3g2 f3g2 e6d5 f2f3",
+"d8 cp -98 n10293 e2a6 b4c3 d2c3 h3g2 f3g2 e6d5 e5g6 f7g6",
 "bestmove e2a6 ponder b4c3"
 ],
 [
@@ -99,12 +99,12 @@
 [
 "d1 cp -462 n277 c4c5 a3b4",
 "d2 cp -623 n618 c4c5 a3b4 c5b6",
-"d3 cp -623 n841 c4c5 a3b4 c5b6 b2a1q",
-"d4 cp -623 n1116 c4c5 a3b4 c5b6 b2a1q d1a1",
-"d5 cp -623 n1450 c4c5 a3b4 c5b6 b2a1q d1a1 b4a4",
-"d6 cp -557 n2300 c4c5 a3b4 c5b6 b2a1r",
-"d7 cp -536 n3581 c4c5 b6c5 b4c5 a3c5 g1h1 b2a1q d1a1",
-"d8 cp -516 n5106 c4c5 b6c5 b4c5 a3c5 g1h1 b2a1q d1a1 a8a7",
+"d3 cp -623 n839 c4c5 a3b4 c5b6 b2a1q",
+"d4 cp -623 n1114 c4c5 a3b4 c5b6 b2a1q d1a1",
+"d5 cp -623 n1448 c4c5 a3b4 c5b6 b2a1q d1a1 b4a4",
+"d6 cp -557 n2298 c4c5 a3b4 c5b6 b2a1r",
+"d7 cp -536 n3579 c4c5 b6c5 b4c5 a3c5 g1h1 b2a1q d1a1",
+"d8 cp -516 n5100 c4c5 b6c5 b4c5 a3c5 g1h1 b2a1q d1a1 a8a7",
 "bestmove c4c5 ponder b6c5"
 ],
 [
@@ -286,8 +286,8 @@
 "d4 cp 92 n410 a4e8 e7e8 g5h6 d5e4",
 "d5 cp 147 n611 a4e8 e7e8",
 "d6 cp 214 n1045 a4e8 e7e8 g5h6",
-"d7 cp 247 n1730 a4e8 e7e8 g5h6 a6h6 b1c3",
-"d8 cp 226 n3892 a4e8 e7e8 g5h6 g8h6 b4b5 d5e4 b5a6 e4d3",
+"d7 cp 247 n1726 a4e8 e7e8 g5h6 a6h6 b1c3",
+"d8 cp 226 n3918 a4e8 e7e8 g5h6 g8h6 b4b5 d5e4 b5a6 e4d3",
 "bestmove a4e8 ponder e7e8"
 ],
 [
@@ -340,9 +340,9 @@
 "d3 cp -920 n656 g7h8 h6g4 h2g2",
 "d4 cp -920 n874 g7h8 h6g4 h2g2 e3f2",
 "d5 cp -926 n1718 g7h8 h6g4 h2g2 a8a6 b1d2",
-"d6 cp -935 n2226 g7h8 h6g4 h2g2 a8a6 h8f6 e3f2",
-"d7 cp -1053 n7418 g4f5 h6g4 g7h8 e3f2 h2f2 g4f2 h3f2",
-"d8 cp -1093 n13377 g7h8 h6g4 h8f6 g4h2 f6h4 e3f2 e1f2 a8a7",
+"d6 cp -935 n2224 g7h8 h6g4 h2g2 a8a6 h8f6 e3f2",
+"d7 cp -1053 n7907 g4f5 h6g4 g7h8 e3f2 h2f2 g4f2 h3f2",
+"d8 cp -1008 n12197 g7h8 h6g4 h8f6 e3f2 h2f2 h4g3",
 "bestmove g7h8 ponder h6g4"
 ],
 [
@@ -584,7 +584,7 @@
 "d5 cp -1814 n1283 b6c5 b4c5 h5h2 d1d6 a6b5",
 "d6 cp -1814 n1607 b6c5 b4c5 h5h2 d1d6 a6b5 d6e5",
 "d7 cp -1756 n4067 h5h2 c5b6 a7b7 d1d6 a6b5 d6e5",
-"d8 cp -2003 n16706 h5h2 c5b6 a7a8 d1d6 a6b5 d6e5 e8d8 e5c7 d8e8",
+"d8 cp -2003 n16427 h5h2 c5b6 a7a8 d1d6 a6b5 d6e5 e8d8 e5c7 d8e8",
 "bestmove h5h2 ponder c5b6"
 ],
 [
@@ -625,10 +625,10 @@
 "d2 cp 529 n254 f8a3 e3d4",
 "d3 cp 554 n985 f8a3 e3e4 d5f4",
 "d4 cp 554 n1434 f8a3 e3e4 d5f4 c1f4",
-"d5 cp 517 n6467 d4c3 a3c2 d8f6 d3d4 c7c5",
-"d6 cp 433 n12760 d4c3 d1b3 c3b2 c1b2 f8b4 e1f2",
-"d7 cp 440 n17051 d4c3 d1b3 c3b2 c1b2 f8b4 e1f2 a5a4",
-"d8 cp 434 n24160 f8a3 d1b3 d5f4 e3f4 b7f3 g2f3 a3e7",
+"d5 cp 517 n6451 d4c3 a3c2 d8f6 d3d4 c7c5",
+"d6 cp 433 n12730 d4c3 d1b3 c3b2 c1b2 f8b4 e1f2",
+"d7 cp 440 n16962 d4c3 d1b3 c3b2 c1b2 f8b4 e1f2 a5a4",
+"d8 cp 433 n24078 f8a3 d1b3 d5f4 e3f4 b7f3 g2f3 a3e7",
 "bestmove f8a3 ponder d1b3"
 ],
 [

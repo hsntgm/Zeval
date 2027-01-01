@@ -103,7 +103,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `RAZOR_SQ` | 1 | Razor margin grows with d² (0 = linear in d) | Default | quadratic +23.2 ± 29.5, linear +33.7 ± 27.1 (300 each, 30 ms), neither significant |
 | `RAZOR_MATE` | 1 | No razoring when alpha is a mate score (the mirror of the beta guard of reverse futility) | Default | 120 positions with a brute-force mate distance (mate ≤ 4, depth 20): exact distance 90 → 104, 1.6 % fewer nodes; tactics suites: same solutions, a shorter mate in 12 of 94 mate scores, a longer one in 1; golden identical except the 2 positions that already score a mate |
 | `SEEKM` | 0 | After a completed iteration with \|score\| ≥ `SEEKM_T` (5000: a mate, a tablebase win or a won class value of the special evaluations) the next iteration of that thread does no razoring and no reverse futility, so a quiet mating move is not cut off; a root below the threshold searches the same tree | Retest | candidate `S7_SEEKM`. Alone: +0.3 ± 11.9 (1000 games, 10+0.1, no decision); on together with `ROOT_INFO`: −16.8 ± 13.4 (620 games), so both are off, to be retested one at a time. `tests/t_matedist.py`, shortest mate at depth 6: 84.8 % → 98.3 % |
-| `RFP_EXT` | 1 | Reverse futility only without a TT move or with a capture TT move; returns (`RFP_BB` · beta + (1024 − `RFP_BB`) · eval) / 1024 | Default | same group |
+| `RFP_EXT` | 1 | Reverse futility only without a TT move or with a capture or queen promotion TT move; returns (`RFP_BB` · beta + (1024 − `RFP_BB`) · eval) / 1024 | Default | same group |
 | `FUT_LMRD` | 1 | Futility pruning on the LMR-reduced depth | Default | same group |
 | `NMP_TTG` | 1 | No null move when the TT already proves score < beta | Default | same group |
 | `TTCUT_COND` | 1 | A TT cutoff needs cutNode == (ttScore ≥ beta) or depth > 4 | Default | same group |
@@ -135,7 +135,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 | `LMR_CUT` | 1 | R + `LMR_CUTP` at cut nodes | Default | LMR group: +31.4 ± 35 (200, 30 ms) |
 | `LMR_IMPR` | 1 | R + 1 when not improving (2: also R − 1 when improving) | Default (1) | value 2 never accepted |
 | `LMR_HIST` | 1 | R ∓ 1 for quiet history beyond ±`LMR_HT` | Default | LMR group |
-| `LMR_TTC` | 1 | R + 1 when the TT move is a capture | Default | LMR group |
+| `LMR_TTC` | 1 | R + 1 when the TT move is a capture or a queen promotion | Default | LMR group |
 | `LMR_RES` | 1 | After a reduced fail-high: re-search 1 ply deeper or shallower depending on the margin | Default | LMR group |
 | `LMR_MINM` | 4 | First reduced move number (3 = one move earlier) | Default (4) | 3 was not part of the accepted LMR group |
 | `CH_LMR` | 0 | LMR history step on the whole ordering score instead of the butterfly history | Closed | −14.3 |

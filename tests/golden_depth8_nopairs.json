@@ -81,8 +81,8 @@
 "d4 cp 38 n1195 e2a6 b4c3 d2c3 e6d5",
 "d5 cp -22 n3288 e2a6 b4c3 d2c3 e6d5 e5g4",
 "d6 cp -22 n3856 e2a6 b4c3 d2c3 e6d5 e5g4 f6g4",
-"d7 cp -97 n10653 e2a6 b4c3 d2c3 e6d5 a6d3 f6e4 d3e4 g7e5",
-"d8 cp -51 n15038 d5e6 a6e2 c3e2 e7e6 d2f4 e8c8",
+"d7 cp -97 n10603 e2a6 b4c3 d2c3 e6d5 a6d3 f6e4 d3e4 g7e5",
+"d8 cp -51 n14988 d5e6 a6e2 c3e2 e7e6 d2f4 e8c8",
 "bestmove d5e6 ponder a6e2"
 ],
 [
@@ -178,7 +178,7 @@
 "d5 cp 842 n1326 h1h3 c8h3",
 "d6 cp 922 n1770 h1h3 c8h3 b5d6",
 "d7 cp 920 n2457 h1h3 c8h3 b5d6 f7g6 a5b6 h3g4 f1d3",
-"d8 cp 879 n5864 h1h3 a8a5 h3f3 f7e7 f3f8 e7f8 b5d6 f8g8 f1d3",
+"d8 cp 879 n5876 h1h3 a8a5 h3f3 f7e7 f3f8 e7f8 b5d6 f8g8 f1d3",
 "bestmove h1h3 ponder a8a5"
 ],
 [
@@ -286,8 +286,8 @@
 "d4 cp 197 n405 a4e8 e7e8 g5h6 d5e4",
 "d5 cp 224 n723 a4e8 e7e8 g5h6",
 "d6 cp 156 n1466 a4e8 e7e8 g5h6 d5e4 h6h7 e4e3",
-"d7 cp 167 n1780 a4e8 e7e8 g5h6 d5e4 h6h7 e4e3 f2g1",
-"d8 cp 194 n2579 a4e8 e7e8 g5h6 d5e4 h6h7 e4e3",
+"d7 cp 167 n1776 a4e8 e7e8 g5h6 d5e4 h6h7 e4e3 f2g1",
+"d8 cp 191 n2485 a4e8 e7e8 g5h6 d5e4 h6h7 e4e3 f2g1",
 "bestmove a4e8 ponder e7e8"
 ],
 [
@@ -331,7 +331,7 @@
 "d5 cp -1476 n2539 d4g4 f5g4 h5g4 d2d4 c5d4",
 "d6 cp -1121 n2887 d4g4",
 "d7 cp -1239 n3935 d4g4 f5g4 h5g4 e5e6 b4a2 d2d4 c5d6",
-"d8 cp -1343 n5008 d4g4 f5g4 h5g4 d2d4 c5d4 b3b4 d4e5 c4c5",
+"d8 cp -1343 n5003 d4g4 f5g4 h5g4 d2d4 c5d4 b3b4 d4e5 c4c5",
 "bestmove d4g4 ponder f5g4"
 ],
 [
@@ -341,8 +341,8 @@
 "d4 cp -682 n434 g7h8 e3f2 h3f2 c7b7",
 "d5 cp -691 n732 g7h8 e3f2 h3f2 c7b7 b1d2",
 "d6 cp -691 n1202 g7h8 e3f2 h3f2 c7b7 b1d2 h4f2",
-"d7 cp -720 n3174 g7h8 e3f2 h3f2 c7b7 b1d2 g6g5 f4g5 h4g5",
-"d8 cp -1020 n11367 g7h8 h6g4 e5e6 e3f2 h2f2 g4f2 h3f2",
+"d7 cp -720 n3169 g7h8 e3f2 h3f2 c7b7 b1d2 g6g5 f4g5 h4g5",
+"d8 cp -1021 n11801 g7h8 h6g4 e5e6 e3f2 h2f2 g4f2 h3f2",
 "bestmove g7h8 ponder h6g4"
 ],
 [
@@ -584,7 +584,7 @@
 "d5 cp -1671 n1929 h5h2 c5b6 a7b7 d1d6 a6b5",
 "d6 cp -1692 n2575 h5h2 c5b6 a7b7 d1d6 a6b5 f1b5",
 "d7 cp -1797 n9499 b6c5 b4c5 h5h2 d1d6 a6b5 d6e5 e8d8",
-"d8 cp -1874 n19866 b6d8 d1h5 d7d6 b5b6 a7b7 h5h8 e8d7 h8d8",
+"d8 cp -1874 n19766 b6d8 d1h5 d7d6 b5b6 a7b7 h5h8 e8d7 h8d8",
 "bestmove b6d8 ponder d1h5"
 ],
 [
