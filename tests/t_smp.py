@@ -16,15 +16,15 @@ thread twice, 250 ms apart, and fails when the threads (except the main thread w
 times are counted in clock ticks (10 ms on Linux, 15.6 ms on Windows), hence a sum and a threshold instead of "any increase"; a helper that did not
 stop, or waiting threads that spin, use far more (measured: a pool whose 31 waiting threads spin uses the whole machine).
 
-  1. UCI:       option Threads is announced, default 1, max 32; values are clamped; Threads=1 after a 32-thread search gives the node counts of a fresh
+  1. UCI:       option Threads is announced, default 1, max 64; values are clamped; Threads=1 after a 64-thread search gives the node counts of a fresh
                 process (fixed-depth searches)
-  2. threads:   thread counts during / after a search by the rules above (no orphan), for 1, 2, 4, 8, 32 threads; no thread busy after the bestmove
-  3. moves:     the bestmove is legal on 24 different positions with Threads = 4 and 32, short and long searches
+  2. threads:   thread counts during / after a search by the rules above (no orphan), for 1, 2, 4, 33, 64 threads; no thread busy after the bestmove
+  3. moves:     the bestmove is legal on 24 different positions with Threads = 4 and 64, short and long searches
   4. stop:      go infinite with 8 threads (at most one per logical processor), stop -> bestmove within 150 ms, thread count by the rules, no thread busy; quit during a search -> exit code 0
                 within 1 s, no thread left
   5. mate:      a forced mate under go infinite: the helpers have stopped as soon as the main thread waits for stop (model 0: ended; model 1: none of them
                 uses CPU), the stop still answers
-  6. churn:     600 very short searches (go depth 1, go movetime 5, go nodes 100) with Threads = 32 / 8: no hang, no crash, thread count by the rules,
+  6. churn:     600 very short searches (go depth 1, go movetime 5, go nodes 100) with Threads = 64 / 8: no hang, no crash, thread count by the rules,
                 no thread busy afterwards, every move legal
   7. changes:   Threads 8 -> 1 -> 4 -> 2 -> 1 between searches; ucinewgame / Clear Hash with threads; Threads=1 afterwards == the node counts of a fresh process
   8. nodes:     go nodes N with Threads = 4: stops (the limit is a limit of the total, enforced by the main thread)
@@ -156,23 +156,23 @@ def main():
     e = Eng()
     # ---- 1. UCI
     e.send("uci"); o = e.until(lambda l: l == "uciok")
-    check("option name Threads type spin default 1 min 1 max 32" in o, "1. uci announces: option name Threads type spin default 1 min 1 max 32")
+    check("option name Threads type spin default 1 min 1 max 64" in o, "1. uci announces: option name Threads type spin default 1 min 1 max 64")
     e.send("setoption name Threads value 0", "setoption name Threads value 99", "setoption name Threads value x", "isready"); e.until(lambda l: l == "readyok")
     out, dt = e.go("position startpos", "go depth 6"); check(bm(out) is not None, "1. out-of-range / bad Threads values are accepted without harm", out[-2:])
     e.send("setoption name Threads value 1"); e.ready()
     def nodes_at(pos, d):
         o, _ = e.go(pos, f"go depth {d}")
         return [int(re.search(r"nodes (\d+)", l)[1]) for l in o if l.startswith("info depth")][-1]
-    e.send("ucinewgame"); e.ready(); after32 = [nodes_at("position fen " + f, 7) for f in FENS[:6]]
+    e.send("ucinewgame"); e.ready(); after64 = [nodes_at("position fen " + f, 7) for f in FENS[:6]]
     f0 = Eng(); f0.send("ucinewgame"); f0.ready(); ref = [nodes_at_e(f0, "position fen " + f, 7) for f in FENS[:6]]; f0.quit()
-    check(after32 == ref, "1. Threads=1 after a 32-thread search gives the node counts of a fresh process", (ref, after32))
+    check(after64 == ref, "1. Threads=1 after a 64-thread search gives the node counts of a fresh process", (ref, after64))
     # ---- 2. thread counts
     global POOL
     print("     thread counts / CPU time: %s" % ("/proc" if PROC else "psutil" if psutil is not None else "NOT AVAILABLE (pip install psutil): count and idle checks skipped"))
-    if POOL is None: POOL = COUNT and e.threads() > 1 + BASE      # check 1 searched with Threads = 32 (99 clamped): model 1 keeps those threads
+    if POOL is None: POOL = COUNT and e.threads() > 1 + BASE      # check 1 searched with Threads = 64 (99 clamped): model 1 keeps those threads
     print("     thread model: %s" % ("1, persistent helper threads (SMP_POOL)" if POOL else "0, a new thread per helper and search"))
     ok = True; det = []
-    for n in (1, 2, 4, 8, 32):
+    for n in (1, 2, 4, 33, 64):
         e.send(f"setoption name Threads value {n}"); e.ready(); before = e.threads()
         e.send("position startpos", "go movetime 400"); time.sleep(0.2); during = e.threads()
         out = e.until(lambda l: l.startswith("bestmove")); time.sleep(0.02); after = e.threads(); busy = e.busy()
@@ -181,13 +181,13 @@ def main():
     check(ok, "2. thread counts during / after a search follow the model, no thread busy after the bestmove (Threads, before, during, after, busy)", det)
     # ---- 3. legal moves
     ok = True; det = []
-    for n in (4, 32):
+    for n in (4, 64):
         e.send(f"setoption name Threads value {n}", "ucinewgame"); e.ready()
         for i, f in enumerate(FENS):
             out, dt = e.go("position fen " + f, "go movetime 60" if i % 2 else "go depth 9")
             m = bm(out)
             if not (m and legal(f, m)): ok = False; det.append((n, f, m))
-    check(ok, "3. bestmove legal on 24 positions with 4 and 32 threads", det[:3])
+    check(ok, "3. bestmove legal on 24 positions with 4 and 64 threads", det[:3])
     # ---- 4. stop / quit
     # the stop latency is measured with at most one search thread per logical processor (8 on a larger machine): with more threads than
     # processors the thread that reads "stop" waits for a time slice (about 200 ms on a 4-processor Windows Server runner with 8 threads)
@@ -222,7 +222,7 @@ def main():
           f"5. proven mate under go infinite: helpers stopped while the main thread waits for stop (threads {nt}, helpers busy {len(hb)}), bestmove {bm(out)}")
     # ---- 6. churn
     ok = True; det = []; t0 = time.time()
-    for n, cmds in ((32, ("go depth 1", "go movetime 5", "go nodes 100")), (8, ("go depth 1", "go movetime 5", "go depth 3"))):
+    for n, cmds in ((64, ("go depth 1", "go movetime 5", "go nodes 100")), (8, ("go depth 1", "go movetime 5", "go depth 3"))):
         e.send(f"setoption name Threads value {n}"); e.ready(); before = e.threads()
         for i in range(100):
             f = FENS[i % len(FENS)]
@@ -235,7 +235,7 @@ def main():
         if e.p.poll() is None and not tafter_ok(before, e.threads(), n): ok = False; det.append(("threads", e.threads()))
         if e.p.poll() is None and e.busy(): ok = False; det.append(("busy threads", len(e.busy())))
         if not ok: break
-    check(ok, f"6. 600 short searches with 32 / 8 threads: no hang, no crash, legal moves, threads by the model, none busy ({time.time()-t0:.1f} s)", det[:2])
+    check(ok, f"6. 600 short searches with 64 / 8 threads: no hang, no crash, legal moves, threads by the model, none busy ({time.time()-t0:.1f} s)", det[:2])
     # ---- 7. Threads changes, new game, clear hash
     e = Eng(); seq = [8, 1, 4, 2, 1]; ok = True; det = []
     for n in seq:

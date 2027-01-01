@@ -4,7 +4,7 @@
 The static tables of a thread unit are moved to a large page block at run time: the distance is added to every address in the relocation
 table that points into the .bss of the unit.
 
-  1. The objects of units 0, 1 and 31 (needs nasm; any system): no address relative to rip points into .bss, no address made from a .bss
+  1. The objects of units 0, 1 and 63 (needs nasm; any system): no address relative to rip points into .bss, no address made from a .bss
      label lies outside the .bss of its unit, none made from a .data or .text label outside its section, LP_BSSA / LP_BSSZ enclose all of .bss.
   2. Every branch, with zeval_lpmock.exe + lpmock.dll (tools/build_lpmock.sh; Windows or Wine; the scenarios are listed in tests/lpmock.asm).
      Each scenario changes Hash and Threads and must give: the right calls with the right arguments on an aligned stack, the privilege put
@@ -61,7 +61,7 @@ def objects():
         src = os.path.join(t, "z.asm")
         with open(src, "wb") as f:
             for p in PARTS: f.write(open(os.path.join(ROOT, "src", p), "rb").read())
-        J = {k: subprocess.Popen(["nasm", "-f", "win64", "-DWIN", "-DUNIT=%d" % k, "-DNUNITS=32", src, "-o", os.path.join(t, "%d.obj" % k)]) for k in (0, 1, 31)}
+        J = {k: subprocess.Popen(["nasm", "-f", "win64", "-DWIN", "-DUNIT=%d" % k, "-DNUNITS=64", src, "-o", os.path.join(t, "%d.obj" % k)]) for k in (0, 1, 63)}
         if any([p.wait() for p in J.values()]): check(False, "1. objects: nasm failed"); return
         O = {k: coff(os.path.join(t, "%d.obj" % k)) for k in J}
     d0, S0, Y0 = O[0]; glob = {y[0]: (S0[y[2] - 1][0], S0[y[2] - 1][1], y[1]) for y in Y0 if y and y[2] > 0}
@@ -83,7 +83,7 @@ def objects():
                 if ty in (1, 2) and not (0 <= t < size or (t == size and (home != ".bss" or sec == ".data"))):
                     err.append("unit %d %s+%#x: %s %+d lies outside %s" % (k, sec, va, name, t - v, home))
     for e in err[:10]: print("     " + e)
-    check(n > 3000 and not err, "1. objects: %d addresses in the static tables of units 0, 1, 31, %d violations" % (n, len(err)))
+    check(n > 3000 and not err, "1. objects: %d addresses in the static tables of units 0, 1, 63, %d violations" % (n, len(err)))
 
 # ---------------------------------------------------------------- the engine
 WINE = None if WIN else shutil.which("wine64") or shutil.which("wine") or next((p for p in ("/usr/lib/wine/wine64",) if os.path.isfile(p)), None)
@@ -133,14 +133,14 @@ class Engine:
 # ---------------------------------------------------------------- 2. every branch, with the mock
 NORIGHT = dict(z=50, l=1, p=1, q=1, t=1, a=87, n=1300)                 # error code of the scenarios without the right (1: Windows gave none)
 TABLES = dict(g=((0, 0, 0), 487), f=((0, 0, 0), 1450), s=((0, 0, 0), 1450), y=((1, 2, 2), 1450), v=((0, 0, 0), 5), m=((0, 0, 0), 193),
-              r=((0, 0, 0), 193), u=((1, 1, 1), 0))                         # units moved with 1, 4 and 32 threads, and the error; the rest: 1, 4, 32
+              r=((0, 0, 0), 193), u=((1, 1, 1), 0))                         # units moved with 1, 4 and 64 threads, and the error; the rest: 1, 4, 64
 def hash_state(s, mb):
     """(on large pages, error) of a table of mb MB in scenario s (the right is there)"""
     if mb * MB % {"g": 1 << 30, "4": 4 * MB}.get(s, 2 * MB): return False, 0
     return (False, 1450) if s == "f" or s in "hx" and mb > 64 else (True, 0)
 
 def scenario(exe, s, ref, full):
-    e = Engine(exe, s); P = []; right = s not in NORIGHT; units, terr = TABLES.get(s, ((1, 4, 32), 0)); mb = 32
+    e = Engine(exe, s); P = []; right = s not in NORIGHT; units, terr = TABLES.get(s, ((1, 4, 64), 0)); mb = 32
     def state(step, got, k):
         h = hash_state(s, mb) if right else (False, 0)
         want = (right, NORIGHT.get(s, 0), mb) + h + ((units[k], terr if k or s != "y" else 0) if right else (0, 0))
@@ -160,7 +160,7 @@ def scenario(exe, s, ref, full):
         silent("Hash %d" % v, e.lines("setoption name Hash value %d" % v), 0)
     if e.nodes() != ref: P.append("another search")
     e.lines("ucinewgame")
-    for k, th in ((1, 4), (2, 32), (2, 3)):
+    for k, th in ((1, 4), (2, 64), (2, 3)):
         silent("Threads %d" % th, e.lines("setoption name Threads value %d" % th), k)
         e.send("position startpos"); e.send("go depth 8"); e.upto("bestmove"); e.lines("ucinewgame")
     e.lines("setoption name Threads value 1")

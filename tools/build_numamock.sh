@@ -3,7 +3,7 @@
 # is assembled from src/ as build/build.sh does it (same parts, same linker options, no resources) with -DLPTEST, but the calls that
 # describe the machine are imported from numamock.dll (tests/numamock.c + numamock_stub.asm) instead of kernel32.  Test files only, never
 # a release.
-# usage:  sh tools/build_numamock.sh [OUTDIR]        (default testbuild/; NUNITS=n units, default 32; NASMFLAGS=... passed to nasm;
+# usage:  sh tools/build_numamock.sh [OUTDIR]        (default testbuild/; NUNITS=n units, default 64; NASMFLAGS=... passed to nasm;
 # NAME=... the name of the exe, default zeval_numamock)
 ROOT=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd) || { echo "build_numamock.sh: cannot find the checkout" >&2; exit 1; }
 for t in nasm clang lld-link llvm-dlltool; do
@@ -12,7 +12,7 @@ done
 OUT=${1:-$ROOT/testbuild}
 mkdir -p "$OUT" || exit 1
 OUT=$(cd "$OUT" && pwd) || exit 1
-NUNITS=${NUNITS:-32}
+NUNITS=${NUNITS:-64}
 NAME=${NAME:-zeval_numamock}
 MOCKED="GetProcAddress VirtualAlloc VirtualFree GetLargePageMinimum GetNumaHighestNodeNumber"
 T=$(mktemp -d "${TMPDIR:-/tmp}/zeval_numa.XXXXXX") || exit 1

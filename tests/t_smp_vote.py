@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Lazy SMP - the best-thread vote (SMP_VOTE, smp_vote in src/p7_units.asm): is the bestmove the one the rules choose?
 
-Linux only (needs nasm, ld).  Builds a TEST binary in a temp dir: the release flavour (SMP = 1, 8 units) with -DSMP_VOTE=1 -DVOTETEST.  In that build
+Linux only (needs nasm, ld).  Builds a TEST binary in a temp dir: the release flavour (SMP = 1, 64 units) with -DSMP_VOTE=1 -DVOTETEST.  In that build
 smp_vote prints its candidates ("info string vote <unit> <move> <score> <root line length>", unit order) and its choice ("info string votebest <unit>").
 The script computes the choice again from the printed candidates with the rules written down here (independent of the assembly) and checks:
 
-  1. the same unit is chosen, for every search (timed searches with 4 and 8 threads on the 60 golden positions and a few mate positions);
+  1. the same unit is chosen, for every search (timed searches with 4, 8 and 64 threads on the 60 golden positions and a few mate positions);
   2. the bestmove is the move of the chosen unit, and the last info line before it has a pv that starts with that move;
   3. "go depth N" is never voted on (no vote lines: a fixed-depth search keeps the main thread's result);
   4. self-test: a build in which equal votes do not look at the root line length (jg -> jge) must FAIL check 1.
@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 args = sys.argv[1:]
 def opt(name, default): return type(default)(args[args.index(name) + 1]) if name in args else default
 NPOS = opt("--positions", 60); EXE_ARG = args[args.index("--exe") + 1] if "--exe" in args else None
-NU = 8; MATEB = 29800
+NU = 64; MATEB = 29800
 MATES = ["6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
          "2r3k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1", "6k1/5ppp/8/8/8/5q2/5PPP/6K1 b - - 0 1", "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"]
 
@@ -65,11 +65,11 @@ def mvnum(s):
 
 def run(exe, fens):
     """-> stats dict and a list of problems"""
-    p = start(resolve(exe)); bad = []; st = {"searches": 0, "voted": 0, "helper chosen": 0, "candidates": 0}
+    p = start(resolve(exe)); bad = []; st = {"searches": 0, "voted": 0, "helper chosen": 0, "unit >= 32 chosen": 0, "candidates": 0}
     def send(s): p.stdin.write(s + "\n"); p.stdin.flush()
     try:
         send("uci"); expect(p, "uciok", 30)
-        for th, cmds in ((4, ("go movetime 40", "go nodes 30000")), (8, ("go movetime 60", "go depth 6"))):
+        for th, cmds in ((4, ("go movetime 40", "go nodes 30000")), (8, ("go movetime 60", "go depth 6")), (64, ("go movetime 100",))):
             send("setoption name Threads value %d" % th); send("ucinewgame"); send("isready"); expect(p, "readyok", 30)
             for f in fens:
                 for c in cmds:
@@ -86,6 +86,7 @@ def run(exe, fens):
                     want = choose(cand)
                     if want != vb[0]: bad.append(("choice", f, c, cand, "engine", vb[0], "rules", want)); continue
                     if want: st["helper chosen"] += 1
+                    st["unit >= 32 chosen"] += want >= 32
                     mv = [x for x in cand if x[0] == want][0][1]
                     if (mv & 127, (mv >> 7) & 127) != mvnum(bm): bad.append(("bestmove is not the chosen unit's move", f, c, bm, mv))
                     pv = [l for l in L if l.startswith("info depth") and " pv " in l]

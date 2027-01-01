@@ -6,7 +6,7 @@ rem    zeval_smptest.exe   -DSMPTEST -DNOTT -DSMP_ASPSTEP=0     verify_smp.bat
 rem    zeval_ut.exe        -DUNITTEST                           verify_units.bat
 rem    zeval_ut_nott.exe   -DUNITTEST -DNOTT                    verify_units.bat
 rem    zeval_ut_plain.exe  -DUNITTEST -DTTPLAIN                 verify_units.bat (comparison only)
-rem An existing dist\ is moved aside and put back at the end; zeval.asm is restored.  About 1-2 minutes per build.
+rem An existing dist\ is moved aside and put back at the end; zeval.asm is restored.  About 2 minutes per build and processor.
 setlocal
 cd /d "%~dp0.."
 if exist dist.tb_saved (echo ERROR: dist.tb_saved exists from an interrupted run - rename it back to dist first & exit /b 1)
@@ -27,7 +27,7 @@ exit /b %RC%
 :one
 echo building testbuild\%1.exe  [%~2]
 set "NASMFLAGS=%~2"
-set "NUNITS=32"
+set "NUNITS=64"
 call build\build.bat > "%TEMP%\zeval_tb_%1.log" 2>&1
 if errorlevel 1 (echo build failed: %1 - see %TEMP%\zeval_tb_%1.log & exit /b 1)
 if not exist dist\zeval.exe (echo build of %1 ended without dist\zeval.exe & exit /b 1)

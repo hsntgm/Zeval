@@ -3,13 +3,13 @@
 # needs: nasm, lld-link (LLVM lld), llvm-dlltool, llvm-rc   (apt install nasm lld llvm); llvm-rc runs with -no-preprocess (zeval.rc has no directives, no clang needed)
 set -e
 # default = magic bitboard build (src/p2b_bb.asm);  NASMFLAGS="-DBB=0" sh build/build.sh  -> the pure 0x88 engine (0x88 move generator)
-# NUNITS = number of thread units (default 32 = the maximum number of search threads): the engine is assembled
+# NUNITS = number of thread units (default 64 = the maximum number of search threads): the engine is assembled
 # once per unit (nasm -DUNIT=k) and the objects are linked together; unit 0 is the whole engine, units 1.. only the search code and
 # their own state block (src/p1_data.asm).  NUNITS=1 gives the single-thread engine.
 #   NUNITS=2 NASMFLAGS="-DUNITTEST" sh build/build.sh   -> test build with the helper-unit hook (tests/t_units.py)
 # BUILD_JOBS = units assembled at the same time (default: the number of processors); the objects, and so the files, are the same.
 cd "$(dirname "$0")/.."
-NUNITS=${NUNITS:-32}
+NUNITS=${NUNITS:-64}
 cat src/p1_data.asm src/eval.asm src/p2_core.asm src/p2b_bb_data.inc src/p2b_bb.asm src/p3_cmd.asm src/p4_search.asm src/p5_main.asm src/p6_win.asm src/p7_units.asm src/p8_tb.asm src/p9_numa.asm > zeval.asm
 mkdir -p dist
 rm -f dist/u*.o dist/u*.obj

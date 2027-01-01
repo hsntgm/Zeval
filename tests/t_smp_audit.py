@@ -23,6 +23,11 @@ and reads the machine code of the helper object:
   6. self-test (a broken variant must be caught): the same audit on a helper object assembled from a source in which think writes bestmv (or clears
      stopflag) in the helper flavour MUST fail; step 5 MUST fail for a tb_dec that writes a variable of unit 0 (SYZYGY) and for a pool_loop that
      clears hstop (SMP_POOL 1).
+  7. the unit masks (bit k = unit k, up to 64 units), read in the source: no bt / bts / btr / btc / bsf / bsr / tzcnt / popcnt on a 32-bit
+     register in p6_win.asm / p7_units.asm (there every one of them walks a unit mask); every access to a mask variable is 64 bits wide; in an
+     object of unit 0, Linux and Windows, every mask is 8 bytes and 8-byte aligned (no locked operation across a cache line).  A narrow load,
+     store or register operation would be wrong only for units 32 and above (the upper half is lost, the index wraps).  Self-test: a narrow access
+     put back must FAIL.
 
 usage: python3 tests/t_smp_audit.py [--bb 0|1] [-DNAME=value ...]       exit code 0 = everything passed
 (-D switches build the audited flavour with them, e.g. -DSTAGED=1; the fuzz test builds write their own random state and fail it)
@@ -47,13 +52,13 @@ def sh(cmd, **kw):
     if r.returncode: print("FAILED:", " ".join(cmd), "\n", r.stdout[-800:], r.stderr[-1500:]); sys.exit(2)
     return r.stdout
 
-def assemble(tmp, srcdir, k, name):
+def assemble(tmp, srcdir, k, name, fmt=("-f", "elf64")):
     asm_path = os.path.join(tmp, name + ".asm")
     parts = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
     with open(asm_path, "wb") as o:
         for p in parts: o.write(open(os.path.join(srcdir, p), "rb").read())
     ob = os.path.join(tmp, f"{name}_u{k}.o")
-    sh(["nasm", "-f", "elf64", f"-DUNIT={k}", f"-DNUNITS={N}", f"-DBB={BB}"] + DEFS + [asm_path, "-o", ob])
+    sh(["nasm", *fmt, f"-DUNIT={k}", f"-DNUNITS={N}", f"-DBB={BB}"] + DEFS + [asm_path, "-o", ob])
     return ob
 
 def symbols(ob):
@@ -208,6 +213,38 @@ def audit_unit0(u0, helper_calls, und):
         prob += p2; rep += f"; pool_loop: {st2} store(s), pool_busy and the stack only"
     return prob, rep, seen
 
+MASKS = "smp_run smp_last pool_alive unitran chdirty numa_placed lp_done lp_tried lp_onnode lp_smallm lp_ran".split()
+
+def mask_lint(srcdir):
+    """step 7, the source half: -> list of problems"""
+    prob = []
+    names = "|".join(MASKS)
+    for f in sorted(os.listdir(srcdir)):
+        if not f.endswith(".asm"): continue
+        for n, line in enumerate(open(os.path.join(srcdir, f), encoding="utf-8"), 1):
+            code = line.split(";")[0].strip()
+            if not code: continue
+            if f in ("p6_win.asm", "p7_units.asm") and re.search(r"\b(bt|bts|btr|btc|bsf|bsr|tzcnt|popcnt)\s+(e[a-z]{2}|r\d+d)\b", code):
+                prob.append(f"{f}:{n}: bit operation on a 32-bit register: {code}")
+            for m in re.finditer(r"\[(%s)\]" % names, code):
+                name = m.group(1)
+                wide = "qword" in code or re.search(r"(^|[\s,])(r[a-d]x|r[sd]i|r[bs]p|r8|r9|r1[0-5])(,|$|\s)", code.replace(m.group(0), ""))
+                if not wide or re.search(r"\b(dword|word|byte)\b", code): prob.append(f"{f}:{n}: {name} not accessed as a qword: {code}")
+    return prob
+
+def mask_align(ob):
+    """step 7, the object half: -> (masks found, list of problems)"""
+    out = sh(["nm", "-n", ob])
+    syms = [(int(l.split()[0], 16), l.split()[2], l.split()[1].lower()) for l in out.splitlines() if len(l.split()) == 3]
+    prob, found = [], 0
+    for i, (off, name, typ) in enumerate(syms):
+        if name not in MASKS: continue
+        found += 1
+        if off % 8: prob.append(f"{name} at offset {off:#x} is not 8-byte aligned")
+        nxt = [o for o, _, t in syms[i + 1:] if t == typ and o > off]
+        if nxt and nxt[0] - off < 8: prob.append(f"{name} has {nxt[0] - off} bytes, a unit mask needs 8")
+    return found, prob
+
 def main():
     bad = 0
     def check(ok, msg):
@@ -276,6 +313,20 @@ def main():
             s = s.replace(old, "    je .r                           ; nothing was ever bound\n    mov dword [numa_on], 0\n    push rsi\n"); open(p9, "w").write(s)
             prob8, _, _ = audit_unit0(assemble(tmp, bad_src5, 0, "bad5"), st["calls"], und)
             check(any("numa_on" in p for p in prob8), f"self-test: a numa_bind that writes a shared variable is caught ({len(prob8)} problem(s))")
+        # step 7: the unit masks
+        prob9 = mask_lint(src); found, prob10 = mask_align(u0)
+        for p in (prob9 + prob10)[:20]: print("   ", p)
+        check(not prob9, f"unit masks: every bit operation on them is 64 bits wide ({len(prob9)} problem(s))")
+        check(not prob10 and found == 6, f"unit masks: {found} in unit 0, each 8 bytes and 8-byte aligned ({len(prob10)} problem(s))")
+        found_w, prob11 = mask_align(assemble(tmp, src, 0, "win", ("-f", "win64", "-DWIN", "-DLPTEST")))
+        for p in prob11: print("   ", p)
+        check(not prob11 and found_w == len(MASKS) - 1, f"unit masks, Windows object (LPTEST): {found_w} of {len(MASKS) - 1} (numa_placed is Linux only), each 8 bytes and 8-byte aligned ({len(prob11)} problem(s))")
+        for tag, f, old, new in (("a 32-bit bit operation", "p7_units.asm", "bsf r14, r12", "bsf r14d, r12d"),
+                                 ("a dword store to a mask", "p4_search.asm", "mov qword [smp_run], 0", "mov dword [smp_run], 0")):
+            d = os.path.join(tmp, "src_bad6"); shutil.rmtree(d, ignore_errors=True); shutil.copytree(src, d)
+            path = os.path.join(d, f); s = open(path, encoding="utf-8").read(); assert old in s, old
+            open(path, "w", encoding="utf-8").write(s.replace(old, new, 1))
+            check(mask_lint(d), f"self-test: {tag} is caught")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("ALL PASSED" if not bad else f"{bad} FAILED")

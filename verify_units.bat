@@ -1,12 +1,12 @@
 @echo off
 rem Thread-unit check on a real Windows machine.  Needs Python 3 on PATH, nothing else (no build).
 rem It uses the TEST builds in testbuild\ (they are NOT the release; in a release package from the test kit, in a checkout built with
-rem tools\build_testbuilds.bat; NUNITS=32):
-rem    zeval_ut.exe       -DUNITTEST         32 units; options Unit / Conc / ConcOnly; transposition table on
+rem tools\build_testbuilds.bat; NUNITS=64):
+rem    zeval_ut.exe       -DUNITTEST         64 units; options Unit / Conc / ConcOnly; transposition table on
 rem    zeval_ut_nott.exe  -DUNITTEST -DNOTT  the same with the transposition table off (searches stay deterministic when several run at once)
 rem    zeval_ut_plain.exe -DUNITTEST -DTTPLAIN  the non-lock-free table scheme (only for the comparison in step 6: it may show corrupt entries, the release never has it)
 rem and the release zeval.exe (next to this file, else dist\zeval.exe).  What it exercises: CreateThread / WaitForSingleObject of the unit hook
-rem (os_thread_run, conc_spawn, conc_join in src\p7_units.asm) and 32 searches running at the same time.
+rem (os_thread_run, conc_spawn, conc_join in src\p7_units.asm) and 64 searches running at the same time.
 rem usage:  verify_units.bat            (to keep the output:  verify_units.bat > verify_units_result.txt 2>&1)
 setlocal
 cd /d "%~dp0"
@@ -28,12 +28,12 @@ python tests\t_golden.py "%UT%" || exit /b 1
 echo === 3/7 test build, search in a helper thread of unit 1 (CreateThread, WaitForSingleObject): golden
 set GOLDEN_OPTS=Unit=1
 python tests\t_golden.py "%UT%" || exit /b 1
-echo === 4/7 test build, helper thread of unit 31: golden
-set GOLDEN_OPTS=Unit=31
+echo === 4/7 test build, helper thread of unit 63: golden
+set GOLDEN_OPTS=Unit=63
 python tests\t_golden.py "%UT%" || exit /b 1
 set GOLDEN_OPTS=
-echo === 5/7 concurrency: 5 and 32 units at the same time == each unit alone; 32 units with the shared table
-python tests\t_units_conc.py --units 32 --exe "%NOTT%" --exe-tt "%UT%" || exit /b 1
+echo === 5/7 concurrency: 5 and 64 units at the same time == each unit alone; 64 units with the shared table
+python tests\t_units_conc.py --units 64 --exe "%NOTT%" --exe-tt "%UT%" || exit /b 1
 echo === 6/7 lock-free transposition table: 8 threads hammer one table, corrupt entries must be 0; the old scheme is run for comparison (informational)
 python tests\t_ttrace.py --exe "%UT%" --exe-plain "%PLAIN%" --units 8 --iters 5000 || exit /b 1
 echo === 7/7 timing of the unit build (informational): release zeval.exe against itself, noise level of this machine

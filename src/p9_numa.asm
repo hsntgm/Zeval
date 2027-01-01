@@ -98,7 +98,8 @@ numa_ttnew:  resq 16
 numa_ttok:  resd 1                  ; Linux: 1 = the node policy was set on the table in use
 %ifndef WIN
 numa_memok: resd 1                  ; 1 = the process has no memory policy of its own: the engine may set one
-numa_placed: resd 1                 ; bit k = the state block of unit k has a policy
+alignb 8
+numa_placed: resq 1                 ; bit k = the state block of unit k has a policy
 numa_polv:  resd 1
 numa_cur:   resd 1                  ; the node the engine's tables lie on (the list of nodes begins with it)
 alignb 8
@@ -480,11 +481,11 @@ numa_print:
 .p:
 %ifdef WIN
 %if BSS_HUGE
-    mov eax, [lp_onnode]            ; helper units whose tables were placed on their node
+    mov rax, [lp_onnode]            ; helper units whose tables were placed on their node
     xor r12d, r12d
-.ct:shr eax, 1
+.ct:shr rax, 1
     adc r12d, 0
-    test eax, eax
+    test rax, rax
     jnz .ct
     test r12d, r12d
     jz .nt
@@ -799,7 +800,7 @@ numa_place_units:
     je .nx
     cmp ebx, [nthreads]
     jae .nx
-    bts dword [numa_placed], ebx
+    bts qword [numa_placed], rbx
     jc .nx
     mov edi, numa_one
     mov ecx, 16
@@ -820,7 +821,7 @@ numa_place_units:
     syscall
     jmp .nx
 .off:
-    btr dword [numa_placed], ebx
+    btr qword [numa_placed], rbx
     jnc .nx
     mov eax, 237                    ; mbind(addr, len, MPOL_DEFAULT, NULL, 0, 0)
     mov rdi, r12

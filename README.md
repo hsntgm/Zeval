@@ -58,7 +58,7 @@ Principal Variation Search with iterative deepening and aspiration windows; afte
 
 #### Parallelism
 
-Lazy SMP with up to 32 threads.
+Lazy SMP with up to 64 threads.
 
 - **Thread units:** the search code is assembled once per thread, and each copy has its own state block. No thread-local storage or OS thread API is involved in reaching per-thread state.
 - **Thread pool:** helper threads are created once and wait between searches without using CPU time.
@@ -103,7 +103,7 @@ sudo apt install nasm lld llvm
 sh build/build.sh
 ```
 
-This produces `dist/zeval` (Linux) and `dist/zeval.exe` (Windows, cross-built), each with 32 thread units.
+This produces `dist/zeval` (Linux) and `dist/zeval.exe` (Windows, cross-built), each with 64 thread units.
 
 A quick single-threaded build for experiments:
 
@@ -141,7 +141,7 @@ Zeval speaks the Universal Chess Interface and runs in any UCI GUI or tournament
 |---|---|---|---|
 | `Hash` | 32 | 1 to 32768 | transposition table size in MB |
 | `Clear Hash` | | button | empties the transposition table and the history tables |
-| `Threads` | 1 | 1 to 32 | search threads (Lazy SMP) |
+| `Threads` | 1 | 1 to 64 | search threads (Lazy SMP) |
 | `NumaPolicy` | auto | auto, system, none | placement of the threads and their memory on a machine with several NUMA nodes (see below) |
 | `Move Overhead` | 12 | 0 to 5000 | time in ms reserved for GUI and network latency |
 | `Ponder` | false | check | announced for GUIs that ponder only when the engine offers it; the engine needs no setting for `go ponder` |
@@ -274,7 +274,7 @@ Iterative deepening ve aspiration window'larla Principal Variation Search; kökt
 
 #### Paralellik
 
-32 thread'e kadar Lazy SMP.
+64 thread'e kadar Lazy SMP.
 
 - **Thread birimleri:** arama kodu her thread için ayrı derlenir ve her kopyanın kendi durum bloğu vardır. Thread'e özel duruma ulaşmak için thread-local storage ya da işletim sisteminin thread API'si kullanılmaz.
 - **Thread havuzu:** yardımcı thread'ler bir kez oluşturulur ve aramalar arasında CPU harcamadan bekler.
@@ -319,7 +319,7 @@ sudo apt install nasm lld llvm
 sh build/build.sh
 ```
 
-Bu komut `dist/zeval` (Linux) ve `dist/zeval.exe` (Windows, çapraz derlenmiş) dosyalarını üretir; her biri 32 thread birimi içerir.
+Bu komut `dist/zeval` (Linux) ve `dist/zeval.exe` (Windows, çapraz derlenmiş) dosyalarını üretir; her biri 64 thread birimi içerir.
 
 Denemeler için hızlı, tek thread'li bir derleme:
 
@@ -357,7 +357,7 @@ Tüm anahtarların ve ayarlanabilir sabitlerin varsayılan değerleri ve test du
 |---|---|---|---|
 | `Hash` | 32 | 1 - 32768 | transposition table boyutu (MB) |
 | `Clear Hash` | | düğme | transposition table'ı ve history tablolarını boşaltır |
-| `Threads` | 1 | 1 - 32 | arama thread'leri (Lazy SMP) |
+| `Threads` | 1 | 1 - 64 | arama thread'leri (Lazy SMP) |
 | `NumaPolicy` | auto | auto, system, none | birden çok NUMA node'u olan makinede thread'lerin ve belleklerinin yerleşimi (aşağıda) |
 | `Move Overhead` | 12 | 0 - 5000 | arayüz ve ağ gecikmesi için ayrılan süre (ms) |
 | `Ponder` | false | onay kutusu | yalnızca motor sunduğunda ponder yapan arayüzler için; `go ponder` için ayar gerekmez |

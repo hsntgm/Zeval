@@ -4,6 +4,14 @@ Changes to the engine, the tests, the tuner and the tools. Documentation-only ch
 
 ## Unreleased
 
+### Threads
+
+- Up to 64 search threads (32 until now): UCI option `Threads` 1 to 64, `NUNITS` 64 in `build/build.sh`, `build/build.bat` and the build tools. The unit
+  masks are 64 bits wide and 8-byte aligned. The search and the node counts with `Threads` 1 are unchanged. Each unit is a copy of the search code and
+  its tables, so the binaries and their static memory about double (Linux 2.4 → 4.7 MB, `zeval.exe` 1.7 → 3.3 MB, `.bss` 142 → 277 MB on Linux,
+  131 → 254 MB in `zeval.exe`, committed by Windows at start). `tests/t_smp_audit.py` checks the width and the alignment of every unit mask; the Lazy SMP, large page, NUMA and unit tests run
+  with 64 units.
+
 ### NUMA
 
 - `NUMA` (on, `src/p9_numa.asm`), Linux and Windows: UCI option `NumaPolicy` (`auto` default, `system`, `none`) and console command `numainfo`. On a machine with several NUMA nodes the search threads are bound to nodes (the main thread to the one its tables lie on) and the transposition table is spread over them (Linux: interleaved, and the tables of a thread unit preferred on its node in whole 2 MB blocks, which keeps their huge pages; each unit's tables now start in a 2 MB block of their own; Windows: one slice per node, large pages included, and the static tables of each helper unit moved to a block of its node). The affinity of the process is respected; on Windows with several processor groups a process in one group only stays in it. One node, one thread or `none`: nothing changes (Windows: a node of more than 64 logical processors counts as two, one per processor group, when the process is in both). Same search tree. New `tests/t_numa.py`, `tests/numamock.c`, `tests/numamock_stub.asm`, `tools/build_numamock.sh`; `tools/build_testbuilds.sh` also builds `zeval_numasmp.exe`. No speed or game result on multi-node hardware yet.

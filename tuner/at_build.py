@@ -2,7 +2,7 @@
 """Build both engines, zeval (Linux) and zeval.exe (Windows), from a source tree, on either system and without a shell.  The same steps as
 build/build.sh; with GNU ld both files are the same bytes, with ld.lld (the linker on Windows) the Linux file has another layout and the same code.
 
-usage: python3 tuner/at_build.py ROOT OUT [--units 32] [--jobs N] [--lld] [--flags "-DNAME=1 ..."]
+usage: python3 tuner/at_build.py ROOT OUT [--units 64] [--jobs N] [--lld] [--flags "-DNAME=1 ..."]
   ROOT  a checkout or a copy of it       OUT  folder for the two files
 Needs nasm and LLVM (ld.lld, lld-link, llvm-rc, llvm-dlltool); GNU ld is used for the Linux file where it exists."""
 import argparse, glob, os, re, shutil, subprocess, time
@@ -38,7 +38,7 @@ def run(cmd, cwd=None):
     if r.returncode: raise SystemExit(f"{os.path.basename(cmd[0])} failed ({r.returncode}):\n{r.stdout[-2000:]}")
 
 
-def build(root, out, flags=(), units=32, jobs=None, lld=False):
+def build(root, out, flags=(), units=64, jobs=None, lld=False):
     """write out/zeval and out/zeval.exe"""
     if missing(): raise SystemExit(f"build tools missing: {', '.join(missing())}   ({INSTALL})")
     root, out = os.path.abspath(root), os.path.abspath(out); tmp = os.path.join(out, "tmp"); res = os.path.join(root, "build")
@@ -71,7 +71,7 @@ def build(root, out, flags=(), units=32, jobs=None, lld=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("root"); ap.add_argument("out"); ap.add_argument("--units", type=int, default=32); ap.add_argument("--jobs", type=int, default=0)
+    ap.add_argument("root"); ap.add_argument("out"); ap.add_argument("--units", type=int, default=64); ap.add_argument("--jobs", type=int, default=0)
     ap.add_argument("--lld", action="store_true", help="ld.lld for the Linux file also where GNU ld exists"); ap.add_argument("--flags", default="")
     a = ap.parse_args()
     build(a.root, a.out, a.flags.split(), a.units, a.jobs, a.lld)

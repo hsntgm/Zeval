@@ -100,13 +100,13 @@ probe that changes the position stops it (exit code 20).
 
 | Script | What it checks |
 |---|---|
-| `t_smp.py` | The release engine with 1 to 32 threads: thread counts, no busy thread after bestmove, stop / quit / EOF, legal moves, node counts of the info lines. |
+| `t_smp.py` | The release engine with 1 to 64 threads: thread counts, no busy thread after bestmove, stop / quit / EOF, legal moves, node counts of the info lines. |
 | `t_smp_equiv.py` | *build* A helper thread runs the same search as the main thread (nodes, score, move), also with game history. |
 | `t_smp_vote.py` | *build* The best-thread vote chooses exactly what its written rules choose. |
-| `t_smp_audit.py` | *build* Static audit: the helper code writes no shared variable except the transposition table; unit 0 code on a helper thread stores only to the stack (`pool_loop`: also `pool_busy`). |
+| `t_smp_audit.py` | *build* Static audit: the helper code writes no shared variable except the transposition table; unit 0 code on a helper thread stores only to the stack (`pool_loop`: also `pool_busy`); every access to a unit mask is 64 bits wide and every mask 8-byte aligned (both with self-tests). |
 | `t_chshared.py` | *build* With `CH_SHARED`, helpers write into the main thread's continuation history and nowhere else. |
 | `t_units.py` | *build* Every thread unit searches exactly like unit 0 (golden), plus symbol audit and memory layout; units 1, N/2 and N−1 print the same info lines as unit 0, the whole pv included (self-test `-DUNITPVBREAK`). |
-| `t_units_conc.py` | *build* 5 and 32 units searching at the same time give the same results as each unit alone. |
+| `t_units_conc.py` | *build* 5 and 64 units searching at the same time give the same results as each unit alone. |
 
 ## Transposition table
 

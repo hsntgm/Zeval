@@ -383,7 +383,7 @@ clear_tables:
 %if CONTHIST
     push rbx                    ; continuation history: only the units that searched since the last clear (1.2 MB each)
     xor ebx, ebx
-.ch:bt dword [chdirty], ebx
+.ch:bt qword [chdirty], rbx
     jnc .chn
     mov rax, [unit_tab+rbx*8]
     lea rdi, [rax + (chtab - tlb_0)]
@@ -407,7 +407,7 @@ clear_tables:
 .chn:inc ebx
     cmp ebx, NUNITS
     jb .ch
-    mov dword [chdirty], 0
+    mov qword [chdirty], 0
     pop rbx
 %endif
 %ifdef CCVERIFY
@@ -461,7 +461,7 @@ clear_tables:
 %if NUNITS > 1
     push rbx                    ; the helper units: their history and killers are cleared too (same layout in every unit)
     mov ebx, 1
-.cu:bt dword [unitran], ebx         ; not searched since the last clear: its tables are still zero (and at the start of the program untouched)
+.cu:bt qword [unitran], rbx         ; not searched since the last clear: its tables are still zero (and at the start of the program untouched)
     jnc .cun
     mov rax, [unit_tab+rbx*8]
     lea rdi, [rax + (histtab - tlb_0)]
@@ -491,7 +491,7 @@ clear_tables:
     inc ebx
     cmp ebx, NUNITS
     jb .cu
-    mov dword [unitran], 0
+    mov qword [unitran], 0
     pop rbx
 %endif
     ret
@@ -1305,7 +1305,7 @@ do_setoption:
 .conc:                          ; setoption name Conc value n: "go" runs the units 0 .. n-1 at the same time (0 = off), see p7_units.asm
     mov rsi, r13
     call opt_num
-    cmp eax, 32
+    cmp eax, 64
     ja .ret                     ; (also catches -1)
     mov [utest_conc], eax
     jmp .ret

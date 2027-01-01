@@ -73,17 +73,17 @@ section .text
 ; old value, never a torn one).  Clobbers rax only.
 smp_nodes:
     mov rax, [nodes]
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rcx
     push rdx
     push r8
-    mov ecx, [smp_run]
-.l: bsf edx, ecx
+    mov rcx, [smp_run]
+.l: bsf rdx, rcx
     jz .d
     mov r8, [unit_tab+rdx*8]
     add rax, [r8 + nodes - tlb_0]
-    btr ecx, edx
+    btr rcx, rdx
     jmp .l
 .d: pop r8
     pop rdx
@@ -94,17 +94,17 @@ smp_nodes:
 ; smp_tbhits -> rax = tablebase hits of this thread + those of every running helper thread (as smp_nodes).  Clobbers rax only.
 smp_tbhits:
     mov rax, [tbhits]
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rcx
     push rdx
     push r8
-    mov ecx, [smp_run]
-.l: bsf edx, ecx
+    mov rcx, [smp_run]
+.l: bsf rdx, rcx
     jz .d
     mov r8, [unit_tab+rdx*8]
     add rax, [r8 + tbhits - tlb_0]
-    btr ecx, edx
+    btr rcx, rdx
     jmp .l
 .d: pop r8
     pop rdx
@@ -142,15 +142,15 @@ smp_push:
 ; tm_iter: the summed changes of all threads divided by their number).  Each helper keeps its count
 ; in its own block (think, after every iteration); an aligned dword: a racy read is old, never torn.  Clobbers rcx, rdx.
 smp_bmc:
-    mov ecx, [smp_run]
-    test ecx, ecx
+    mov rcx, [smp_run]
+    test rcx, rcx
     jz .r
     push r8
     push r9
     mov r9d, 1                      ; threads counted
-.l: bsf edx, ecx
+.l: bsf rdx, rcx
     jz .d
-    btr ecx, edx
+    btr rcx, rdx
     mov r8, [unit_tab+rdx*8]
     add eax, [r8 + S_TOTBMC - tlb_0]
     inc r9d
@@ -258,7 +258,7 @@ smp_spawn:
 smp_start:
     push rbx
     push rbp
-    mov dword [smp_run], 0
+    mov qword [smp_run], 0
     mov ebp, [nthreads]
     cmp ebp, 2
     jb .d                           ; Threads = 1 (or never set): nothing to do
@@ -275,17 +275,17 @@ smp_start:
     call smp_spawn
     test eax, eax
     jnz .n
-    bts dword [smp_run], ebx
-    bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
+    bts qword [smp_run], rbx
+    bts qword [unitran], rbx        ; it writes its tables now (clear_tables)
 %ifdef WIN
 %if NUMA && BSS_HUGE
 %ifdef LPTEST
-    bts dword [lp_ran], ebx
+    bts qword [lp_ran], rbx
 %endif
 %endif
 %endif
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
-    bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
+    bts qword [chdirty], rbx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
 .n: inc ebx
     jmp .l
@@ -297,7 +297,7 @@ smp_start:
 ; smp_stop: stop the helper threads (hstop) and wait until every one of them has ended.  Idempotent; a no-op when none runs.  Keeps rax and
 ; every register except rcx, rdx, rsi, rdi, r8, r9, r10, r11 (what the syscalls clobber).
 smp_stop:
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rbx
     push rax
@@ -305,7 +305,7 @@ smp_stop:
     mov dword [hstop], 1
 %endif
     mov ebx, 1
-.k: bt dword [smp_run], ebx
+.k: bt qword [smp_run], rbx
     jnc .nx
 .w: mov edx, [smp_ctid+rbx*4]
     test edx, edx
@@ -322,9 +322,9 @@ smp_stop:
 %ifdef SMPTEST
     call smp_report
 %endif
-    mov ecx, [smp_run]
-    mov [smp_last], ecx             ; the helpers of this search, for smp_vote
-    mov dword [smp_run], 0
+    mov rcx, [smp_run]
+    mov [smp_last], rcx             ; the helpers of this search, for smp_vote
+    mov qword [smp_run], 0
     pop rax
     pop rbx
 .r: ret
@@ -332,7 +332,7 @@ smp_stop:
 ; smp_stop (Windows): hstop, then WaitForSingleObject(handle, INFINITE) + CloseHandle for every helper that was started (no handle is left per go).
 ; Idempotent; keeps rax and every register except rcx, rdx, r8 .. r11.
 smp_stop:
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rbp
     mov rbp, rsp
@@ -344,7 +344,7 @@ smp_stop:
     mov dword [hstop], 1
 %endif
     mov ebx, 1
-.k: bt dword [smp_run], ebx
+.k: bt qword [smp_run], rbx
     jnc .nx
     mov rcx, [smp_hnd+rbx*8]
     mov edx, -1                     ; INFINITE: the helper ends as soon as it sees hstop (a few thousand cycles at most)
@@ -358,9 +358,9 @@ smp_stop:
 %ifdef SMPTEST
     call smp_report
 %endif
-    mov ecx, [smp_run]
-    mov [smp_last], ecx             ; the helpers of this search, for smp_vote
-    mov dword [smp_run], 0
+    mov rcx, [smp_run]
+    mov [smp_last], rcx             ; the helpers of this search, for smp_vote
+    mov qword [smp_run], 0
     mov rax, [rbp-16]
     mov rbx, [rbp-8]
     mov rsp, rbp
@@ -471,7 +471,7 @@ pool_loop:
 pool_wake:
     mov dword [pool_busy+rbx*4], 1
     lock inc dword [pool_gen+rbx*4]
-    bt dword [pool_alive], ebx
+    bt qword [pool_alive], rbx
     jnc .r                          ; not created yet: smp_start creates it, it sees the new generation at once
     lea rdi, [pool_gen+rbx*4]       ; futex(&gen, FUTEX_WAKE_PRIVATE, 1)
     mov esi, 129
@@ -560,7 +560,7 @@ pool_loop:
 
 ; pool_wake(ebx = k): a new search for the thread of unit k (SetEvent; a thread not created yet gets it from pool_spawn).  Keeps rbx.
 pool_wake:
-    bt dword [pool_alive], ebx
+    bt qword [pool_alive], rbx
     jnc .r
     push rbp
     mov rbp, rsp
@@ -578,7 +578,7 @@ pool_wake:
 smp_start:
     push rbx
     push rbp
-    mov dword [smp_run], 0
+    mov qword [smp_run], 0
     mov ebp, [nthreads]
     cmp ebp, 2
     jb .d
@@ -592,24 +592,24 @@ smp_start:
     mov edi, ebx
     call smp_push                   ; the thread of unit k waits: its block may be written
     call pool_wake
-    bt dword [pool_alive], ebx
+    bt qword [pool_alive], rbx
     jc .on
     mov edi, ebx
     call pool_spawn
     test eax, eax
     jnz .n
-    bts dword [pool_alive], ebx
-.on:bts dword [smp_run], ebx
-    bts dword [unitran], ebx        ; it writes its tables now (clear_tables)
+    bts qword [pool_alive], rbx
+.on:bts qword [smp_run], rbx
+    bts qword [unitran], rbx        ; it writes its tables now (clear_tables)
 %ifdef WIN
 %if NUMA && BSS_HUGE
 %ifdef LPTEST
-    bts dword [lp_ran], ebx
+    bts qword [lp_ran], rbx
 %endif
 %endif
 %endif
 %if CONTHIST && (CH_SHARED == 0 || CORR_CC || PAWN_HIST)
-    bts dword [chdirty], ebx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
+    bts qword [chdirty], rbx        ; its chtab is written now (ucinewgame clears it; CH_SHARED: the helper writes the main thread's table,
 %endif                              ; but its own cctab (CORR_CC) and phtab (PAWN_HIST))
 .n: inc ebx
     jmp .l
@@ -621,7 +621,7 @@ smp_start:
 ; smp_stop (SMP_POOL): hstop, then wait until every helper of this search has cleared its busy word.  Idempotent; keeps rax and every register
 ; except rcx, rdx, rsi, rdi, r8, r9, r10, r11.
 smp_stop:
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rbx
     push rax
@@ -629,7 +629,7 @@ smp_stop:
     mov dword [hstop], 1
 %endif
     mov ebx, 1
-.k: bt dword [smp_run], ebx
+.k: bt qword [smp_run], rbx
     jnc .nx
 .w: cmp dword [pool_busy+rbx*4], 0
     je .nx
@@ -646,9 +646,9 @@ smp_stop:
 %ifdef SMPTEST
     call smp_report
 %endif
-    mov ecx, [smp_run]
-    mov [smp_last], ecx             ; the helpers of this search, for smp_vote
-    mov dword [smp_run], 0
+    mov rcx, [smp_run]
+    mov [smp_last], rcx             ; the helpers of this search, for smp_vote
+    mov qword [smp_run], 0
     pop rax
     pop rbx
 .r: ret
@@ -656,7 +656,7 @@ smp_stop:
 ; smp_stop (SMP_POOL, Windows): hstop, then WaitForSingleObject(pool_evdone[k], INFINITE) for every helper of this search.  Idempotent; keeps rax
 ; and every register except rcx, rdx, r8 .. r11.
 smp_stop:
-    cmp dword [smp_run], 0
+    cmp qword [smp_run], 0
     je .r
     push rbp
     mov rbp, rsp
@@ -668,7 +668,7 @@ smp_stop:
     mov dword [hstop], 1
 %endif
     mov ebx, 1
-.k: bt dword [smp_run], ebx
+.k: bt qword [smp_run], rbx
     jnc .nx
     mov rcx, [pool_evdone+rbx*8]
     mov edx, -1
@@ -679,9 +679,9 @@ smp_stop:
 %ifdef SMPTEST
     call smp_report
 %endif
-    mov ecx, [smp_run]
-    mov [smp_last], ecx             ; the helpers of this search, for smp_vote
-    mov dword [smp_run], 0
+    mov rcx, [smp_run]
+    mov [smp_last], rcx             ; the helpers of this search, for smp_vote
+    mov qword [smp_run], 0
     mov rax, [rbp-16]
     mov rbx, [rbp-8]
     mov rsp, rbp
@@ -704,9 +704,9 @@ smp_stop:
 ; When a helper wins, its rootbest / rootscore / root line / seldepth are copied into unit 0 (bestmove, ponder move and the last info line agree), and
 ; tm_prev takes its score.  Keeps rbx, rbp, r12 .. r15.  Clears smp_last.
 smp_vote:
-    mov ecx, [smp_last]
-    mov dword [smp_last], 0
-    test ecx, ecx
+    mov rcx, [smp_last]
+    mov qword [smp_last], 0
+    test rcx, rcx
     jz .r0
     cmp dword [golimd], 0
     jne .r0
@@ -716,26 +716,26 @@ smp_vote:
     push r13
     push r14
     push r15
-    mov r12d, ecx
-    or r12d, 1                      ; r12d = candidate mask: the main thread and the helpers of the search
-    mov r15d, ecx                   ; r15d = the helpers (for the node count of the info line)
+    mov r12, rcx
+    or r12, 1                       ; r12 = candidate mask: the main thread and the helpers of the search
+    mov r15, rcx                    ; r15 = the helpers (for the node count of the info line)
     xor ebx, ebx
-.f: bt r12d, ebx
+.f: bt r12, rbx
     jnc .fn
     mov rbp, [unit_tab+rbx*8]
     cmp dword [rbp + rpvlen - tlb_0], 0
     jne .fn
-    btr r12d, ebx                   ; no root result in this search
+    btr r12, rbx                    ; no root result in this search
 .fn:inc ebx
     cmp ebx, NUNITS
     jb .f
-    test r12d, r12d
+    test r12, r12
     jz .out
     mov r13d, INF                   ; r13d = lowest rootscore of the candidates
-    mov ecx, r12d
-.m: bsf ebx, ecx
+    mov rcx, r12
+.m: bsf rbx, rcx
     jz .md
-    btr ecx, ebx
+    btr rcx, rbx
     mov rbp, [unit_tab+rbx*8]
     mov eax, [rbp + rootscore - tlb_0]
     cmp eax, r13d
@@ -746,12 +746,12 @@ smp_vote:
 %ifdef VOTETEST
     call .dump                      ; (test build) the candidates, see tests/t_smp_vote.py
 %endif
-    bsf r14d, r12d                  ; r14d = best candidate so far
-    mov ecx, r12d
-    btr ecx, r14d                   ; ecx = the others, in unit order
-.t: bsf ebx, ecx
+    bsf r14, r12                    ; r14 = best candidate so far
+    mov rcx, r12
+    btr rcx, r14                    ; rcx = the others, in unit order
+.t: bsf rbx, rcx
     jz .chosen
-    btr ecx, ebx
+    btr rcx, rbx
     push rcx
     mov rbp, [unit_tab+rbx*8]       ; rbp = block of t
     mov rsi, [unit_tab+r14*8]       ; rsi = block of best
@@ -815,13 +815,13 @@ smp_vote:
     mov eax, [rootscore]
     mov [tm_prev], eax              ; the previous score of the next search (time management) is the score that was played
 %endif
-    mov [smp_run], r15d             ; the info line counts the nodes of every thread of this search (the helpers have ended)
+    mov [smp_run], r15              ; the info line counts the nodes of every thread of this search (the helpers have ended)
     mov eax, [rbp + seldep - tlb_0]
     mov [seldep], eax               ; depth, seldepth, score and line of the info line all come from the chosen thread
     mov edi, [rbp + itdepth - tlb_0]
     mov esi, [rootscore]
     call print_info
-    mov dword [smp_run], 0
+    mov qword [smp_run], 0
 .out:
     pop r15
     pop r14
@@ -831,15 +831,15 @@ smp_vote:
     pop rbx
 .r0:ret
 %ifdef VOTETEST
-; .dump: "info string vote <unit> <move> <rootscore> <rpvlen>" for every candidate of r12d (test build -DVOTETEST).  Keeps the callee-saved registers.
+; .dump: "info string vote <unit> <move> <rootscore> <rpvlen>" for every candidate of r12 (test build -DVOTETEST).  Keeps the callee-saved registers.
 .dump:
     push rbx
     push rbp
     push r15
-    mov r15d, r12d
-.dl:bsf ebx, r15d
+    mov r15, r12
+.dl:bsf rbx, r15
     jz .dd
-    btr r15d, ebx
+    btr r15, rbx
     mov rbp, [unit_tab+rbx*8]
     OBS s_vote, 17
     mov eax, ebx
@@ -865,13 +865,13 @@ smp_vote:
     pop rbx
     ret
 %endif
-; .votes(edi = move) -> rax = the vote of that move over the candidates r12d (lowest score r13d).  Clobbers rax, rdx, r9, r10, r11.
+; .votes(edi = move) -> rax = the vote of that move over the candidates r12 (lowest score r13d).  Clobbers rax, rdx, r9, r10, r11.
 .votes:
     xor eax, eax
-    mov r11d, r12d
-.v: bsf r9d, r11d
+    mov r11, r12
+.v: bsf r9, r11
     jz .vr
-    btr r11d, r9d
+    btr r11, r9
     mov r10, [unit_tab+r9*8]
     cmp edi, [r10 + rootbest - tlb_0]
     jne .v
@@ -890,9 +890,9 @@ smp_report:
     push rbp
     push r12
     xor ebx, ebx
-    mov r12d, [smp_run]
-    or r12d, 1                      ; bit 0 = the main thread
-.u: bt r12d, ebx
+    mov r12, [smp_run]
+    or r12, 1                       ; bit 0 = the main thread
+.u: bt r12, rbx
     jnc .nx
     mov rbp, [unit_tab+rbx*8]
     OBS s_smpunit, 20
@@ -1249,12 +1249,12 @@ ut_ready:   resd 1                          ; number of helper units that have t
 ut_go:      resd 1                          ; start signal
 ut_save:    resd 1
 alignb 64
-ut_ttr:     resq 8*32                       ; TT race test: one row of 64 bytes per unit (stores, probes, hits, bad)
+ut_ttr:     resq 8*NUNITS                   ; TT race test: one row of 64 bytes per unit (stores, probes, hits, bad)
 ut_iters:   resq 1                          ; TT race test: iterations per unit
 ut_tid:     resd 1                          ; Linux: thread id, cleared by the kernel when the thread ends (CLONE_CHILD_CLEARTID)
-ut_ctid:    resd 32                         ; the same for the concurrency test, one per unit
-ut_stk:     resq 32                         ; Linux: stack mapping of every helper
-ut_hnd:     resq 32                         ; Windows: thread handle of every helper
+ut_ctid:    resd NUNITS                     ; the same for the concurrency test, one per unit
+ut_stk:     resq NUNITS                     ; Linux: stack mapping of every helper
+ut_hnd:     resq NUNITS                     ; Windows: thread handle of every helper
 section .text
 %ifdef WIN
 ; ut_yield: SwitchToThread (gives the rest of the time slice to a thread that is ready to run).  The spin loops of the test hook call it
@@ -1321,22 +1321,22 @@ conc_run:
     jz .cnt
     dec ecx
     mov r12d, 1
-    shl r12d, cl                    ; only unit k
+    shl r12, cl                     ; only unit k
     jmp .have
 .cnt:
     mov ecx, [utest_conc]           ; units 0 .. n-1
-    mov r12d, -1
-    cmp ecx, 32
+    mov r12, -1
+    cmp ecx, 64
     jae .have
     mov r12d, 1
-    shl r12d, cl
-    dec r12d
+    shl r12, cl
+    dec r12
 .have:
     xor r13d, r13d                  ; helpers started
     mov ebx, 1
 .sp:cmp ebx, NUNITS
     jae .spd
-    bt r12d, ebx
+    bt r12, rbx
     jnc .spn
     mov edi, ebx
     call conc_spawn
@@ -1345,7 +1345,7 @@ conc_run:
     inc r13d
     jmp .spn
 .spf:
-    btr r12d, ebx                   ; could not start unit k: it gets no result line
+    btr r12, rbx                    ; could not start unit k: it gets no result line
 .spn:
     inc ebx
     jmp .sp
@@ -1362,14 +1362,14 @@ conc_run:
     jmp .wr
 .rdy:
     mov dword [ut_go], 1
-    test r12d, 1
+    test r12, 1
     jz .nm
     call conc_main_0                ; unit 0 searches on the main thread, at the same time as the helpers
 .nm:
     mov ebx, 1
 .jn:cmp ebx, NUNITS
     jae .jd
-    bt r12d, ebx
+    bt r12, rbx
     jnc .jnn
     mov edi, ebx
     call conc_join
@@ -1382,7 +1382,7 @@ conc_run:
     xor ebx, ebx
 .pl:cmp ebx, NUNITS
     jae .pd
-    bt r12d, ebx
+    bt r12, rbx
     jnc .pn
     OBS s_conc, 17
     mov eax, ebx
@@ -1458,7 +1458,7 @@ ttr_run:
     call conc_spawn
     test eax, eax
     jnz .spn
-    bts r14d, ebx
+    bts r14, rbx
     inc r13d
 .spn:inc ebx
     jmp .sp
@@ -1479,7 +1479,7 @@ ttr_run:
     mov ebx, 1
 .jn:cmp ebx, NUNITS
     jae .jd
-    bt r14d, ebx
+    bt r14, rbx
     jnc .jnn
     mov edi, ebx
     call conc_join
@@ -1489,7 +1489,7 @@ ttr_run:
     xor ebx, ebx
 .pl:cmp ebx, NUNITS
     jae .pd
-    bt r14d, ebx
+    bt r14, rbx
     jnc .pn
     OBS s_ttr, 19
     mov eax, ebx

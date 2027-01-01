@@ -9,14 +9,14 @@ moves, so every unit searches ITS OWN position.  "ConcOnly k" runs unit k alone 
 transposition table off (every probe misses), which makes a search deterministic even when many threads run: the result of unit k in the
 concurrent run (nodes, score, best move, whole root line) must equal the reference of unit k, exactly.
 
-  1. concurrent == reference   for several positions, n = 5 and n = 32 units, repeated; ucinewgame before every run (clears the history of all units)
+  1. concurrent == reference   for several positions, n = 5 and n = 64 units, repeated; ucinewgame before every run (clears the history of all units)
   2. self-test (a broken variant must be caught)       a build in which the killer table is shared by all units (text patch of a temporary copy) must FAIL (1)
-  3. table on (-DUNITTEST only) smoke test: n = 32 units at once with the shared transposition table: no hang, no crash, every unit reports a
+  3. table on (-DUNITTEST only) smoke test: n = 64 units at once with the shared transposition table: no hang, no crash, every unit reports a
                                 plausible result (nodes > 0, a root move, root line starts with it); the engine is still alive and its
                                 single-thread golden is unchanged.  All units hammer the shared table; no value is compared (the result depends on timing).
 
-usage: python3 tests/t_units_conc.py [--units 32] [--quick]           Exit code 0 = everything passed.
-       python3 tests/t_units_conc.py --units 32 --exe "wine64 testbuild/zeval_ut_nott.exe" [--exe-tt "wine64 testbuild/zeval_ut.exe"]
+usage: python3 tests/t_units_conc.py [--units 64] [--quick]           Exit code 0 = everything passed.
+       python3 tests/t_units_conc.py --units 64 --exe "wine64 testbuild/zeval_ut_nott.exe" [--exe-tt "wine64 testbuild/zeval_ut.exe"]
            runs (1) and (3) on ready-made test builds (build/build.sh with NASMFLAGS="-DUNITTEST -DNOTT" resp. "-DUNITTEST"), e.g. zeval.exe under Wine
            or on a real Windows machine; no building, no self-test.
 """
@@ -24,7 +24,7 @@ import os, re, subprocess, sys, tempfile, shutil, json
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 args = sys.argv[1:]
-N = int(args[args.index("--units") + 1]) if "--units" in args else 32
+N = int(args[args.index("--units") + 1]) if "--units" in args else 64
 QUICK = "--quick" in args
 PARTS = ["p1_data.asm", "eval.asm", "p2_core.asm", "p2b_bb_data.inc", "p2b_bb.asm", "p3_cmd.asm", "p4_search.asm", "p5_main.asm", "p6_win.asm", "p7_units.asm", "p8_tb.asm", "p9_numa.asm"]
 

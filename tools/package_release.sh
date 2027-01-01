@@ -9,8 +9,8 @@
 #   zeval-VERSION-testkit-windows.zip   testbuild/*.exe and candidates/*.exe: unpacked into the root of a checkout of the same tag, they are
 #                                       the prebuilt test builds that verify_smp.bat, verify_units.bat and sprt_candidate.bat use
 #   SHA256SUMS.txt                      the archives, and the two engine binaries inside them
-# The version must match the engine's identity (tools/check_version.sh).  Takes about 15-30 minutes (one release build, four test builds,
-# one build per line of candidates/FLAGS.txt; 32 thread units each).
+# The version must match the engine's identity (tools/check_version.sh).  Takes about 2 minutes of processor time per build (one release
+# build, four test builds, one build per line of candidates/FLAGS.txt; 64 thread units each), divided over the processors.
 set -e
 VER=$1
 [ -n "$VER" ] || { echo "usage: sh tools/package_release.sh VERSION [OUTDIR]" >&2; exit 2; }

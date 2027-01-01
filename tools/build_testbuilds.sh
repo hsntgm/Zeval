@@ -10,7 +10,7 @@
 #   zeval_numamock.exe  -DLPTEST with numamock.dll           tests/t_numa.py (tools/build_numamock.sh; needs clang)
 #   zeval_numasmp.exe   the same with -DSMPTEST -DNOTT -DSMP_ASPSTEP=0        tests/t_numa.py (helper = main thread)
 # usage:  sh tools/build_testbuilds.sh        (from anywhere; needs nasm, ld, lld-link, llvm-dlltool, llvm-rc)
-# An existing dist/ is moved aside and put back at the end (also after an error or Ctrl+C); zeval.asm is restored.  About 1-2 minutes per build.
+# An existing dist/ is moved aside and put back at the end (also after an error or Ctrl+C); zeval.asm is restored.  About 2 minutes per build and processor.
 ROOT=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd) || { echo "build_testbuilds.sh: cannot find the checkout" >&2; exit 1; }
 cd "$ROOT" || exit 1
 [ -f build/build.sh ] || { echo "build_testbuilds.sh: build/build.sh not found" >&2; exit 1; }
@@ -39,7 +39,7 @@ mkdir -p testbuild || exit 1
 build() {
   name=$1; shift
   echo "building testbuild/$name.exe  [$*]"
-  if ! NUNITS=32 NASMFLAGS="$*" sh build/build.sh >"$LOG" 2>&1; then
+  if ! NUNITS=64 NASMFLAGS="$*" sh build/build.sh >"$LOG" 2>&1; then
     echo "build failed: $name   (last lines of the build log:)" >&2
     tail -n 15 "$LOG" >&2
     exit 1

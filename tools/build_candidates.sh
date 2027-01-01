@@ -11,7 +11,7 @@
 #   - after every build the SHA-256 is compared with SHA256SUMS.txt (build/build.sh links with /brepro, so the same toolchain reproduces the shipped exe bit for bit:
 #     "matches" = reproduced; "DIFFERS" = another toolchain version or other flags, not necessarily a defect);
 #   - zeval.asm (which build/build.sh regenerates) is restored.
-# Takes about 1-2 minutes per candidate and processor (32 thread units, two assembler runs each).
+# Takes about 2 minutes per candidate and processor (64 thread units, two assembler runs each).
 ROOT=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd) || { echo "build_candidates.sh: cannot find the package folder" >&2; exit 1; }
 cd "$ROOT" || exit 1
 [ -f candidates/FLAGS.txt ] || { echo "build_candidates.sh: candidates/FLAGS.txt not found" >&2; exit 1; }
@@ -45,7 +45,7 @@ xargs -P "$JOBS" -n 1 sh -c '
   i=$1; line=$(cat "$TMP/c$i.line"); name=${line%%:*}; flags=${line#*:}
   W="$TMP/w$i"
   mkdir -p "$W" && cp -R "$ROOT/src" "$ROOT/build" "$W/" || exit 1
-  NUNITS=32 BUILD_JOBS=$INNER NASMFLAGS="$flags" sh "$W/build/build.sh" > "$TMP/c$i.log" 2>&1 && [ -s "$W/dist/zeval.exe" ] && cp "$W/dist/zeval.exe" "$TMP/c$i.exe"
+  NUNITS=64 BUILD_JOBS=$INNER NASMFLAGS="$flags" sh "$W/build/build.sh" > "$TMP/c$i.log" 2>&1 && [ -s "$W/dist/zeval.exe" ] && cp "$W/dist/zeval.exe" "$TMP/c$i.exe"
   rc=$?
   rm -rf "$W"
   echo "  built zeval_$name.exe (rc $rc)"

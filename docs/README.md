@@ -53,7 +53,7 @@ Evaluation candidates keep a fixed number, `E1` .. `E44`. The next free number i
 
 | Component | Implementation | Constants |
 |---|---|---|
-| Iterative deepening | Main thread drives iterations; Lazy SMP helpers search the same root | Threads 1 .. 32 |
+| Iterative deepening | Main thread drives iterations; Lazy SMP helpers search the same root | Threads 1 .. 64 |
 | Aspiration windows | From depth 5; the step doubles after each fail, full window once it exceeds 400 cp; after a fail high the root searches one ply shallower, after a fail low beta moves to the middle of the window | `ASP_W` 13 cp (T73), `ASP_RD` 1 |
 | Principal variation search | Null-window search of the later moves, re-search on fail-high | |
 | Transposition table | Lock-free (key XOR data), 16-byte entries in 2-entry buckets, 6-bit age, depth / age replacement; an entry of the same position more than 3 plies deeper stays, whatever its age, and takes the new best move; also probed in quiescence | Hash 32 MB default, `TT_KEEP` 1 |
@@ -223,7 +223,7 @@ term of the quiet score raises `ORD_QMAX`; `BANDVERIFY` (section 3) checks every
 
 | Switch | Default | What it does |
 |---|---|---|
-| `NUNITS` | 32 | Number of thread units, the maximum of the UCI option Threads: 32 from `build/build.sh`, 1 in a plain `nasm` build (single thread) |
+| `NUNITS` | 64 | Number of thread units, the maximum of the UCI option Threads: 64 from `build/build.sh` (the largest the build allows: a set of units is one bit mask of 64 bits), 1 in a plain `nasm` build (single thread). Each unit is a copy of the search code and its tables: about 70 kB in the binary and 3.8 MB of static tables, spaced 4.2 MB apart on Linux (64 units: `.bss` 277 MB on Linux, 254 MB in `zeval.exe`), which Windows commits at start and Linux only when a unit writes them. Windows also commits 4 MB of stack for each helper thread that runs |
 | `BB` | 1 | Magic bitboards mirror the 0x88 board (0 = pure 0x88 engine, another move order); against the pure 0x88 engine +228 ± 59 (118, 40 ms) |
 | `PREPRUNE` | 1 | Legality and check test of quiet moves from bitboards before making them |
 | `SIMDPICK` | 5 | SIMD selection of the best remaining move (SSE4.1 / SSE2 chosen at start-up); same tree, +32.5 ± 13.1 (1414, 20 ms) from speed alone |
@@ -753,7 +753,7 @@ subtract two readings.
 | Evaluation cache (`EV_HASH`), or a term that reads more of the position than pieces, side to move and castling rights | `EVHVERIFY` (`tests/t_evhash.py`) | exit code 45; another tree than with `EV_HASH` 0 |
 | Quiescence SEE limit (`QS_SEEM`) or the `QSSEE` mark | `QSSEEVERIFY` (`tests/t_seereuse.py`, also `--selftest`) | exit code 14: a marked capture that `see_ge` would search |
 | Transposition table layout, store or probe | `TTPLAIN` / `TTRACE` (`tests/t_ttrace.py`), `TTFUZZ` (`tests/t_ttfuzz.py`) | torn entries, or an illegal TT move played or sent as ponder |
-| A new per-thread variable, the thread units or Lazy SMP | `UNITTEST`, `NOTT` (`tests/t_units.py`, `t_units_conc.py`), `SMPTEST` (`tests/t_smp_equiv.py`), `tests/t_smp_audit.py` | a unit that searches differently from unit 0, a helper that writes shared state |
+| A new per-thread variable, a unit mask, the thread units or Lazy SMP | `UNITTEST`, `NOTT` (`tests/t_units.py`, `t_units_conc.py`), `SMPTEST` (`tests/t_smp_equiv.py`), `tests/t_smp_audit.py` | a unit that searches differently from unit 0, a helper that writes shared state, a unit mask read or written with fewer than 64 bits |
 | Best-move vote | `VOTETEST` (`tests/t_smp_vote.py`) | the engine's choice against the written rules |
 | A `.bss` variable of any unit, the Windows platform layer or the link options of the exe | `LPTEST` (`tests/t_largepage.py`) | an address outside the `.bss` of its unit; a write to the tables of a helper unit before `Threads` includes it (`NUMA`: unless it is moved with empty tables; a unit already on large pages from an unbound `Threads` is not moved again); a label behind `LP_BSSZ`; an address that is not in the relocation table |
 | Shared continuation history | `CHSHTEST` (`tests/t_chshared.py`) | which tables the helpers fill |

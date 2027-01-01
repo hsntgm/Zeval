@@ -2,7 +2,7 @@
 # The Windows test pair of tests/t_largepage.py (Linux: nasm, lld-link, llvm-dlltool): zeval_lpmock.exe and lpmock.dll.  The engine is assembled from
 # src/ as build/build.sh does it (same parts, same linker options, no resources) with -DLPTEST, but the calls of the large page code are imported
 # from lpmock.dll (tests/lpmock.asm) instead of kernel32.  Test files only, never a release.
-# usage:  sh tools/build_lpmock.sh [OUTDIR]        (default testbuild/; NUNITS=n units, default 32; NASMFLAGS=... passed to nasm)
+# usage:  sh tools/build_lpmock.sh [OUTDIR]        (default testbuild/; NUNITS=n units, default 64; NASMFLAGS=... passed to nasm)
 ROOT=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd) || { echo "build_lpmock.sh: cannot find the checkout" >&2; exit 1; }
 for t in nasm lld-link llvm-dlltool; do
   command -v "$t" >/dev/null 2>&1 || { echo "build_lpmock.sh: '$t' not found (apt install nasm lld llvm)" >&2; exit 1; }
@@ -10,7 +10,7 @@ done
 OUT=${1:-$ROOT/testbuild}
 mkdir -p "$OUT" || exit 1
 OUT=$(cd "$OUT" && pwd) || exit 1
-NUNITS=${NUNITS:-32}
+NUNITS=${NUNITS:-64}
 MOCKED="GetLargePageMinimum GetCurrentProcess GetLastError GetProcAddress VirtualAlloc VirtualFree VirtualProtect CloseHandle GetModuleHandleA GetNumaHighestNodeNumber"
 T=$(mktemp -d "${TMPDIR:-/tmp}/zeval_lp.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT

@@ -531,15 +531,18 @@ lp_err:     dd 0                    ; Windows error codes, 0 = none: the right,
 lp_tte:     dd 0                    ;   the transposition table in use,
 lp_bse:     dd 0                    ;   the static tables of a unit that stays on normal pages
 lp_ttl:     dd 0                    ; 1 = the transposition table lies on large pages
-lp_done:    dd 0                    ; bit k = the static tables of unit k lie on large pages
-lp_tried:   dd 0                    ; bit k = the static tables of unit k stay where they are now
+align 8                             ; unit masks: bit k = unit k
+lp_done:    dq 0                    ; bit k = the static tables of unit k lie on large pages
+lp_tried:   dq 0                    ; bit k = the static tables of unit k stay where they are now
 %if NUMA && SMP
 lp_byn:     dd 0                    ; 1 = lp_tables places each unit on its NUMA node (lp_threads, threads bound)
-lp_onnode:  dd 0                    ; bit k = the static tables of unit k were placed on its node,
-lp_smallm:  dd 0                    ;   of them on normal pages (no right, or no large page to be had)
+align 8
+lp_onnode:  dq 0                    ; bit k = the static tables of unit k were placed on its node,
+lp_smallm:  dq 0                    ;   of them on normal pages (no right, or no large page to be had)
 lp_small:   dd 0                    ;   lp_get: the block just made is of normal pages
 %ifdef LPTEST
-lp_ran:     dd 0                    ; bit k = unit k has searched: its tables need not be zero when they are given up
+align 8
+lp_ran:     dq 0                    ; bit k = unit k has searched: its tables need not be zero when they are given up
 %endif
 %endif
 lp_lo:      times NUNITS dd 0       ; first address and size of .bss of each unit, as linked
@@ -679,7 +682,7 @@ lp_init:
     push rsi
     push rdi
     sub rsp, 32
-    or dword [lp_tried], 1
+    or qword [lp_tried], 1
     xor ecx, ecx
 .b: mov eax, ecx
     add eax, eax
@@ -731,7 +734,7 @@ lp_init:
     test eax, eax
     jz .r
     mov dword [lp_bse], 0
-    and dword [lp_tried], -2
+    and qword [lp_tried], -2
     xor ecx, ecx
     mov edx, 1
     call lp_tables
@@ -931,7 +934,7 @@ lp_get:
     ret
 %endif
 
-; lp_walk(ecx = mask of units, edx = 0 dry run / 1 change) -> eax = number of addresses that point into the .bss of these units, -1 = the table has
+; lp_walk(rcx = mask of units, edx = 0 dry run / 1 change) -> eax = number of addresses that point into the .bss of these units, -1 = the table has
 ; an entry this code does not know, or an address of these units lies outside .text and .data.  No calls; keeps rbx, rbp, rsi, rdi, r12 .. r15.
 lp_walk:
     push rbx
@@ -942,7 +945,7 @@ lp_walk:
     push r13
     push r14
     push r15
-    mov r14d, ecx                   ; mask
+    mov r14, rcx                    ; mask
     mov r15d, edx
     xor ebp, ebp                    ; count
     mov rsi, [lp_rel]
@@ -979,11 +982,11 @@ lp_walk:
     jmp .t
 .w32:
     mov r8d, [rdx]
-.t: mov r10d, r14d                  ; r8 = the address; which unit does it belong to?
-.u: bsf r9d, r10d
+.t: mov r10, r14                    ; r8 = the address; which unit does it belong to?
+.u: bsf r9, r10
     jz .e                           ; none of these
-    lea r11d, [r10-1]
-    and r10d, r11d
+    lea r11, [r10-1]
+    and r10, r11
     mov r11d, [lp_lo+r9*4]
     mov rcx, r8
     sub rcx, r11
@@ -1042,7 +1045,7 @@ lp_tables:
     je .r
 .p: cmp ebx, esi
     jae .m
-    bts dword [lp_tried], ebx
+    bts qword [lp_tried], rbx
     jc .pn
     test r13d, r13d
     jnz .pn
@@ -1064,7 +1067,7 @@ lp_tables:
     ; later moves them away and it starts with empty ones)
     mov r8, rax
 %if NUMA && SMP
-    bt dword [lp_ran], ebx
+    bt qword [lp_ran], rbx
     jc .z
 %endif
     mov edi, [lp_lo+rbx*4]
@@ -1077,14 +1080,14 @@ lp_tables:
 %endif
     sub eax, [lp_lo+rbx*4]
     mov [lp_dl+rbx*4], eax
-    bts r12d, ebx
+    bts r12, rbx
 %if NUMA && SMP
     cmp dword [lp_byn], 0
     je .pn
-    bts dword [lp_onnode], ebx
+    bts qword [lp_onnode], rbx
     cmp dword [lp_small], 0
     je .pn
-    bts dword [lp_smallm], ebx
+    bts qword [lp_smallm], rbx
 %endif
     jmp .pn
 .pf:mov r13d, 1
@@ -1095,9 +1098,9 @@ lp_tables:
 %if NUMA && SMP
     mov dword [numa_vnode], -1
 %endif
-    test r12d, r12d
+    test r12, r12
     jz .r
-    mov ecx, r12d
+    mov rcx, r12
     xor edx, edx
     call lp_walk
     test eax, eax
@@ -1115,16 +1118,16 @@ lp_tables:
     call lp_gle
     mov [lp_bse], eax
     jmp .undo
-.go:mov ecx, r12d
+.go:mov rcx, r12
     mov edx, 1
     call lp_walk
 %if NUMA && SMP
-    mov eax, [lp_smallm]            ; lp_done counts large pages only
-    not eax
-    and eax, r12d
-    or [lp_done], eax
+    mov rax, [lp_smallm]            ; lp_done counts large pages only
+    not rax
+    and rax, r12
+    or [lp_done], rax
 %else
-    or [lp_done], r12d
+    or [lp_done], r12
 %endif
     mov rcx, [lp_text]
     mov rdx, [lp_textz]
@@ -1137,15 +1140,15 @@ lp_tables:
     mov r8, [lp_textz]
     call FlushInstructionCache
 %ifdef LPTEST
-    mov ecx, r12d                   ; test build: no entry of the relocation table points to the old place any more
+    mov rcx, r12                    ; test build: no entry of the relocation table points to the old place any more
     xor edx, edx
     call lp_walk
     test eax, eax
     jz .na
     ud2
-.na:bsf ebx, r12d                   ; the old place becomes inaccessible (its whole pages), so an address that was missed stops the engine
+.na:bsf rbx, r12                    ; the old place becomes inaccessible (its whole pages), so an address that was missed stops the engine
     jz .r
-    btr r12d, ebx
+    btr r12, rbx
     mov ecx, [lp_lo+rbx*4]
     mov edx, ecx
     add edx, [lp_sz+rbx*4]
@@ -1160,12 +1163,12 @@ lp_tables:
 %endif
     jmp .r
 .undo:                              ; nothing was changed: give the blocks back
-    bsf ebx, r12d
+    bsf rbx, r12
     jz .r
-    btr r12d, ebx
+    btr r12, rbx
 %if NUMA && SMP
-    btr dword [lp_onnode], ebx
-    btr dword [lp_smallm], ebx
+    btr qword [lp_onnode], rbx
+    btr qword [lp_smallm], rbx
 %endif
     mov ecx, [lp_lo+rbx*4]
     add ecx, [lp_dl+rbx*4]
@@ -1276,11 +1279,11 @@ lp_info:
     mov ecx, [lp_tte]
     call .ye
     OBS s_lpt, s_lpt_l
-    mov ecx, [lp_done]              ; the number of its bits, on every processor
+    mov rcx, [lp_done]              ; the number of its bits, on every processor
     xor eax, eax
-.c: shr ecx, 1
+.c: shr rcx, 1
     adc eax, 0
-    test ecx, ecx
+    test rcx, rcx
     jnz .c
     call ob_num
     mov ecx, [lp_bse]

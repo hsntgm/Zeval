@@ -364,9 +364,9 @@ def mock():
             e.cmd("setoption name NumaPolicy value system"); e.cmd("setoption name Threads value %d" % (1 + i % 5))
             if i % 4 == 0: e.cmd("setoption name Hash value %d" % (4 << (i % 3)))
             if i % 6 == 0: e.go(4)
-        e.cmd("setoption name Threads value 32"); e.go(); t.take()
+        e.cmd("setoption name Threads value 64"); e.go(); t.take()
         d = e.info()
-        check(d["bound"] == {0: 16, 1: 16} and len(t.bound()) == 32, "3. after 20 changes, 32 threads: 16 + 16")
+        check(d["bound"] == {0: 32, 1: 32} and len(t.bound()) == 64, "3. after 20 changes, 64 threads: 32 + 32")
         check(all(n != "groupaff" for n, _ in t.all), "3. one processor group: the groups of the process are not asked for")
     run("two nodes", "00001111", two)
 
@@ -381,8 +381,8 @@ def mock():
         e.cmd("setoption name Threads value 1"); e.cmd("setoption name Threads value 4"); e.go(); t.take()
         e.cmd("setoption name NumaPolicy value none"); e.go(); e.cmd("setoption name NumaPolicy value auto"); e.go(); t.take()
         check(placed(t, [1, 0, 1]), "3. helper tables: a unit is moved once")
-        e.cmd("setoption name Threads value 32"); e.go(); t.take()
-        check(placed(t, [1, 0] * 15 + [1]) and e.info()["tables"] == 31, "3. helper tables: 32 threads, the new units only: %d blocks" % len(t.tables))
+        e.cmd("setoption name Threads value 64"); e.go(); t.take()
+        check(placed(t, [1, 0] * 31 + [1]) and e.info()["tables"] == 63, "3. helper tables: 64 threads, the new units only: %d blocks" % len(t.tables))
         e.cmd("ucinewgame"); e.go(6); t.take()
     run("helper tables", "00001111", tables)
 
@@ -537,11 +537,11 @@ def mock():
     run("large pages, helpers used unbound first", "00001111", moved_later, F="L")
 
     def big(e, t):
-        e.cmd("setoption name NumaPolicy value system"); e.cmd("setoption name Threads value 32"); e.go(); t.take()
+        e.cmd("setoption name NumaPolicy value system"); e.cmd("setoption name Threads value 64"); e.go(); t.take()
         d = e.info()
-        check(len(t.bound()) == 32 and len(set(t.bound())) == 32 and sum(d["bound"].values()) == 32, "3. 72 (node, group) pairs, 64 kept: 32 threads on 32 of them")
+        check(len(t.bound()) == 64 and len(set(t.bound())) == 64 and sum(d["bound"].values()) == 64, "3. 72 (node, group) pairs, 64 kept: 64 threads, one each")
         e.cmd("setoption name Hash value 256"); t.take()
-        check(len(t.blocks) == 32 and sum(s for s, _, _ in t.blocks.values()) == 256 * MB, "3. 32 slices")
+        check(len(t.blocks) == 36 and sum(s for s, _, _ in t.blocks.values()) == 256 * MB, "3. 36 slices, one for each node with a thread")
     g = "0123456789abcdefghijklmnopqrstuvwxyz"
     run("72 pairs", g + ";" + g, big)
 

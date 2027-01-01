@@ -38,7 +38,7 @@ ready:      resd 1
 lasterr:    resd 1
 enabled:    resd 1          ; 1 between the call that enables the privilege and the call that restores it
 tokens:     resd 1          ; token handles that are open
-lpbase:     resq 64         ; large-page allocations not freed yet
+lpbase:     resq 128        ; large-page allocations not freed yet
 refused:    resq 1          ; scenario i: the last address refused
 blocks:     resd 1          ; blocks at a fixed address handed out
 k32:        resq 1          ; the real handle of kernel32.dll (the NUMA code looks its functions up there)
@@ -367,7 +367,7 @@ MOCK m_VirtualAlloc             ; (address, size, type, protection)
 .sl:cmp qword [rdx+rcx*8], 0
     je .st
     inc ecx
-    cmp ecx, 64
+    cmp ecx, 128
     jb .sl
     BAD b_large
     jmp .r
@@ -401,7 +401,7 @@ MOCK m_VirtualFree              ; (address, size, type)
 .sl:cmp [rdx+rcx*8], rsi
     je .lp
     inc ecx
-    cmp ecx, 64
+    cmp ecx, 128
     jb .sl
     jmp .go
 .lp:mov qword [rdx+rcx*8], 0

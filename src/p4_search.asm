@@ -7954,13 +7954,13 @@ think:
     mov qword [chp-8], chdummy      ; CORR_CC: ply -3 (chpm)
 %endif
 %if HELPER == 0
-    lock or dword [chdirty], 1 << UNIT  ; this unit writes its chtab (ucinewgame clears it); SMP helpers are marked by smp_start.  lock: in the
+    lock bts qword [chdirty], UNIT      ; this unit writes its chtab (ucinewgame clears it); SMP helpers are marked by smp_start.  lock: in the
                                     ; UNITTEST builds all units run think at the same time (a plain or could lose bits: tests/t_units_conc)
 %endif
 %endif
 %if HELPER == 0
 %if UNIT != 0
-    lock or dword [unitran], 1 << UNIT  ; UNITTEST builds: this unit writes its tables (an SMP helper is marked by smp_start)
+    lock bts qword [unitran], UNIT      ; UNITTEST builds: this unit writes its tables (an SMP helper is marked by smp_start)
 %endif
     call gettime_ms
     mov [starttime], rax
@@ -8291,9 +8291,9 @@ think:
 .fin:
 %if SMP && UNIT == 0
     call smp_stop               ; EVERY way out of think passes here (or through .waitinf above): no helper thread may outlive the search
-    mov r12d, [smp_last]        ; the helpers of this search (smp_vote clears smp_last): the node count of a final info line below
+    mov r12, [smp_last]         ; the helpers of this search (smp_vote clears smp_last): the node count of a final info line below
 %if SMP_VOTE == 0
-    mov dword [smp_last], 0     ; (no vote that clears it: a later single-thread search must not count these helpers)
+    mov qword [smp_last], 0     ; (no vote that clears it: a later single-thread search must not count these helpers)
 %endif
 %endif
 %if SMP && UNIT == 0 && SMP_VOTE
@@ -8309,11 +8309,11 @@ think:
     mov edi, [itdepth]
     mov esi, [rootscore]
 %if SMP && UNIT == 0
-    mov [smp_run], r12d         ; nodes / nps of all threads of the search, as in every other info line (the helpers have ended)
+    mov [smp_run], r12          ; nodes / nps of all threads of the search, as in every other info line (the helpers have ended)
 %endif
     call print_info
 %if SMP && UNIT == 0
-    mov dword [smp_run], 0
+    mov qword [smp_run], 0
 %endif
 .pvf:
 %endif

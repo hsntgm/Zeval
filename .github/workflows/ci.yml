@@ -260,7 +260,7 @@ jobs:
         shell: cmd
         run: call verify_units.bat
 
-      - name: verify_smp.bat (Lazy SMP with 1 to 32 threads, helper = main thread)
+      - name: verify_smp.bat (Lazy SMP with 1 to 64 threads, helper = main thread)
         shell: cmd
         run: call verify_smp.bat
 

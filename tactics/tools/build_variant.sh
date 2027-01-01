@@ -6,11 +6,11 @@
 #               build_variant.sh DEV8    "-DDEV8SEARCH"          (the reference search = the "DEF" engine of tactics/reference)
 #               build_variant.sh MYTEST  ""                       (plain rebuild of the default: must be bit-identical to ./zeval)
 # Flags: see candidates/FLAGS.txt and the switch descriptions in src/p1_data.asm (a flag only has to say what DIFFERS from the default).
-# Same procedure as the Linux half of build/build.sh (NUNITS=32, one nasm run per thread unit, ld); needs nasm + ld.  The Windows build stays build/build.sh.
+# Same procedure as the Linux half of build/build.sh (NUNITS=64, one nasm run per thread unit, ld); needs nasm + ld.  The Windows build stays build/build.sh.
 set -e
 NAME=${1:?usage: build_variant.sh NAME [\"extra nasm flags\"]}
 FLAGS=${2:-}
-NUNITS=${NUNITS:-32}
+NUNITS=${NUNITS:-64}
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/tactics/bin"
 command -v nasm >/dev/null 2>&1 || { echo "nasm not found (apt install nasm)"; exit 1; }

@@ -19,14 +19,14 @@ copied from unit 0 (unit_import), the root result copied back (unit_export).
                  lines from its own board; the promotion letter must not come from unit 0's.  Self-test: -DUNITPVBREAK (the moves of a
                  unit k >= 1 printed as by unit 0, reading unit 0's board) must fail it.
 
-usage:  python3 tests/t_units.py [--units 32] [--bb 0|1]           (default 32 units, magic-bitboard build)
+usage:  python3 tests/t_units.py [--units 64] [--bb 0|1]           (default 64 units, magic-bitboard build)
 Exit code 0 = everything passed.
 """
 import json, os, re, subprocess, sys, tempfile, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 args = sys.argv[1:]
-N = int(args[args.index("--units") + 1]) if "--units" in args else 32
+N = int(args[args.index("--units") + 1]) if "--units" in args else 64
 BB = args[args.index("--bb") + 1] if "--bb" in args else "1"
 GOLD = "golden_depth8.json" if BB == "1" else "golden_depth8_0x88.json"
 BBFLAGS = [f"-DBB={BB}"] + ([] if BB == "1" else ["-DDEV8SEARCH"])      # golden_depth8_0x88.json = the 0x88 engine with the DEV8SEARCH search

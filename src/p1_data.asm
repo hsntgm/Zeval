@@ -8,7 +8,7 @@
 ;          table (Zobrist, mate-score aware, 2-way buckets, aging, deep entries of older searches kept by TT_KEEP, also used in
 ;          quiescence), upcoming-repetition detection (CYCLE), null-move pruning, razoring, reverse futility, futility + late-move pruning,
 ;          LMR, killers, history split by threats (QT_HIST) and continuation history, capture history, SEE ordering and pruning,
-;          quiescence with evasions (QS_EVQ) + late-move (QS_MCP) and delta pruning, Lazy SMP (up to 32 threads), Syzygy WDL / DTZ tablebases
+;          quiescence with evasions (QS_EVQ) + late-move (QS_MCP) and delta pruning, Lazy SMP (up to 64 threads), Syzygy WDL / DTZ tablebases
 ;          of 3 .. 5 men (src/p8_tb.asm)
 ; Ext    : in-check extension (+1 ply for a node in check away from the leaves, CHKX), singular extension of the TT move (two plies when
 ;          it is clearly singular, SE_DBL)
@@ -57,8 +57,8 @@ default abs
 %else
 %assign SMPMAX 1
 %endif
-%if NUNITS > 32
-%error "at most 32 thread units (the helper mask is one dword)"
+%if NUNITS > 64
+%error "at most 64 thread units (the unit masks are one qword; more would also repeat the cache colours of TLBL)"
 %endif
 %defstr SMPMAX_S SMPMAX
 ; ---- SMP_POOL 1: persistent helper threads, created when a search first needs them and waiting between searches (no thread creation and
@@ -129,7 +129,7 @@ LP_BSSA:
 ; ---- NUMA (Linux): the .bss of every unit starts on a 2 MB boundary.  A memory policy (p9_numa.asm) ends a mapping where its range
 ; ---- ends, and a large page needs its whole 2 MB inside one mapping: the policy of a unit covers whole 2 MB blocks of its own.  The
 ; ---- tables of unit k >= 1 begin k * 0xAC0 bytes into its first block, those of unit 0 on a 4 KB boundary (TLBL below): no two of the
-; ---- 32 units hold the same table a multiple of 4 KB apart (two threads of one core would use the same L1 cache sets).
+; ---- 64 units hold the same table a multiple of 4 KB apart (two threads of one core would use the same L1 cache sets).
 %ifndef WIN
 %if BSS_HUGE && (UNIT == 0 || (NUMA && SMP))
 section .bss  align=0x200000
@@ -1847,8 +1847,9 @@ ttage:      resd 1              ; age of the current search, 1..63
 ttbase:     resq 1              ; transposition table (mmap / VirtualAlloc, or ttfb as a last resort)
 cpu_sse41:  resb 1              ; 1 = the CPU has SSE4.1 (set at start-up; selects pick() with SIMDPICK 5)
             resb 39
-unitran:    resd 1              ; bit k = helper unit k has searched since the last clear_tables, which clears only these units (written as chdirty)
-chdirty:    resd 1              ; CONTHIST: bit k = unit k has searched since the last clear of its chtab (written only by the main thread)
+alignb 8                            ; unit masks: bit k = unit k, on 8 bytes (locked operations)
+unitran:    resq 1              ; bit k = helper unit k has searched since the last clear_tables, which clears only these units (written as chdirty)
+chdirty:    resq 1              ; CONTHIST: bit k = unit k has searched since the last clear of its chtab (written only by the main thread)
 alignb 64
 ; ---- shared state (unit 0 only): read by every unit.  Written only by the main thread while no search is running, except the
 ; ---- transposition table contents and the hot line above.
@@ -1918,22 +1919,23 @@ ilen:       resq 1
 tsbuf:      resq 2
 %if SMP
 nthreads:   resd 1              ; option Threads (1 .. SMPMAX): search threads, the main thread included
-smp_run:    resd 1              ; bit k set = the helper thread of unit k was started by the current search and is not joined yet
-smp_last:   resd 1              ; the helpers of the search that smp_stop ended last (smp_vote reads and clears it)
+alignb 8                            ; unit masks: bit k = unit k
+smp_run:    resq 1              ; bit k set = the helper thread of unit k was started by the current search and is not joined yet
+smp_last:   resq 1              ; the helpers of the search that smp_stop ended last (smp_vote reads and clears it)
 %ifdef WIN
-smp_hnd:    resq 32             ; thread handle of every helper (CreateThread; closed by smp_stop after the wait)
+smp_hnd:    resq NUNITS         ; thread handle of every helper (CreateThread; closed by smp_stop after the wait)
 %else
-smp_ctid:   resd 32             ; thread id word of every helper (the kernel clears it and wakes the waiter when the thread ends)
-smp_stk:    resq 32             ; stack mapping of every helper: mapped on first use, kept (1 MB + guard page; only the pages used become resident)
+smp_ctid:   resd NUNITS         ; thread id word of every helper (the kernel clears it and wakes the waiter when the thread ends)
+smp_stk:    resq NUNITS         ; stack mapping of every helper: mapped on first use, kept (1 MB + guard page; only the pages used become resident)
 %endif
 %if SMP_POOL
-pool_alive: resd 1              ; bit k set = the pool thread of unit k exists (it searches or waits)
+pool_alive: resq 1              ; bit k set = the pool thread of unit k exists (it searches or waits)
 %ifdef WIN
-pool_evgo:  resq 32             ; auto-reset event: smp_start -> thread k, "search"
-pool_evdone: resq 32            ; auto-reset event: thread k -> smp_stop, "search finished"
+pool_evgo:  resq NUNITS         ; auto-reset event: smp_start -> thread k, "search"
+pool_evdone: resq NUNITS        ; auto-reset event: thread k -> smp_stop, "search finished"
 %else
-pool_gen:   resd 32             ; futex word: search generation of thread k (raised by smp_start)
-pool_busy:  resd 32             ; futex word: 1 while thread k searches (cleared by the thread)
+pool_gen:   resd NUNITS         ; futex word: search generation of thread k (raised by smp_start)
+pool_busy:  resd NUNITS         ; futex word: 1 while thread k searches (cleared by the thread)
 %endif
 %endif
 %endif
