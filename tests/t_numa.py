@@ -575,6 +575,14 @@ def mock():
         return f
     run("large pages", "00001111", large(True), F="L")
     run("large pages refused on a node", "00001111", large(False), F="Ll")
+
+    def retried(e, t):
+        e.cmd("setoption name Threads value 4"); e.go(); t.take()
+        e.send("lpinfo"); e.send("isready")
+        lp = [l for l in e.upto("readyok") if "large pages" in l]
+        check(t.slices(32, [0, 1], True) and len(lp) == 1 and "Hash 32 MB yes," in lp[0], "3. large pages after a retry, no error left: %s" % lp)
+    run("first large slice fails once", "00001111", retried, F="L", K="1")
+    run("second large slice fails once", "00001111", retried, F="L", K="2")
     equivalence()
 
 def equivalence():

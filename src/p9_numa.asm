@@ -1267,6 +1267,10 @@ numa_tt_alloc:
     mov [numa_ttn], eax
 %if TT_HUGE
     mov [lp_ttl], r15d              ; what lp_info says about the table
+    test r15d, r15d
+    jz .kept
+    mov dword [lp_tte], 0           ; on large pages after a retry: drop the error of the failed try
+.kept:
 %endif
     mov rax, r14
     jmp .x
