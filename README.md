@@ -1,5 +1,5 @@
 <div align="center">
-<img src="docs/zeval-logo.svg" alt="Zeval logo" width="150" height="150">
+<img src="docs/road-to-3500.svg" alt="Zeval: estimated CCRL 4CPU Elo 3450 now, goal 3500" width="300" height="264">
 
 # Zeval
 
@@ -13,8 +13,6 @@
 <a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.win&label=Wins&color=009E73&style=for-the-badge" alt="Wins"></a>
 <a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.draw&label=Draws&color=999999&style=for-the-badge" alt="Draws"></a>
 <a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.loss&label=Losses&color=D55E00&style=for-the-badge" alt="Losses"></a>
-
-<img src="docs/zeval-rating-badge.svg" height="30"> <img src="docs/status.svg" height="22">
 
 [English](#english) · [Türkçe](#türkçe)
 
