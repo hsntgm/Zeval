@@ -1,22 +1,20 @@
 <div align="center">
-<img src="docs/road-to-3500.svg" alt="Zeval: estimated CCRL 4CPU Elo 3450 now, goal 3500" width="300" height="264">
 
 # Zeval
 
-<a href="https://lichess.org/@/Zeval_Bot"><img src="https://img.shields.io/badge/Lichess-@Zeval__Bot-black?style=for-the-badge&logo=lichess&logoColor=white" alt="Lichess Bot"></a>
+HCE chess engine in pure x86-64 assembly
 
-<a href="https://lichess.org/@/Zeval_Bot/perf/bullet"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.perfs.bullet.rating&label=Bullet&color=D55E00&style=for-the-badge&logo=lichess&logoColor=white" alt="Bullet Rating"></a>
-<a href="https://lichess.org/@/Zeval_Bot/perf/blitz"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.perfs.blitz.rating&label=Blitz&color=E69F00&style=for-the-badge&logo=lichess&logoColor=white" alt="Blitz Rating"></a>
-<a href="https://lichess.org/@/Zeval_Bot/perf/rapid"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.perfs.rapid.rating&label=Rapid&color=009E73&style=for-the-badge&logo=lichess&logoColor=white" alt="Rapid Rating"></a>
-<br>
-<a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.all&label=Total%20Games&color=0072B2&style=for-the-badge" alt="Total Games"></a>
-<a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.win&label=Wins&color=009E73&style=for-the-badge" alt="Wins"></a>
-<a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.draw&label=Draws&color=999999&style=for-the-badge" alt="Draws"></a>
-<a href="https://lichess.org/@/Zeval_Bot/all"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flichess.org%2Fapi%2Fuser%2FZeval_Bot&query=%24.count.loss&label=Losses&color=D55E00&style=for-the-badge" alt="Losses"></a>
+<p>
+<img src="docs/road-to-3500.svg" alt="Zeval: estimated CCRL 4CPU Elo 3450 now, goal 3500" width="300" height="264">
+<br><br>
+<a href="https://lichess.org/@/Zeval_Bot"><img src="https://img.shields.io/badge/Lichess-@Zeval__Bot-black?logo=lichess&logoColor=white" alt="Lichess Bot"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue.svg" alt="License: GPL v3"></a>
+<img src="https://img.shields.io/badge/assembly-stable-orange.svg" alt="Assembly: stable">
+<img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey.svg" alt="Platforms: Linux | Windows">
+</p>
 
 [English](#english) · [Türkçe](#türkçe)
 
-<img src="docs/milstone_position.png">
 </div>
 
 ---
@@ -85,6 +83,10 @@ A classical evaluation, tapered between middlegame and endgame:
 - **Special endgame knowledge:** mating patterns against a bare king (including KBNK), a KPK bitbase built into the binary, KQ-KR, KR-KB and KR-KN.
 
 Every term but the king-safety term is linear in its parameters, and those values were tuned on about 5.9 million quiet positions (the piece-pair and king-zone values are fitted apart and held fixed in the tune); the king-safety constants were fitted to game results. `tuner/check_eval.py` proves that the Python model reproduces the engine's evaluation exactly. The evaluation picks a POPCNT or a plain x86-64 code path at start-up.
+
+### Download
+
+Ready-made builds are on the [Releases page](https://github.com/hsntgm/zeval/releases/latest): `zeval-<version>-linux-x64.tar.gz` and `zeval-<version>-windows-x64.zip`, with `SHA256SUMS.txt`.
 
 ### Building the Engine
 
@@ -301,6 +303,10 @@ Orta oyun ile oyun sonu arasında kademeli geçiş yapan (tapered) klasik bir de
 - **Özel oyun sonu bilgisi:** yalnız şaha karşı mat kalıpları (KBNK dahil), binary'ye gömülü bir KPK bitbase'i, KQ-KR, KR-KB ve KR-KN.
 
 Şah güvenliği terimi dışındaki her terim kendi parametrelerine göre doğrusaldır ve bu değerler yaklaşık 5,9 milyon sessiz pozisyon üzerinde ayarlandı (taş-çifti ve şah-bölgesi değerleri ayrı uydurulur ve ayar sırasında sabit tutulur); şah güvenliği sabitleri oyun sonuçlarına uyduruldu. `tuner/check_eval.py`, Python modelinin motorun değerlendirmesini birebir ürettiğini kanıtlar. Değerlendirme, açılışta POPCNT kullanan ya da düz x86-64 kod yolunu seçer.
+
+### İndirme
+
+Hazır derlemeler [Releases sayfasında](https://github.com/hsntgm/zeval/releases/latest): `zeval-<sürüm>-linux-x64.tar.gz` ve `zeval-<sürüm>-windows-x64.zip`, yanında `SHA256SUMS.txt`.
 
 ### Derleme
 
